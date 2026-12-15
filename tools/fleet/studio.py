@@ -360,7 +360,7 @@ def studio(samples):
     return scene
 
 
-def render(name, scene, direction, width):
+def render(name, scene, direction, width, output=OUT):
     camera = scene.camera
     q = Quaternion() if direction == (0, 0, 1) else Vector(direction).to_track_quat("Z", "Y")
     points = [q.inverted() @ Vector(v) for parts in groups.values() for verts, _, _ in parts for v in verts]
@@ -379,5 +379,5 @@ def render(name, scene, direction, width):
         alpha = image.getchannel("A")
         image = image.convert("RGB").filter(ImageFilter.UnsharpMask(1.25, 65, 5))
         image.putalpha(alpha)
-        image.save(OUT / (name + ".webp"), quality=96, method=6)
+        image.save(output / (name + ".webp"), quality=96, method=6)
     return [round(n, 4) for n in (left, -high, w, h)]

@@ -11,6 +11,7 @@ var continue_button: Button
 
 
 var backdrop: Control
+var station := TextureRect.new()
 var root: Control
 
 
@@ -24,7 +25,13 @@ func _ready() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.theme = ThemeKit.build()
 	add_child(root)
+	station.texture = SectorArt.texture("latch")
+	station.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	station.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	station.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(station)
 	root_box = VBoxContainer.new()
+	root_box.visibility_changed.connect(func(): station.visible = root_box.visible)
 	root_box.custom_minimum_size = Vector2(520, 280)
 	root_box.add_theme_constant_override("separation", 10)
 	root.add_child(root_box)
@@ -77,8 +84,10 @@ func _fit() -> void:
 	backdrop.size = screen
 	root.position = Vector2.ZERO
 	root.size = screen
-	root_box.position = Vector2((screen.x - 520.0) * 0.5, (screen.y - 340.0) * 0.5)
+	root_box.position = Vector2(screen.x * 0.05, (screen.y - 340.0) * 0.5)
 	root_box.size = Vector2(520, 340)
+	station.position = Vector2(root_box.position.x + 534, 46)
+	station.size = screen - station.position - Vector2(42, 46)
 	select_box.position = Vector2(28, 18)
 	select_box.size = screen - Vector2(56, 32)
 	register.position = Vector2(36, 36)
@@ -170,18 +179,8 @@ func _preview(class_id: String, modules: Array, caption: String) -> VBoxContaine
 
 
 class Backdrop extends Control:
-	var stars: Array = []
-
-	func _ready() -> void:
-		var rng := RandomNumberGenerator.new()
-		rng.seed = 48291
-		for _i in 160:
-			stars.append(Vector2(rng.randf(), rng.randf()))
-
 	func _draw() -> void:
-		draw_rect(Rect2(Vector2.ZERO, size), Color("07080c"), true)
-		for star in stars:
-			draw_circle(Vector2(star.x * size.x, star.y * size.y), 1.15, Color(0.90, 0.84, 0.72, 0.25 + star.y * 0.45))
+		SectorArt.sky(self, Rect2(Vector2.ZERO, size))
 		draw_line(Vector2(40, 22), Vector2(size.x - 40, 22), Color("8a7344"), 1.0)
 		draw_line(Vector2(40, size.y - 22), Vector2(size.x - 40, size.y - 22), Color("8a7344"), 1.0)
 

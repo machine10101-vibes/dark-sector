@@ -109,18 +109,22 @@ func _draw() -> void:
 	var half: Vector2 = get_viewport_rect().size * 0.5 / z
 	var center: Vector2 = cam.position
 	var view := Rect2(center - half, half * 2.0)
-	draw_rect(view.grow(8.0), Color("07080c"), true)
-	_draw_grid(view, z)
+	SectorArt.sky(self, view, center)
+	if z < 0.45:
+		_draw_grid(view, z)
 	for star in sim.stars:
 		var pos: Vector2 = star.pos
 		if view.grow(20).has_point(pos):
-			draw_circle(pos, float(star.r), Color(0.90, 0.86, 0.75, float(star.a)))
+			draw_circle(pos, float(star.r) / maxf(1, z), Color(0.85, 0.91, 1, float(star.a)))
 	_draw_zones(sim)
-	_draw_star(sim)
+	var sun_radius := float(sim.defs.system.star.radius)
+	if view.grow(sun_radius * 1.66).has_point(Vector2.ZERO):
+		SectorArt.sprite(self, "ash_lamp", Vector2.ZERO, sun_radius * 3.32, sim.time * 0.012)
 	for body in sim.planets:
-		_draw_planet(sim, body)
-	_draw_pocket(sim)
-	_draw_homestead(sim)
+		if view.grow(body.radius * 2.0).has_point(body.pos):
+			_draw_planet(sim, body)
+	if view.grow(sim.defs.system.pocket.radius + 12).has_point(sim.pocket_pos):
+		_draw_pocket(sim)
 	for node in sim.nodes:
 		BodyRender.draw_node(self, sim, node, view, z)
 	for wreck in sim.wrecks:
@@ -193,87 +197,64 @@ func _draw_pointer(mark: Dictionary, color: Color, width: float, other: Dictiona
 	draw_arc(pos, radius, 0.0, TAU, 96, color, width / maxf(1.0, Game.zoom), true)
 
 
-func _draw_star(sim) -> void:
-	var radius := float(sim.defs.system.star.radius)
-	draw_circle(Vector2.ZERO, radius * 2.1, Color(0.91, 0.70, 0.36, 0.08))
-	draw_circle(Vector2.ZERO, radius * 1.35, Color(0.91, 0.62, 0.28, 0.18))
-	draw_circle(Vector2.ZERO, radius, Color("f2d7a2"))
-	draw_circle(Vector2.ZERO, radius * 0.42, Color("fff6e4"))
-
-
 func _draw_planet(sim, body: Dictionary) -> void:
 	var pos: Vector2 = body.pos
 	var radius := float(body.radius)
-	var colors: Array = body.colors
-	draw_circle(pos, radius + 10.0, Color(colors[2]))
-	draw_circle(pos, radius, Color(colors[0]))
-	var spin := float(body.get("spin", 0.1))
-	for i in 4:
-		var a0: float = float(sim.time) * spin + float(i) * 1.35
-		draw_arc(pos, radius * (0.38 + float(i) * 0.13), a0, a0 + 1.35, 18, Color(colors[1]), 5.0, true)
-	if bool(body.ring):
-		draw_arc(pos, radius + 22.0, -0.4, PI + 0.4, 48, Color(colors[2]), 3.0, true)
-	if bool(body.moon):
+	if body.ring:
+		SectorArt.ring(self, pos, radius, false)
+	SectorArt.sprite(self, body.id, pos, radius * 2.28)
+	if body.ring:
+		SectorArt.ring(self, pos, radius, true)
+	if body.moon:
 		var moon: Vector2 = pos + Vector2.from_angle(sim.time * 0.35 + 0.6) * (radius + 42.0)
-		draw_circle(moon, 9.0, Color(colors[1]))
-	if bool(body.junk):
+		SectorArt.sprite(self, "moon", moon, 32.0)
+	if body.junk:
 		for k in 6:
-			var ang := float(k) * 1.05 + float(body.angle)
-			var junk: Vector2 = pos + Vector2.from_angle(ang) * (radius + 26.0 + float(k) * 4.0)
-			var tangent := Vector2.from_angle(ang + PI * 0.5)
-			draw_line(junk - tangent * 5.0, junk + tangent * 5.0, Color(colors[1]), 2.0, true)
+			var ang := k * 1.05 + float(body.angle) + float(sim.time) * float(body.spin) * 0.32
+			var junk := pos + Vector2.from_angle(ang) * (radius + 26.0 + k * 4.0)
+			SectorArt.sprite(self, BodyRender.DEBRIS[k % 3], junk, 8.0 + k, ang * 2.0)
 
 
 func _draw_pocket(sim) -> void:
 	var radius := float(sim.defs.system.pocket.radius)
-	draw_circle(sim.pocket_pos, radius, Color(0.45, 0.58, 0.42, 0.08))
-	draw_arc(sim.pocket_pos, radius, 0.0, TAU, 64, Color("9aaf8c"), 1.4, true)
+	var center: Vector2 = sim.pocket_pos
+	draw_arc(center, radius, 0.0, TAU, 180, Color("a9d3c490"), 1.2, true)
 	for i in 8:
-		var p: Vector2 = sim.pocket_pos + Vector2.from_angle(float(i) * TAU / 8.0) * radius
-		draw_line(p + Vector2(0, -10), p + Vector2(0, 10), Color("cbb892"), 2.0, true)
-	draw_line(sim.pocket_pos + Vector2(-14, 0), sim.pocket_pos + Vector2(14, 0), Color("cbb892"), 1.2, true)
-	draw_line(sim.pocket_pos + Vector2(0, -14), sim.pocket_pos + Vector2(0, 14), Color("cbb892"), 1.2, true)
-
-
-func _draw_homestead(sim) -> void:
+		var direction := Vector2.from_angle(i * TAU / 8.0)
+		var p := center + direction * radius
+		draw_line(p - direction * 6, p + direction * 6, Color("cbb892"), 2.0, true)
+	# The traffic tower is the station pivot, not the centre of its crop.
+	var size := Vector2(270, 201)
+	var start := center - size * Vector2(0.388, 0.43)
+	draw_texture_rect(SectorArt.texture("latch"), Rect2(start, size), false)
+	var pulse := smoothstep(0.64, 1, sin(sim.time * 4.0))
+	for tip in [Vector2(0.388, 0.154), Vector2(0.375, 0.181), Vector2(0.409, 0.247)]:
+		var point: Vector2 = start + size * tip
+		draw_circle(point, 3.5, Color(1, 0.23, 0.09, pulse * 0.18))
+		draw_circle(point, 1, Color(1, 0.32, 0.14, pulse))
 	var claim: Dictionary = sim.claim
-	if not bool(claim.get("owned", false)) and not bool(claim.get("core", false)):
+	if not claim.get("owned", false) and not claim.get("core", false):
 		return
-	var origin: Vector2 = sim.pocket_pos
 	var frozen := bool(claim.get("frozen", false))
-	var dome_col := Color("5c564c") if frozen else Color("9fd0c8")
-	if bool(claim.get("dome", false)):
-		draw_arc(origin, 78.0, 0.0, TAU, 40, dome_col, 2.2, true)
-		draw_line(origin + Vector2(-78, 0), origin + Vector2(78, 0), dome_col, 1.2, true)
-	if bool(claim.get("core", false)):
-		draw_circle(origin, 10.0, Color("e6d7bf"))
-	elif frozen:
-		draw_circle(origin, 8.0, Color("5a4038"))
+	var tint := Color("726974") if frozen else Color.WHITE
+	var habitat := start + size * Vector2(0.222, 0.72)
+	if claim.get("core", false):
+		SectorArt.sprite(self, "claim_core", start + size * Vector2(0.69, 0.52), 35, 0, tint)
+	if claim.get("dome", false):
+		SectorArt.sprite(self, "dome", habitat, 44, 0, tint)
 	var crop: Dictionary = claim.get("crop", {})
-	if str(crop.get("id", "")) != "":
-		var kale := Color("6a8f4e") if not bool(crop.get("ready", false)) else Color("d7e6c8")
-		if frozen:
-			kale = Color("3e4a38")
-		for i in 5:
-			var x := -28.0 + float(i) * 14.0
-			var h := 10.0 + float(i % 2) * 8.0
-			if bool(crop.get("ready", false)):
-				h = 22.0
-			draw_line(origin + Vector2(x, 18), origin + Vector2(x, 18 - h), kale, 2.0, true)
+	if crop.get("id", "") != "":
+		for i in 3:
+			SectorArt.sprite(self, "ember_kale", habitat + Vector2(9 * (i - 1), 5),
+				13 if crop.get("ready", false) else 7, i, tint)
 	var animal: Dictionary = claim.get("animal", {})
-	if str(animal.get("id", "")) != "":
-		var hen := Color("d4724a") if bool(animal.get("alive", false)) else Color("3a3532")
-		if frozen and bool(animal.get("alive", false)):
-			hen = Color("8a7344")
-		draw_circle(origin + Vector2(36, -22), 7.0, hen)
-	var defense: Dictionary = claim.get("defense", {})
-	if bool(defense.get("online", false)):
-		var turret := Color("6d6558") if frozen else Color("cbb892")
-		var tip := origin + Vector2(0, -96)
-		draw_line(origin + Vector2(-16, -70), tip, turret, 2.0, true)
-		draw_line(origin + Vector2(16, -70), tip, turret, 2.0, true)
+	if animal.get("id", "") != "":
+		SectorArt.sprite(self, "ash_hen", habitat + Vector2(2, -6), 15, 0,
+			tint if animal.get("alive", false) else Color("524848"))
+	if claim.get("defense", {}).get("online", false):
+		SectorArt.sprite(self, "sentinel", start + size * Vector2(0.205, 0.237), 39, 0, tint)
 	if frozen:
-		_text(origin + Vector2(-46, 96), "frozen stake", 14, Color("a08070"))
+		_text(center + Vector2(-46, 128), "frozen stake", 14, Color("ce9784"))
 
 
 func _draw_ship(sim, ship: Dictionary) -> void:

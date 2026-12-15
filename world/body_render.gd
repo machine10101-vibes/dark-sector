@@ -1,9 +1,8 @@
 class_name BodyRender
 extends RefCounted
 
-## Top-down volumetric draw for ore, torn hull, derelicts, and the plasma gatherer.
-## Facets are lit from Ash Lamp so a rock reads as a body, not a sticker.
-## Meteors are dark regolith. Metal sits on them as nodules, seams, and cut faces.
+## Shared relief maps and salvage renders, with seeded, removable ore clusters.
+const DEBRIS := ["wreck_plate", "scrap", "shard"]
 
 const STONE := {
 	"albedo": "3c3834",
@@ -23,9 +22,19 @@ static func bake(node: Dictionary) -> void:
 	if kind == "derelict":
 		node.visual = _bake_derelict(rng, size)
 	elif kind == "wreckage":
-		node.visual = _bake_wreck(rng, size, int(node.get("variant", 0)))
+		node.visual = {"image": DEBRIS[int(node.get("variant", 0)) % DEBRIS.size()]}
 	else:
-		node.visual = _bake_meteor(rng, size, node.get("loads", {}))
+		var ore := []
+		var phase := rng.randf() * TAU
+		var keys: Array = node.loads.keys()
+		keys.sort()
+		for i in keys.size():
+			var mat: String = keys[i]
+			var axis := Vector2.from_angle(phase + TAU * i / keys.size())
+			for j in mini(int(node.loads[mat]), 6):
+				var offset := axis.rotated(rng.randf_range(-0.58, 0.58)) * (0.23 + j * 0.09)
+				ore.append({"mat": mat, "index": j, "pos": offset * size, "rot": rng.randf() * TAU})
+		node.visual = {"image": "rock_%d" % (int(node.seed) % 6), "ore": ore}
 
 
 static func draw_node(ci: CanvasItem, sim, node: Dictionary, view: Rect2, zoom: float) -> void:
@@ -47,13 +56,28 @@ static func draw_node(ci: CanvasItem, sim, node: Dictionary, view: Rect2, zoom: 
 	if size * zoom < 6.2:
 		_draw_simple(ci, origin, size, mat, spent, sim, node)
 		return
-	match str(node.kind):
-		"derelict":
-			_draw_derelict(ci, sim, node, origin, rot, spent, gathering)
-		"wreckage":
-			_draw_wreck(ci, sim, node, origin, rot, mat, spent, gathering)
-		_:
-			_draw_meteor(ci, sim, node, origin, rot, mat, spent, gathering)
+	if node.kind == "derelict":
+		_draw_derelict(ci, sim, node, origin, rot, spent, gathering)
+	else:
+		var tint := Color("5a5360") if spent else Color.WHITE
+		if node.kind == "wreckage":
+			SectorArt.sprite(ci, node.visual.image, origin, size * 2.1, rot, tint)
+		else:
+			SectorArt.sprite(ci, node.visual.image, origin, size * 2.5, rot, tint)
+			for cluster in node.visual.ore:
+				var count := int(node.loads.get(cluster.mat, 0))
+				if count <= cluster.index:
+					continue
+				var width := size * (0.68 if cluster.index == 0 else 0.32)
+				var point: Vector2 = origin + cluster.pos.rotated(rot)
+				SectorArt.sprite(ci, cluster.mat, point, width, rot + cluster.rot)
+			if size * zoom > 32:
+				for i in 3:
+					var angle := rot * 2 + i * 2.4
+					var p := origin + Vector2.from_angle(angle) * size * (1.15 + i * 0.13)
+					SectorArt.sprite(ci, node.visual.image, p, size * (0.23 - i * 0.056), angle, tint)
+		if gathering:
+			_draw_kerf(ci, sim, origin, size, mat)
 	_draw_mark(ci, sim, node, pos, size, mat, gathering)
 
 
@@ -155,114 +179,6 @@ static func housing(sim, ship: Dictionary) -> Vector2:
 	return ship.pos + side * reach + forward * 8.0
 
 
-static func _draw_meteor(ci: CanvasItem, sim, node: Dictionary, origin: Vector2, rot: float, mat: Dictionary, spent: bool, gathering: bool) -> void:
-	var visual: Dictionary = node.visual
-	var size := float(node.size)
-	var to_star := _to_star(origin)
-	ci.draw_circle(origin - to_star * size * 0.16, size * 0.96, Color(0, 0, 0, 0.30 if not spent else 0.18))
-	var xf := Transform2D(rot, origin)
-	var stone: Dictionary = STONE
-	for face in visual.faces:
-		var pts: Array = face.pts
-		var world := PackedVector2Array()
-		for point in pts:
-			world.append(xf * point)
-		var outward := _outward(origin, world)
-		var ndot := outward.dot(to_star)
-		var height := float(face.height)
-		var lambert := clampf(0.18 + height * 0.22 + ndot * 0.38 + float(face.get("bias", 0.0)), 0.06, 0.88)
-		var col := _shade(stone, lambert, 0.0, spent)
-		ci.draw_colored_polygon(world, col)
-		if height > 0.78 and not spent:
-			var raised := PackedVector2Array([
-				world[0].lerp(world[1], 0.48),
-				world[1],
-				world[2],
-				world[0].lerp(world[2], 0.48),
-			])
-			ci.draw_colored_polygon(raised, _shade(stone, lambert + 0.16, 0.0, false))
-	var rim: PackedVector2Array = visual.rim
-	var outline := PackedVector2Array()
-	for point in rim:
-		outline.append(xf * point)
-	if outline.size() > 2:
-		var closed := outline.duplicate()
-		closed.append(outline[0])
-		ci.draw_polyline(closed, _shade(stone, 0.14, 0.0, spent).darkened(0.25), 1.45, true)
-	for crater in visual.craters:
-		var c: Vector2 = xf * crater.p
-		var radius := float(crater.r)
-		ci.draw_circle(c, radius, _shade(stone, 0.08, 0.0, spent))
-		ci.draw_arc(c - to_star * radius * 0.15, radius * 0.92, 0.0, TAU, 14, _shade(stone, 0.55, 0.0, spent), 1.2, true)
-	for line in visual.veins:
-		var poly := PackedVector2Array()
-		for point in line:
-			poly.append(xf * point)
-		if poly.size() >= 2:
-			ci.draw_polyline(poly, Color("0e0c0b"), 2.4, true)
-			ci.draw_polyline(poly, Color("2c2824"), 1.1, true)
-	if not spent:
-		for spot in visual.spots:
-			ci.draw_circle(xf * spot.p, float(spot.r), Color(0.16, 0.14, 0.12, 0.7))
-		_draw_ore(ci, sim, node, xf, to_star, visual)
-	for pebble in visual.pebbles:
-		var orbit: float = float(pebble.p.angle()) + float(sim.time) * 0.25
-		var pebble_pos: Vector2 = origin + Vector2.from_angle(orbit) * float(pebble.p.length())
-		_draw_simple(ci, pebble_pos, float(pebble.r), {}, spent, sim, {}, false)
-	if gathering:
-		_draw_kerf(ci, sim, origin, size, mat)
-
-
-static func _draw_wreck(ci: CanvasItem, sim, node: Dictionary, origin: Vector2, rot: float, mat: Dictionary, spent: bool, gathering: bool) -> void:
-	var visual: Dictionary = node.visual
-	var size := float(node.size)
-	var to_star := _to_star(origin)
-	ci.draw_circle(origin - to_star * size * 0.12, size * 0.9, Color(0, 0, 0, 0.32))
-	var xf := Transform2D(rot, origin)
-	var fan: Array = visual.fan
-	for i in fan.size():
-		var world := PackedVector2Array([
-			xf * Vector2.ZERO,
-			xf * fan[i],
-			xf * fan[(i + 1) % fan.size()],
-		])
-		var outward := _outward(origin, world)
-		var ndot := outward.dot(to_star)
-		var lambert := clampf(0.28 + ndot * 0.7, 0.08, 1.0)
-		var col := _shade(mat, lambert, 0.0 if spent else pow(maxf(ndot, 0.0), 4.0) * 0.25, spent)
-		if i % 4 == 0 and not spent:
-			col = col.lerp(Color(str(mat.patina)), 0.35)
-		ci.draw_colored_polygon(world, col)
-	var edge := PackedVector2Array()
-	for point in fan:
-		edge.append(xf * point)
-	if edge.size() > 2:
-		var closed := edge.duplicate()
-		closed.append(edge[0])
-		var steel := Color(str(mat.vein)) if not spent else Color("3a3532")
-		ci.draw_polyline(closed, steel, 1.8, true)
-		if visual.has("tear") and not spent:
-			var tear := PackedVector2Array()
-			for point in visual.tear:
-				tear.append(xf * point)
-			if tear.size() >= 2:
-				ci.draw_polyline(tear, Color(str(mat.spec)), 2.6, true)
-				ci.draw_polyline(tear, Color("fff4e4"), 1.1, true)
-	for rib in visual.ribs:
-		var poly := PackedVector2Array()
-		for point in rib:
-			poly.append(xf * point)
-		if poly.size() >= 2:
-			ci.draw_polyline(poly, Color("1a1614"), 1.5, true)
-	if not spent:
-		for rivet in visual.rivets:
-			ci.draw_circle(xf * rivet, 1.35, Color(str(mat.spec)))
-		var scorch: Vector2 = xf * visual.scorch
-		ci.draw_circle(scorch, size * 0.28, Color(0.15, 0.05, 0.02, 0.55))
-	if gathering:
-		_draw_kerf(ci, sim, origin, size, mat)
-
-
 static func _draw_derelict(ci: CanvasItem, sim, node: Dictionary, origin: Vector2, rot: float, spent: bool, gathering: bool) -> void:
 	var class_id := str(node.get("class_id", "skiff"))
 	if not sim.defs.ships.has(class_id):
@@ -275,21 +191,11 @@ static func _draw_derelict(ci: CanvasItem, sim, node: Dictionary, origin: Vector
 	Silhouette.draw(ci, origin, rot, class_id, [], scale, 0.18 if not spent else 0.05, false, tint)
 	var visual: Dictionary = node.visual
 	var xf := Transform2D(rot, origin)
-	var bite := PackedVector2Array([
-		xf * Vector2(size * 0.15, -size * 0.18),
-		xf * Vector2(size * 0.55, -size * 0.05),
-		xf * Vector2(size * 0.22, size * 0.2),
-	])
-	ci.draw_colored_polygon(bite, Color(0.04, 0.02, 0.015, 0.92))
 	for scar in visual.scars:
 		ci.draw_line(xf * scar.a, xf * scar.b, Color(0.05, 0.02, 0.01, 0.9), 1.8, true)
-	for plate in visual.plates:
-		var poly := PackedVector2Array()
-		for point in plate:
-			var spun: Vector2 = point.rotated(sim.time * 0.4)
-			poly.append(origin + spun)
-		if poly.size() >= 3:
-			ci.draw_colored_polygon(poly, Color("3a3532") if spent else Color("6a5848"))
+	for i in visual.plates.size():
+		var debris: Vector2 = origin + visual.plates[i].rotated(sim.time * 0.4)
+		SectorArt.sprite(ci, DEBRIS[i], debris, size * 0.38, rot * (i + 1), tint)
 	var blink := sin(sim.time * 3.2 + float(node.seed % 7)) > 0.35
 	if blink and not spent:
 		var lamp: Vector2 = xf * Vector2(size * 0.2, 0)
@@ -359,7 +265,6 @@ static func _draw_kerf(ci: CanvasItem, sim, origin: Vector2, size: float, mat: D
 static func _draw_chunks(ci: CanvasItem, sim, pose: Dictionary) -> void:
 	var mat := PlasmaHarvest.material_of(sim, str(pose.material))
 	var vein := Color(str(mat.get("vein", "e6d7bf"))) if not mat.is_empty() else Color("e6d7bf")
-	var albedo := Color(str(mat.get("albedo", "8a8070"))) if not mat.is_empty() else Color("8a8070")
 	var impact: Vector2 = pose.impact
 	var muzzle: Vector2 = pose.muzzle
 	var away := (impact - muzzle).normalized()
@@ -377,12 +282,7 @@ static func _draw_chunks(ci: CanvasItem, sim, pose: Dictionary) -> void:
 			var in_t := (life - 0.32) / 0.68
 			var start := impact + away * 16.0 + side * lateral
 			p = start.lerp(muzzle, in_t * in_t)
-		var chip := PackedVector2Array([
-			p + Vector2(-2.2, -1.2),
-			p + Vector2(2.4, -0.4),
-			p + Vector2(0.2, 2.2),
-		])
-		ci.draw_colored_polygon(chip, albedo.lerp(vein, life))
+		SectorArt.sprite(ci, pose.material, p, 5.6, life * TAU + i)
 	if float(sim.gather.flash) > 0.0:
 		var t := 1.0 - clampf(float(sim.gather.flash) / 0.45, 0.0, 1.0)
 		var chunk := impact.lerp(muzzle, t)
@@ -427,307 +327,6 @@ static func _draw_tool_glow(ci: CanvasItem, pose: Dictionary) -> void:
 	ci.draw_circle(pose.housing + pose.aim * 6.0, 5.0 * extend, Color(0.4, 0.7, 1.0, 0.18))
 
 
-static func _bake_meteor(rng: RandomNumberGenerator, size: float, loads: Dictionary) -> Dictionary:
-	var count := rng.randi_range(12, 16)
-	if size > 70.0:
-		count = rng.randi_range(16, 20)
-	var rim := PackedVector2Array()
-	var heights: Array = []
-	for i in count:
-		var ang := (float(i) + 0.5) / float(count) * TAU
-		var rr := size * rng.randf_range(0.78, 1.12)
-		rim.append(Vector2.from_angle(ang) * rr)
-		heights.append(rng.randf_range(0.22, 0.96))
-	var center_h := rng.randf_range(0.72, 1.0)
-	var faces: Array = []
-	for i in count:
-		var h := (float(heights[i]) + float(heights[(i + 1) % count]) + center_h) / 3.0
-		faces.append({
-			"pts": [Vector2.ZERO, rim[i], rim[(i + 1) % count]],
-			"height": h,
-			"bias": rng.randf_range(-0.06, 0.06),
-		})
-	var crater_n := rng.randi_range(2, 4)
-	if size > 70.0:
-		crater_n = rng.randi_range(5, 8)
-	var craters: Array = []
-	for _i in crater_n:
-		var p := Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(0.0, size * 0.55)
-		craters.append({"p": p, "r": rng.randf_range(size * 0.06, size * 0.14)})
-	var crack_n := 3 if size > 70.0 else 2
-	var veins: Array = []
-	for _i in crack_n:
-		var start := Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(size * 0.05, size * 0.4)
-		var line := PackedVector2Array()
-		var cursor := start
-		var dir := rng.randf() * TAU
-		for _s in 4:
-			line.append(cursor)
-			dir += rng.randf_range(-0.7, 0.7)
-			cursor += Vector2.from_angle(dir) * rng.randf_range(size * 0.08, size * 0.18)
-		veins.append(line)
-	var spots: Array = []
-	for _i in rng.randi_range(3, 6):
-		spots.append({
-			"p": Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(0.0, size * 0.72),
-			"r": rng.randf_range(size * 0.03, size * 0.07),
-		})
-	var pebbles: Array = []
-	var pebble_n := 3 if size > 70.0 else 2
-	for _i in pebble_n:
-		pebbles.append({
-			"p": Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(size * 1.2, size * 1.65),
-			"r": rng.randf_range(size * 0.08, size * 0.16),
-		})
-	var ore := _bake_ore(rng, size, loads)
-	return {"faces": faces, "rim": rim, "craters": craters, "veins": veins, "spots": spots, "pebbles": pebbles, "ore": ore}
-
-
-static func _bake_ore(rng: RandomNumberGenerator, size: float, loads: Dictionary) -> Array:
-	var ore: Array = []
-	var slot := 0
-	for mat_id in loads.keys():
-		var count := int(loads[mat_id])
-		if count <= 0:
-			continue
-		var ang0 := rng.randf() * TAU + float(slot) * (PI * 0.92)
-		slot += 1
-		var anchor := Vector2.from_angle(ang0) * size * (0.34 if size >= 80.0 else 0.28)
-		var big := count >= 6 or size >= 80.0
-		if big:
-			var face_r := size * (0.30 if size >= 80.0 else 0.24)
-			var pts := PackedVector2Array()
-			var sides := 7
-			for s in sides:
-				var a := ang0 + (float(s) / float(sides) - 0.5) * 2.15
-				pts.append(anchor + Vector2.from_angle(a) * face_r * rng.randf_range(0.7, 1.15))
-			ore.append({
-				"kind": "face",
-				"mat": str(mat_id),
-				"index": 0,
-				"stock": count,
-				"pts": pts,
-			})
-		for i in count:
-			var near_face := rng.randf() < 0.55
-			var ang := ang0 + rng.randf_range(-0.9, 0.9) if near_face else rng.randf() * TAU
-			var dist := rng.randf_range(size * 0.12, size * 0.62) if near_face else rng.randf_range(size * 0.08, size * 0.78)
-			var as_seam := rng.randf() < 0.3 and count >= 2
-			if as_seam:
-				var start := Vector2.from_angle(ang) * dist
-				var line := PackedVector2Array()
-				var cursor := start
-				var dir := ang + rng.randf_range(-0.6, 0.6)
-				var steps := 5 if size >= 80.0 else 3
-				for _s in steps:
-					line.append(cursor)
-					dir += rng.randf_range(-0.45, 0.45)
-					cursor += Vector2.from_angle(dir) * rng.randf_range(size * 0.05, size * 0.12)
-				var width := rng.randf_range(1.8, 3.4)
-				if count >= 6 or size >= 80.0:
-					width *= 1.3
-				ore.append({
-					"kind": "seam",
-					"mat": str(mat_id),
-					"index": i,
-					"stock": count,
-					"line": line,
-					"w": width,
-				})
-			else:
-				var radius := rng.randf_range(size * 0.07, size * 0.13)
-				if str(mat_id) == "gold":
-					radius = rng.randf_range(size * 0.2, size * 0.32)
-				elif count <= 2:
-					radius = rng.randf_range(size * 0.16, size * 0.24)
-				elif count >= 6:
-					radius *= 1.12
-				if size >= 80.0:
-					radius *= 1.05
-				ore.append({
-					"kind": "nodule",
-					"mat": str(mat_id),
-					"index": i,
-					"stock": count,
-					"p": Vector2.from_angle(ang) * dist,
-					"r": radius,
-					"spin": rng.randf() * TAU,
-				})
-	return ore
-
-
-static func _draw_ore(ci: CanvasItem, sim, node: Dictionary, xf: Transform2D, to_star: Vector2, visual: Dictionary) -> void:
-	var features: Array = visual.get("ore", [])
-	for kind in ["face", "seam", "nodule"]:
-		for feature in features:
-			if typeof(feature) != TYPE_DICTIONARY:
-				continue
-			var feat: Dictionary = feature
-			if str(feat.get("kind", "")) != kind:
-				continue
-			var mat_id := str(feat.get("mat", ""))
-			var left := int(node.get("loads", {}).get(mat_id, 0))
-			if left <= 0:
-				continue
-			if kind != "face" and int(feat.get("index", 0)) >= left:
-				continue
-			var ore_mat := PlasmaHarvest.material_of(sim, mat_id)
-			if ore_mat.is_empty():
-				continue
-			if kind == "face":
-				var stock := maxi(int(feat.get("stock", left)), 1)
-				var frac := clampf(float(left) / float(stock), 0.28, 1.0)
-				_draw_face(ci, xf, to_star, feat, ore_mat, frac)
-			elif kind == "seam":
-				_draw_seam(ci, xf, to_star, feat, ore_mat)
-			else:
-				_draw_nodule(ci, xf, to_star, feat, ore_mat)
-
-
-static func _draw_face(ci: CanvasItem, xf: Transform2D, to_star: Vector2, feat: Dictionary, mat: Dictionary, frac: float) -> void:
-	var raw := _points(feat.get("pts", []))
-	if raw.size() < 3:
-		return
-	var centroid := Vector2.ZERO
-	for point in raw:
-		centroid += point
-	centroid /= float(raw.size())
-	var scaled := PackedVector2Array()
-	for point in raw:
-		scaled.append(centroid + (point - centroid) * frac)
-	var lip := PackedVector2Array()
-	var world := PackedVector2Array()
-	var inner := PackedVector2Array()
-	for point in scaled:
-		var arm: Vector2 = point - centroid
-		lip.append(xf * (centroid + arm * 1.14))
-		world.append(xf * point)
-		inner.append(xf * (centroid + arm * 0.58))
-	var center: Vector2 = xf * centroid
-	_fan(ci, center, lip, Color(0.04, 0.035, 0.03, 0.96))
-	var gloss := float(mat.get("gloss", 0.4))
-	_fan(ci, center, world, _ore_color(mat, 0.46, 0.08))
-	_fan(ci, center, inner, _ore_color(mat, 0.86, gloss * 0.45))
-	if world.size() > 2:
-		var edge := world.duplicate()
-		edge.append(world[0])
-		ci.draw_polyline(edge, Color(str(mat.vein)), 2.2, true)
-		ci.draw_polyline(edge, Color(str(mat.spec)).lerp(Color(str(mat.vein)), 0.35), 1.0, true)
-	var span := maxf(raw[0].distance_to(centroid) * 0.08 * frac, 2.0)
-	if gloss > 0.5:
-		var spec := Color(str(mat.spec))
-		ci.draw_circle(center + to_star * span * 2.4, span, Color(spec.r, spec.g, spec.b, 0.35 + gloss * 0.45))
-	var patina := Color(str(mat.patina))
-	var patina_r := span * (2.6 if gloss > 0.5 and gloss < 0.9 else 1.5)
-	ci.draw_circle(center - to_star * span * 2.2, patina_r, Color(patina.r, patina.g, patina.b, 0.72 if gloss < 0.9 else 0.4))
-
-
-static func _draw_seam(ci: CanvasItem, xf: Transform2D, to_star: Vector2, feat: Dictionary, mat: Dictionary) -> void:
-	var local := _points(feat.get("line", []))
-	if local.size() < 2:
-		return
-	var poly := PackedVector2Array()
-	for point in local:
-		poly.append(xf * point)
-	var width := float(feat.get("w", 2.0))
-	var vein := Color(str(mat.vein))
-	var deep := Color(str(mat.deep))
-	ci.draw_polyline(poly, deep, width * 2.3, true)
-	ci.draw_polyline(poly, vein, width * 1.15, true)
-	var lit := _ore_color(mat, 0.9, float(mat.get("gloss", 0.4)) * 0.5)
-	for point in poly:
-		ci.draw_circle(point, width * 0.95, lit)
-		ci.draw_circle(point + to_star * width * 0.28, width * 0.36, Color(str(mat.spec)))
-
-
-static func _draw_nodule(ci: CanvasItem, xf: Transform2D, to_star: Vector2, feat: Dictionary, mat: Dictionary) -> void:
-	var local: Vector2 = feat.p
-	var center: Vector2 = xf * local
-	var radius := float(feat.r)
-	var spin := float(feat.get("spin", 0.0))
-	ci.draw_circle(center - to_star * radius * 0.2, radius * 1.08, Color(0, 0, 0, 0.5))
-	var nugget := PackedVector2Array()
-	var sides := 6
-	for s in sides:
-		var a := spin + float(s) / float(sides) * TAU
-		var rr := radius * (0.72 + 0.28 * absf(sin(float(s) * 1.7 + spin)))
-		nugget.append(center + Vector2.from_angle(a) * rr)
-	var gloss := float(mat.get("gloss", 0.4))
-	_fan(ci, center, nugget, _ore_color(mat, 0.5, 0.1))
-	var crown := PackedVector2Array()
-	for s in sides:
-		var a := spin + float(s) / float(sides) * TAU
-		var rr := radius * 0.46
-		crown.append(center + to_star * radius * 0.16 + Vector2.from_angle(a) * rr)
-	_fan(ci, center + to_star * radius * 0.16, crown, _ore_color(mat, 0.92, gloss * 0.55))
-	if gloss < 0.5:
-		var rust := Color(str(mat.vein))
-		ci.draw_line(center - to_star.orthogonal() * radius * 0.7, center + to_star.orthogonal() * radius * 0.55, rust, maxf(radius * 0.28, 1.4), true)
-	if gloss > 0.45:
-		var spec := Color(str(mat.spec))
-		ci.draw_circle(center + to_star * radius * 0.36, radius * (0.1 + gloss * 0.14), Color(spec.r, spec.g, spec.b, 0.45 + gloss * 0.4))
-	var patina := Color(str(mat.patina))
-	var patina_scale := 0.55 if gloss > 0.55 and gloss < 0.9 else 0.34
-	ci.draw_circle(center - to_star * radius * 0.3, radius * patina_scale, Color(patina.r, patina.g, patina.b, 0.8))
-
-
-static func _fan(ci: CanvasItem, center: Vector2, ring: PackedVector2Array, color: Color) -> void:
-	if ring.size() < 3:
-		return
-	for i in ring.size():
-		var a: Vector2 = ring[i]
-		var b: Vector2 = ring[(i + 1) % ring.size()]
-		var area := (a - center).cross(b - center)
-		if absf(area) < 6.0:
-			continue
-		ci.draw_colored_polygon(PackedVector2Array([center, a, b]), color)
-
-
-static func _points(raw) -> PackedVector2Array:
-	if raw is PackedVector2Array:
-		return raw
-	var out := PackedVector2Array()
-	if raw is Array:
-		for point in raw:
-			out.append(point)
-	return out
-
-
-static func _bake_wreck(rng: RandomNumberGenerator, size: float, variant: int) -> Dictionary:
-	var length := size * 1.35
-	var width := size * 0.62
-	if variant == 1:
-		length = size * 1.7
-		width = size * 0.34
-	elif variant == 2:
-		length = size * 0.95
-		width = size * 0.8
-	var jag := rng.randf_range(0.15, 0.42)
-	var fan: Array = [
-		Vector2(-length, -width),
-		Vector2(length * 0.15, -width * 1.05),
-		Vector2(length, -width * 0.15),
-		Vector2(length * (0.45 + jag), width * 0.05),
-		Vector2(length * 0.92, width * 0.85),
-		Vector2(-length * 0.2, width),
-		Vector2(-length * 0.95, width * 0.25),
-	]
-	var ribs: Array = [PackedVector2Array([
-		Vector2(-length * 0.7, 0.0),
-		Vector2(length * 0.35, width * 0.08),
-	])]
-	var rivets: Array = []
-	for i in 4:
-		rivets.append(Vector2(-length * 0.75 + float(i) * length * 0.28, -width * 0.62))
-	var scorch := Vector2(length * 0.35, width * 0.1)
-	var tear := PackedVector2Array([
-		Vector2(length, -width * 0.15),
-		Vector2(length * (0.45 + jag), width * 0.05),
-		Vector2(length * 0.92, width * 0.85),
-	])
-	return {"fan": fan, "ribs": ribs, "rivets": rivets, "scorch": scorch, "tear": tear}
-
-
 static func _bake_derelict(rng: RandomNumberGenerator, size: float) -> Dictionary:
 	var scars: Array = []
 	for _i in 3:
@@ -738,10 +337,7 @@ static func _bake_derelict(rng: RandomNumberGenerator, size: float) -> Dictionar
 	var plates: Array = []
 	for i in 2:
 		var center := Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(size * 0.9, size * 1.35)
-		var plate := PackedVector2Array()
-		for s in 4:
-			plate.append(center + Vector2.from_angle(float(s) / 4.0 * TAU + float(i)) * rng.randf_range(4.0, 9.0))
-		plates.append(plate)
+		plates.append(center)
 	return {"scars": scars, "plates": plates}
 
 
@@ -771,16 +367,6 @@ static func _to_star(origin: Vector2) -> Vector2:
 	if origin.length_squared() < 4.0:
 		return Vector2.LEFT
 	return -origin.normalized()
-
-
-static func _outward(origin: Vector2, world: PackedVector2Array) -> Vector2:
-	if world.size() < 3:
-		return Vector2.RIGHT
-	var mid := (world[1] + world[2]) * 0.5
-	var outward := mid - origin
-	if outward.length_squared() < 0.01:
-		return Vector2.RIGHT
-	return outward.normalized()
 
 
 static func _curve(a: Vector2, b: Vector2, time: float, extend: float) -> PackedVector2Array:

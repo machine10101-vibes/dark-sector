@@ -36,6 +36,7 @@ var chandlery_note: Label
 func _ready() -> void:
 	layer = 20
 	root = Control.new()
+	root.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.theme = ThemeKit.build()
 	add_child(root)
@@ -431,6 +432,14 @@ func _toggle_pause() -> void:
 		_close_panel()
 
 
+func _goods_button(caption: String, id: String) -> Button:
+	var button := ThemeKit.button(caption)
+	button.icon = SectorArt.texture(id)
+	button.add_theme_constant_override("icon_max_width", 42)
+	button.add_theme_constant_override("h_separation", 10)
+	return button
+
+
 func _build_bay() -> void:
 	for child in bay_box.get_children():
 		child.queue_free()
@@ -460,7 +469,7 @@ func _build_bay() -> void:
 		chandlery_note = ThemeKit.label("", 13, Color("8d826c"))
 		bay_box.add_child(chandlery_note)
 		for mat_id in sim.defs.harvest.get("prices", {}).keys():
-			var sell := ThemeKit.button("Sell")
+			var sell := _goods_button("Sell", mat_id)
 			sell.set_meta("mat_id", str(mat_id))
 			sell.pressed.connect(_on_sell.bind(str(mat_id)))
 			bay_box.add_child(sell)
@@ -468,7 +477,7 @@ func _build_bay() -> void:
 		bay_box.add_child(ThemeKit.label("Refinery", 16, Color("e6d7bf")))
 		bay_box.add_child(ThemeKit.label("Raw stock goes in. A synthetic comes out. One pour at a time.", 13, Color("8d826c")))
 		for recipe in sim.defs.harvest.get("synthetics", []):
-			var pour := ThemeKit.button("Pour")
+			var pour := _goods_button("Pour", recipe.id)
 			pour.set_meta("recipe_id", str(recipe.id))
 			pour.pressed.connect(_on_refine.bind(str(recipe.id)))
 			bay_box.add_child(pour)
@@ -770,7 +779,17 @@ func _fill_dossier() -> void:
 	var order := ["orbit", "atmosphere", "surface", "crust", "biosign", "ruins", "legal"]
 	for body in sim.planets:
 		var title := "%s    %d m" % [body.name, int(sim.player.pos.distance_to(body.pos))]
-		dossier_box.add_child(ThemeKit.label(title, 16))
+		var header := HBoxContainer.new()
+		var planet := TextureRect.new()
+		planet.texture = SectorArt.texture(body.id)
+		planet.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		planet.custom_minimum_size = Vector2(76, 76)
+		header.add_child(planet)
+		var heading := ThemeKit.label(title, 16)
+		heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		heading.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		header.add_child(heading)
+		dossier_box.add_child(header)
 		var dossier: Dictionary = sim.scans.get(body.id, {})
 		var layers: Dictionary = dossier.get("layers", {})
 		for key in order:
@@ -820,16 +839,16 @@ func _build_claim_box(parent: Node) -> void:
 	claim_status = ThemeKit.label("", 14)
 	claim_box.add_child(claim_status)
 	for spec in [
-		["print_core", "Print a Claim Core"],
-		["plant", "Plant the core"],
-		["dome", "Raise the ash dome"],
-		["sow", "Sow ember kale"],
-		["harvest", "Take the kale aboard"],
-		["stock", "Stock an ash hen"],
-		["feed", "Feed the hen"],
-		["turret", "Stake a turret"],
+		["print_core", "Print a Claim Core", "claim_core"],
+		["plant", "Plant the core", "claim_core"],
+		["dome", "Raise the ash dome", "dome"],
+		["sow", "Sow ember kale", "ember_kale"],
+		["harvest", "Take the kale aboard", "ember_kale"],
+		["stock", "Stock an ash hen", "ash_hen"],
+		["feed", "Feed the hen", "ash_hen"],
+		["turret", "Stake a turret", "sentinel"],
 	]:
-		var button := ThemeKit.button(str(spec[1]))
+		var button := _goods_button(spec[1], spec[2])
 		button.pressed.connect(_claim_act.bind(str(spec[0])))
 		claim_box.add_child(button)
 		claim_buttons[str(spec[0])] = button
