@@ -3,10 +3,12 @@ extends CanvasLayer
 signal start_game(class_id: String)
 signal continue_game
 signal quit_game
+signal chart_changed
 
 var root_box: VBoxContainer
 var select_box: Control
 var register: Control
+var chart: Control
 var continue_button: Button
 
 
@@ -49,6 +51,9 @@ func _ready() -> void:
 	var fleet := ThemeKit.button("Fleet register")
 	fleet.pressed.connect(_show_register)
 	root_box.add_child(fleet)
+	var chart_button := ThemeKit.button("Reach chart")
+	chart_button.pressed.connect(_show_chart)
+	root_box.add_child(chart_button)
 	if not OS.has_feature("web"):
 		root_box.add_child(quit)
 	select_box = VBoxContainer.new()
@@ -68,6 +73,11 @@ func _ready() -> void:
 	register = preload("res://ui/fleet_register.gd").new()
 	register.closed.connect(_show_root)
 	root.add_child(register)
+	chart = preload("res://ui/reach_chart.gd").new()
+	chart.closed.connect(_show_root)
+	chart.changed.connect(func(): chart_changed.emit())
+	chart.hide()
+	root.add_child(chart)
 	# Wrapped labels report a one-character-wide minimum until the first layout.
 	for box in [root_box, select_box, register]:
 		box.minimum_size_changed.connect(_fit, CONNECT_DEFERRED)
@@ -84,14 +94,16 @@ func _fit() -> void:
 	backdrop.size = screen
 	root.position = Vector2.ZERO
 	root.size = screen
-	root_box.position = Vector2(screen.x * 0.05, (screen.y - 340.0) * 0.5)
-	root_box.size = Vector2(520, 340)
+	root_box.position = Vector2(screen.x * 0.05, (screen.y - 430.0) * 0.5)
+	root_box.size = Vector2(520, 430)
 	station.position = Vector2(root_box.position.x + 534, 46)
 	station.size = screen - station.position - Vector2(42, 46)
 	select_box.position = Vector2(28, 18)
 	select_box.size = screen - Vector2(56, 32)
 	register.position = Vector2(36, 36)
 	register.size = screen - Vector2(72, 72)
+	chart.position = Vector2(28, 18)
+	chart.size = screen - Vector2(56, 36)
 	backdrop.queue_redraw()
 
 
@@ -104,6 +116,7 @@ func _show_root() -> void:
 	root_box.show()
 	select_box.hide()
 	register.hide()
+	chart.hide()
 	var has := Game.has_save()
 	continue_button.disabled = not has
 	continue_button.text = "Continue log" if has else "No log on the slate"
@@ -111,12 +124,23 @@ func _show_root() -> void:
 
 func _show_select() -> void:
 	root_box.hide()
+	register.hide()
+	chart.hide()
 	select_box.show()
 
 
 func _show_register() -> void:
 	root_box.hide()
+	select_box.hide()
+	chart.hide()
 	register.show()
+
+
+func _show_chart() -> void:
+	root_box.hide()
+	select_box.hide()
+	register.hide()
+	chart.open()
 
 
 func _choose(class_id: String) -> void:

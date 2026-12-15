@@ -95,6 +95,11 @@ func _run() -> void:
 			_check(register.variant == 0, "Hull selector must wrap")
 	register.closed.emit()
 	_check(menu.root_box.visible and not register.visible, "Back must return to the menu")
+	var chart_button := false
+	for child in menu.root_box.get_children():
+		if child is Button and str(child.text) == "Reach chart":
+			chart_button = true
+	_check(chart_button and menu.chart != null, "Reach chart is on the menu")
 	menu._show_select()
 	await _settle()
 	_check(root.get_visible_rect().encloses(menu.select_box.get_global_rect()), "Keel selector clipped")

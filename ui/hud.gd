@@ -803,7 +803,10 @@ func _fill_dossier() -> void:
 		var title := "%s    %d m" % [body.name, int(sim.player.pos.distance_to(body.pos))]
 		var header := HBoxContainer.new()
 		var planet := TextureRect.new()
-		planet.texture = SectorArt.texture(body.id)
+		var portrait: Texture2D = SectorArt.texture(str(body.id))
+		if portrait == null:
+			portrait = SectorArt.texture(str(body.get("style", "cinder")))
+		planet.texture = portrait
 		planet.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		planet.custom_minimum_size = Vector2(76, 76)
 		header.add_child(planet)

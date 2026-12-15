@@ -144,6 +144,9 @@ func _draw() -> void:
 	_label(base, "Hollow Latch" + ("  /  frozen stake" if frozen else ""), 105, Color("d7e6c8"))
 	for body in sim.planets:
 		_label(Eye.world(body.pos), body.name, body.radius, Color("d5e3fb"))
+	for region in sim.chart_regions:
+		_ring(region.pos, float(region.radius), Color("d7e6c855"))
+		_label(Eye.world(region.pos), str(region.name), float(region.radius), Color("d7e6c8"))
 	_label(Vector3.ZERO, sim.defs.system.star.name, sim.defs.system.star.radius, Color("ffca7e"))
 	if Game.zoom < 0.45 or cam.mode == "tactical":
 		_label(Eye.world(sim.nest_pos), "The Slat — amber", 120, Color("edbc68"))

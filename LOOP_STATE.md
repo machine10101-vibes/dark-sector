@@ -7,6 +7,7 @@ Player-visible what works now:
 - Hollow Latch is a three-ring station with a central traffic tower. The docks display installed upgrades. Planets have shaded spherical surfaces; Mire has an orbiting moon and Vellum has tilted rings. Six asteroid surfaces carry removable ore clusters. The bay and homestead display the corresponding goods and upgrades.
 - Ashen Reach is one 3D system: Ash Lamp, Cinder, Mire, Vellum, the Slat, Hollow Latch, a Vellum Compact patrol, and a Red Keel pack. Green, amber, and dark rule layers share a flight plane.
 - Helm is inertial: thrust, retro, strafe, independent yaw. Backtick cycles orbit, chase and tactical. Middle-drag rotates the camera; the wheel zooms from hull to sector.
+- Reach chart, from the title menu, signs in the guild account and can change that email and password. Its tiled map adds and removes worlds, regions, deposits and NPCs. The chart is applied to a new keel and to a loaded log.
 - A survey probe writes a layered dossier. A harvest drone returns ore and depletes the deposit. Barn can send a salvage tender; Beak can send a fighter and an away shuttle that marks Hollow Latch surveyed.
 - The yard module bolts once, changes the hull, and changes mass, power, cargo, or the gun. Spare power can reject a module. The keel warns when the frame is over mass.
 - Skiffs and the player share one hull path. Wrecks keep the dead agent id. A green-lane shot or a protected harvest writes heat and faction memory.

@@ -79,10 +79,14 @@ func _target(pos: Vector2, center: Vector3, radius: float, height: float) -> voi
 
 func build(sim) -> void:
 	for body in sim.planets:
-		var globe := _planet(body.id, body.radius, body.pos)
+		var globe := _planet(str(body.id), float(body.radius), body.pos, str(body.get("style", "")))
 		planets[body.id] = globe
 		if body.moon:
-			moon = _planet("moon", 14, body.pos)
+			var sat := _planet("moon", 14, body.pos)
+			if str(body.id) == "mire":
+				moon = sat
+			else:
+				sat.position = globe.position + Vector3(float(body.radius) + 42.0, 22.0, 0.0)
 		if body.ring:
 			var rings := PlaneMesh.new()
 			rings.size = Vector2.ONE * body.radius * 4
@@ -122,7 +126,7 @@ func build(sim) -> void:
 	add_child(dots)
 
 
-func _planet(id: String, radius: float, pos: Vector2) -> MeshInstance3D:
+func _planet(id: String, radius: float, pos: Vector2, style: String = "") -> MeshInstance3D:
 	var sphere := SphereMesh.new()
 	sphere.radius = radius
 	sphere.height = radius * 2
@@ -130,11 +134,14 @@ func _planet(id: String, radius: float, pos: Vector2) -> MeshInstance3D:
 	sphere.rings = 64
 	var surface := ShaderMaterial.new()
 	surface.shader = preload("res://world/planet.gdshader")
-	surface.set_shader_parameter("surface_map", SectorArt.texture(id + "_surface"))
+	var look := style if style != "" else id
+	if look not in ["cinder", "mire", "vellum", "moon"]:
+		look = "cinder"
+	surface.set_shader_parameter("surface_map", SectorArt.texture(look + "_surface"))
 	surface.set_shader_parameter("sunlight", Eye.world(-pos.normalized(), 0.52).normalized())
 	var colors := {"cinder": "ff6329", "mire": "49eac1", "vellum": "53b8ff", "moon": "556887"}
-	surface.set_shader_parameter("atmosphere", Color(colors[id]))
-	surface.set_shader_parameter("glow", Color("ff7018") if id == "cinder" else Color("ffcb77"))
+	surface.set_shader_parameter("atmosphere", Color(colors[look]))
+	surface.set_shader_parameter("glow", Color("ff7018") if look == "cinder" else Color("ffcb77"))
 	sphere.material = surface
 	return _instance(self, sphere, Eye.world(pos))
 
@@ -209,7 +216,7 @@ func sync(sim, cam: Eye) -> void:
 		globe.visible = nearest.distance_to(globe.position) > body.radius
 		if globe.visible:
 			_target(body.pos, globe.position, body.radius, body.radius)
-		if body.moon:
+		if body.moon and str(body.id) == "mire" and moon != null:
 			moon.position = globe.position + Eye.world(Vector2.from_angle(sim.time * 0.35 + 0.6) * (body.radius + 42), 22)
 	for piece in debris:
 		var angle: float = piece.index * 1.05 + piece.body.angle + sim.time * piece.body.spin * 0.32
