@@ -1,65 +1,72 @@
 extends Node2D
 
-var cam: Camera2D
-var font: Font
-var snapped := false
-var glow: Node2D
+## Only the instruments are drawn on canvas. All flight geometry lives in Stage.
+const Eye := preload("res://world/flight_camera.gd")
+const Stage := preload("res://world/flight_stage.gd")
+var cam := Eye.new()
+var stage: Stage
 var pending_click: Array = []
+var font: Font
+var labels: Array[Rect2] = []
 
 
 func _ready() -> void:
-	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	font = ThemeDB.fallback_font
-	cam = Camera2D.new()
-	cam.enabled = true
 	add_child(cam)
-	glow = GlowLayer.new()
-	glow.name = "PlasmaGlow"
-	add_child(glow)
-	snap()
+	visibility_changed.connect(_visibility)
+
+
+func _visibility() -> void:
+	if stage != null:
+		stage.visible = is_visible_in_tree()
 
 
 func snap() -> void:
-	snapped = false
-	if Game.sim != null and cam != null:
-		cam.position = Game.sim.player.pos
-		cam.zoom = Vector2.ONE * Game.zoom
-		snapped = true
+	if stage != null:
+		remove_child(stage)
+		stage.queue_free()
+	pending_click.clear()
+	stage = Stage.new()
+	add_child(stage)
+	stage.build(Game.sim)
+	cam.reset(Game.sim.player)
+	cam.follow(Game.sim.player, Game.zoom, 0.0)
+	stage.sync(Game.sim, cam)
+	queue_redraw()
 
 
 func _process(delta: float) -> void:
-	if Game.mode != "sector" or Game.sim == null or cam == null:
+	if Game.mode != "sector" or Game.sim == null or stage == null:
 		return
-	if not Game.paused and Game.sim.player != null:
+	if not Game.paused:
 		Game.sim.tick(delta, _cmd())
-	var target: Vector2 = Game.sim.player.pos
-	if not snapped:
-		cam.position = target
-		snapped = true
-	else:
-		cam.position = cam.position.lerp(target, clampf(delta * 5.0, 0.0, 1.0))
-	cam.zoom = Vector2.ONE * Game.zoom
+	cam.follow(Game.sim.player, Game.zoom, delta)
+	stage.sync(Game.sim, cam)
 	queue_redraw()
-	if glow != null:
-		glow.queue_redraw()
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if Game.mode != "sector":
 		return
-	if event is InputEventMouseButton and event.pressed:
+	if event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_MIDDLE:
+		cam.orbit(event.relative)
+		get_viewport().set_input_as_handled()
+	elif event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			_zoom(1.0)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			_zoom(-1.0)
 		elif event.button_index == MOUSE_BUTTON_LEFT and not Game.paused and Game.sim != null and bool(Game.sim.player.alive):
-			pending_click = [get_global_mouse_position(), "inspect"]
+			pending_click = [cam.pick(event.position, stage.targets), "inspect"]
 			get_viewport().set_input_as_handled()
 		elif event.button_index == MOUSE_BUTTON_RIGHT and not Game.paused and Game.sim != null and bool(Game.sim.player.alive):
-			pending_click = [get_global_mouse_position(), "use"]
+			pending_click = [cam.pick(event.position, stage.targets), "use"]
 			get_viewport().set_input_as_handled()
 	elif event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_EQUAL or event.keycode == KEY_KP_ADD:
+		if event.keycode == KEY_QUOTELEFT or event.physical_keycode == KEY_QUOTELEFT:
+			cam.cycle()
+			get_viewport().set_input_as_handled()
+		elif event.keycode == KEY_EQUAL or event.keycode == KEY_KP_ADD:
 			_zoom(1.0)
 		elif event.keycode == KEY_MINUS or event.keycode == KEY_KP_SUBTRACT:
 			_zoom(-1.0)
@@ -93,7 +100,7 @@ func _cmd() -> Dictionary:
 		"rot": rot,
 		"strafe": strafe,
 		"fire": Input.is_key_pressed(KEY_SPACE),
-		"aim": get_global_mouse_position(),
+		"aim": cam.pick(get_viewport().get_mouse_position(), stage.targets),
 	}
 	if pending_click.size() >= 2:
 		cmd["world_click"] = pending_click
@@ -102,320 +109,156 @@ func _cmd() -> Dictionary:
 
 
 func _draw() -> void:
-	if Game.sim == null or cam == null:
+	if Game.sim == null or stage == null or Game.mode != "sector":
 		return
 	var sim = Game.sim
-	var z: float = maxf(Game.zoom, 0.05)
-	var half: Vector2 = get_viewport_rect().size * 0.5 / z
-	var center: Vector2 = cam.position
-	var view := Rect2(center - half, half * 2.0)
-	SectorArt.sky(self, view, center)
-	if z < 0.45:
-		_draw_grid(view, z)
-	for star in sim.stars:
-		var pos: Vector2 = star.pos
-		if view.grow(20).has_point(pos):
-			draw_circle(pos, float(star.r) / maxf(1, z), Color(0.85, 0.91, 1, float(star.a)))
-	_draw_zones(sim)
-	var sun_radius := float(sim.defs.system.star.radius)
-	if view.grow(sun_radius * 1.66).has_point(Vector2.ZERO):
-		SectorArt.sprite(self, "ash_lamp", Vector2.ZERO, sun_radius * 3.32, sim.time * 0.012)
-	for body in sim.planets:
-		if view.grow(body.radius * 2.0).has_point(body.pos):
-			_draw_planet(sim, body)
-	if view.grow(sim.defs.system.pocket.radius + 12).has_point(sim.pocket_pos):
-		_draw_pocket(sim)
-	for node in sim.nodes:
-		BodyRender.draw_node(self, sim, node, view, z)
-	for wreck in sim.wrecks:
-		_draw_wreck(wreck)
+	labels.clear()
+	_ring(sim.pocket_pos, sim.defs.system.pocket.radius, Color("a9d3c479"))
+	_ring(sim.planet("vellum").pos, sim.defs.system.zones.green.radius, Color("8aa89692"))
+	_ring(sim.nest_pos, sim.defs.system.zones.amber.radius, Color("c4923a92"))
 	for shot in sim.projectiles:
 		var tail: Vector2 = shot.pos - shot.vel.normalized() * 14.0
-		var col := Color("e7b15a") if str(shot.team) == "captain" else Color("d27a6a")
-		if str(shot.team) == "vellum_compact":
-			col = Color("c9d7c4")
-		draw_line(tail, shot.pos, col, 2.0, true)
-	for item in sim.craft:
-		if str(item.state) == "docked":
-			continue
-		_draw_craft(sim, item)
+		var col := Color("e7b15a") if shot.team == "captain" else Color("ff8770")
+		_line(Eye.world(tail), Eye.world(shot.pos), col, 2.0)
+	if sim.player.alive:
+		_health(sim.player)
+		if sim.player.vel.length() > 8:
+			_line(Eye.world(sim.player.pos), Eye.world(sim.player.pos + sim.player.vel * 0.35), Color("f7eed659"), 1.0)
+		_gather(sim)
 	for actor in sim.actors:
-		if bool(actor.alive):
-			_draw_ship(sim, actor)
-	if bool(sim.player.alive):
-		_draw_ship(sim, sim.player)
-		_draw_velocity(sim.player)
-		BodyRender.draw_matter(self, sim)
-	_draw_scale(center, half, z)
-	_draw_names(sim, z)
-	_draw_harvest_labels(sim, z)
-	_draw_beacon(sim)
-	_draw_pointer(sim.hover, Color("cbb892"), 1.1, sim.focus)
-	_draw_pointer(sim.focus, Color("f0c27a"), 1.8, {})
+		if actor.alive and cam.global_position.distance_to(Eye.world(actor.pos)) < 2200:
+			_health(actor)
+			_label(Eye.world(actor.pos), actor.name, 28, Color("ffb68e") if actor.team == "red_keel" else Color("c5dbff"))
+	for item in sim.craft:
+		if item.state != "docked":
+			_label(Eye.world(item.pos), "%s  %s" % [item.name, item.state], 14, Color("b7e7d5"))
+			if item.def_id in ["survey_probe", "pathfinder"] and item.state == "working":
+				_progress(Eye.world(item.pos), 18, float(item.layers_done) / 7.0)
+	for wreck in sim.wrecks:
+		_label(Eye.world(wreck.pos), wreck.name + ("  stripped" if wreck.stripped else "  wreck rights"), 22, Color("d29b83"))
+	var base := Eye.world(sim.pocket_pos, Stage.LATCH_Y)
+	var frozen: bool = sim.claim.get("frozen", false)
+	_label(base, "Hollow Latch" + ("  /  frozen stake" if frozen else ""), 105, Color("d7e6c8"))
+	for body in sim.planets:
+		_label(Eye.world(body.pos), body.name, body.radius, Color("d5e3fb"))
+	_label(Vector3.ZERO, sim.defs.system.star.name, sim.defs.system.star.radius, Color("ffca7e"))
+	if Game.zoom < 0.45 or cam.mode == "tactical":
+		_label(Eye.world(sim.nest_pos), "The Slat — amber", 120, Color("edbc68"))
+		for mark in sim.belt_marks:
+			_label(Eye.world(mark.pos), mark.name, 20, Color("cbb892"))
+	if sim.beacon.has("pos"):
+		var point := Eye.world(sim.beacon.pos)
+		_progress(point, 12, 1)
+		_label(point, sim.beacon.name + " " + sim.beacon.get("line", ""), 18, Color("f0c27a"))
+	if sim.hover.get("id", "") != sim.focus.get("id", ""):
+		_pointer(sim.hover, Color("cbb892"))
+	_pointer(sim.focus, Color("ffca7e"))
+	_scale_bar(sim.player.pos)
 
 
-func _draw_grid(view: Rect2, zoom: float) -> void:
-	var step := 500.0
-	if zoom < 0.18:
-		step = 2000.0
-	elif zoom < 0.45:
-		step = 1000.0
-	var col := Color(0.16, 0.18, 0.22, 0.55)
-	var x0 := floorf(view.position.x / step) * step
-	var y0 := floorf(view.position.y / step) * step
-	var x := x0
-	while x < view.end.x:
-		draw_line(Vector2(x, view.position.y), Vector2(x, view.end.y), col, 1.0)
-		x += step
-	var y := y0
-	while y < view.end.y:
-		draw_line(Vector2(view.position.x, y), Vector2(view.end.x, y), col, 1.0)
-		y += step
+func _pixels(center: Vector3, radius: float) -> float:
+	var edge := center + cam.global_basis.x * radius
+	return cam.unproject_position(center).distance_to(cam.unproject_position(edge))
 
 
-func _draw_zones(sim) -> void:
-	var vellum = sim.planet("vellum")
-	var green_r := float(sim.defs.system.zones.green.radius)
-	draw_circle(vellum.pos, green_r, Color(0.43, 0.66, 0.48, 0.07))
-	draw_arc(vellum.pos, green_r, 0.0, TAU, 96, Color("8aa896"), 1.6, true)
-	var amber_r := float(sim.defs.system.zones.amber.radius)
-	draw_circle(sim.nest_pos, amber_r, Color(0.77, 0.57, 0.23, 0.06))
-	draw_arc(sim.nest_pos, amber_r, 0.0, TAU, 80, Color("c4923a"), 1.6, true)
+func _line(a: Vector3, b: Vector3, color: Color, width: float) -> void:
+	if not cam.is_position_behind(a) and not cam.is_position_behind(b):
+		draw_line(cam.unproject_position(a), cam.unproject_position(b), color, width, true)
 
 
-func _draw_pointer(mark: Dictionary, color: Color, width: float, other: Dictionary) -> void:
-	if mark.is_empty() or not mark.has("pos"):
+func _ring(center: Vector2, radius: float, color: Color) -> void:
+	var previous := Eye.world(center + Vector2.RIGHT * radius)
+	for i in range(1, 129):
+		var point := Eye.world(center + Vector2.from_angle(i * TAU / 128) * radius)
+		_line(previous, point, color, 1.1)
+		previous = point
+
+
+func _health(ship: Dictionary) -> void:
+	var center := Eye.world(ship.pos)
+	if cam.is_position_behind(center):
 		return
-	if not other.is_empty() and str(other.get("kind", "")) == str(mark.get("kind", "")) and str(other.get("id", "")) == str(mark.get("id", "")):
+	var frac := clampf(float(ship.hp) / maxf(1, ship.max_hp), 0, 1)
+	if frac == 1 and ship == Game.sim.player:
 		return
-	var pos: Vector2 = mark.pos
-	var radius := float(mark.get("radius", 18.0)) + 12.0
-	if mark.kind == "keel":
-		var ship: Dictionary = Game.sim.player
-		var area := Silhouette.bounds(ship.class_id, Silhouette.shapes_of(Game.defs, ship.modules))
-		radius = maxf(radius, maxf(area.position.length(), area.end.length()) + 4)
-	draw_arc(pos, radius, 0.0, TAU, 96, color, width / maxf(1.0, Game.zoom), true)
+	var pos := cam.unproject_position(center) - Vector2(22, _pixels(center, 29) + 10)
+	draw_rect(Rect2(pos, Vector2(44, 3)), Color("12141d"))
+	draw_rect(Rect2(pos, Vector2(44 * frac, 3)), Color("bfe6cf") if frac > 0.35 else Color("ff6954"))
 
 
-func _draw_planet(sim, body: Dictionary) -> void:
-	var pos: Vector2 = body.pos
-	var radius := float(body.radius)
-	if body.ring:
-		SectorArt.ring(self, pos, radius, false)
-	SectorArt.sprite(self, body.id, pos, radius * 2.28)
-	if body.ring:
-		SectorArt.ring(self, pos, radius, true)
-	if body.moon:
-		var moon: Vector2 = pos + Vector2.from_angle(sim.time * 0.35 + 0.6) * (radius + 42.0)
-		SectorArt.sprite(self, "moon", moon, 32.0)
-	if body.junk:
-		for k in 6:
-			var ang := k * 1.05 + float(body.angle) + float(sim.time) * float(body.spin) * 0.32
-			var junk := pos + Vector2.from_angle(ang) * (radius + 26.0 + k * 4.0)
-			SectorArt.sprite(self, BodyRender.DEBRIS[k % 3], junk, 8.0 + k, ang * 2.0)
-
-
-func _draw_pocket(sim) -> void:
-	var radius := float(sim.defs.system.pocket.radius)
-	var center: Vector2 = sim.pocket_pos
-	draw_arc(center, radius, 0.0, TAU, 180, Color("a9d3c490"), 1.2, true)
-	for i in 8:
-		var direction := Vector2.from_angle(i * TAU / 8.0)
-		var p := center + direction * radius
-		draw_line(p - direction * 6, p + direction * 6, Color("cbb892"), 2.0, true)
-	# The traffic tower is the station pivot, not the centre of its crop.
-	var size := Vector2(270, 201)
-	var start := center - size * Vector2(0.388, 0.43)
-	draw_texture_rect(SectorArt.texture("latch"), Rect2(start, size), false)
-	var pulse := smoothstep(0.64, 1, sin(sim.time * 4.0))
-	for tip in [Vector2(0.388, 0.154), Vector2(0.375, 0.181), Vector2(0.409, 0.247)]:
-		var point: Vector2 = start + size * tip
-		draw_circle(point, 3.5, Color(1, 0.23, 0.09, pulse * 0.18))
-		draw_circle(point, 1, Color(1, 0.32, 0.14, pulse))
-	var claim: Dictionary = sim.claim
-	if not claim.get("owned", false) and not claim.get("core", false):
+func _label(point: Vector3, text: String, radius: float, color: Color) -> void:
+	if cam.is_position_behind(point):
 		return
-	var frozen := bool(claim.get("frozen", false))
-	var tint := Color("726974") if frozen else Color.WHITE
-	var habitat := start + size * Vector2(0.222, 0.72)
-	if claim.get("core", false):
-		SectorArt.sprite(self, "claim_core", start + size * Vector2(0.69, 0.52), 35, 0, tint)
-	if claim.get("dome", false):
-		SectorArt.sprite(self, "dome", habitat, 44, 0, tint)
-	var crop: Dictionary = claim.get("crop", {})
-	if crop.get("id", "") != "":
-		for i in 3:
-			SectorArt.sprite(self, "ember_kale", habitat + Vector2(9 * (i - 1), 5),
-				13 if crop.get("ready", false) else 7, i, tint)
-	var animal: Dictionary = claim.get("animal", {})
-	if animal.get("id", "") != "":
-		SectorArt.sprite(self, "ash_hen", habitat + Vector2(2, -6), 15, 0,
-			tint if animal.get("alive", false) else Color("524848"))
-	if claim.get("defense", {}).get("online", false):
-		SectorArt.sprite(self, "sentinel", start + size * Vector2(0.205, 0.237), 39, 0, tint)
-	if frozen:
-		_text(center + Vector2(-46, 128), "frozen stake", 14, Color("ce9784"))
-
-
-func _draw_ship(sim, ship: Dictionary) -> void:
-	var shapes: Array = Silhouette.shapes_of(sim.defs, ship.modules)
-	var hull := Silhouette.hull_of(ship)
-	var hp_ratio := clampf(float(ship.hp) / maxf(float(ship.max_hp), 1.0), 0.0, 1.0)
-	Silhouette.draw(
-		self,
-		ship.pos,
-		ship.rot,
-		hull,
-		shapes,
-		1.0,
-		hp_ratio,
-		bool(ship.thrusting)
-	)
-	var zoom := maxf(1.0, Game.zoom)
-	var bar := float(Fit.stats(sim.defs, ship).hit_radius) / zoom
-	var area := Transform2D(ship.rot, Vector2.ZERO) * Silhouette.bounds(hull, shapes)
-	var origin: Vector2 = ship.pos + Vector2(-bar, area.position.y - 12.0 / zoom)
-	draw_rect(Rect2(origin, Vector2(bar * 2.0, 3.0 / zoom)), Color(0, 0, 0, 0.55))
-	var fill := Color("d7e6c8") if hp_ratio > 0.35 else Color("c4512c")
-	draw_rect(Rect2(origin, Vector2(bar * 2.0 * hp_ratio, 3.0 / zoom)), fill)
-
-
-func _draw_craft(sim, item: Dictionary) -> void:
-	var pos: Vector2 = item.pos
-	Silhouette.draw(self, pos, float(item.rot), str(item.def_id))
-	if str(item.state) == "lost":
-		draw_line(pos + Vector2(-6, -6), pos + Vector2(6, 6), Color("c4512c"), 1.4, true)
-	if str(item.def_id) in ["survey_probe", "pathfinder"] and str(item.state) == "working":
-		var frac := clampf(float(item.layers_done) / 7.0, 0.0, 1.0)
-		draw_arc(pos, 16.0, -PI * 0.5, -PI * 0.5 + TAU * frac, 16, Color("d7e6c8"), 1.5, true)
-
-
-func _draw_wreck(wreck: Dictionary) -> void:
-	var pos: Vector2 = wreck.pos
-	var tint := Color("544e4a") if wreck.stripped else Color("b8977e")
-	Silhouette.draw(self, pos, float(str(wreck.id).hash() % 360) * PI / 180.0,
-		Silhouette.hull_of(wreck), [], 0.7, 0.0, false, tint)
-
-
-func _draw_velocity(ship: Dictionary) -> void:
-	if ship.vel.length() < 8.0:
+	var size := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14)
+	var center := cam.unproject_position(point)
+	var dy := _pixels(point, radius) + 9
+	var pos := center + Vector2(-size.x * 0.5, dy)
+	if pos.y + size.y > get_viewport_rect().size.y - 44:
+		pos.y = center.y - dy - size.y
+	var box := Rect2(pos, size)
+	if not get_viewport_rect().encloses(box) or (pos.y < 150 and pos.x < 646):
 		return
-	draw_line(ship.pos, ship.pos + ship.vel * 0.35, Color(0.90, 0.86, 0.75, 0.35), 1.0, true)
-	var forward := Vector2.from_angle(ship.rot)
-	draw_line(ship.pos + forward * 24.0, ship.pos + forward * 42.0, Color("e6d7bf"), 1.4, true)
-
-
-func _draw_scale(center: Vector2, half: Vector2, zoom: float) -> void:
-	if zoom > 1.55:
-		return
-	var raw := 140.0 / zoom
-	var mag := pow(10.0, floor(log(maxf(raw, 1.0)) / log(10.0)))
-	var length := mag
-	if raw / mag > 5.0:
-		length = mag * 5.0
-	elif raw / mag > 2.0:
-		length = mag * 2.0
-	var origin := center + half - Vector2(length + 36.0 / zoom, 58.0 / zoom)
-	draw_set_transform(origin, 0.0, Vector2.ONE / zoom)
-	var end := Vector2(length * zoom, 0)
-	draw_line(Vector2.ZERO, end, Color("cbb892"), 1.6, true)
-	draw_line(Vector2.ZERO, Vector2.UP * 6, Color("cbb892"), 1.4, true)
-	draw_line(end, end + Vector2.UP * 6, Color("cbb892"), 1.4, true)
-	draw_string(font, Vector2(0, -11), "%d m" % int(length), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("cbb892"))
-	draw_set_transform(Vector2.ZERO)
-
-
-func _draw_names(sim, zoom: float) -> void:
-	if zoom < 0.4:
-		_map_name(Vector2.ZERO, sim.defs.system.star.radius, sim.defs.system.star.name, Color("f0c27a"), zoom)
-		for body in sim.planets:
-			_map_name(body.pos, body.radius, body.name, Color("e6d7bf"), zoom)
-		_map_name(sim.pocket_pos, 115, "Hollow Latch", Color("c5d2b4"), zoom, true)
-		_map_name(sim.nest_pos, 120, "The Slat — amber", Color("c4923a"), zoom, true)
-	else:
-		_text(sim.defs.system.star.radius * Vector2(0, -1) + Vector2(-40, -28), str(sim.defs.system.star.name), 16, Color("f0c27a"))
-		for body in sim.planets:
-			_text(body.pos + Vector2(body.radius * 0.2, -body.radius - 18.0), str(body.name), 16, Color("e6d7bf"))
-		_text(sim.pocket_pos + Vector2(-70, -float(sim.defs.system.pocket.radius) - 16.0), "Hollow Latch", 15, Color("c5d2b4"))
-	if zoom <= 1.55:
-		var player_name := str(sim.defs.ships[sim.player.class_id].callsign)
-		_text(sim.player.pos + Vector2(18, 18), player_name, 14, Color("e6d7bf"))
-	if zoom > 0.22:
-		for actor in sim.actors:
-			if not bool(actor.alive):
-				continue
-			_text(actor.pos + Vector2(16, 16), str(actor.name), 12, Color("cbb892"))
-		for item in sim.craft:
-			if str(item.state) == "docked":
-				continue
-			_text(item.pos + Vector2(12, 12), "%s  %s" % [item.name, item.state], 12, Color("d7e6c8"))
-		for wreck in sim.wrecks:
-			var tag := "wreck rights" if not bool(wreck.stripped) else "stripped"
-			_text(wreck.pos + Vector2(12, 14), "%s  %s" % [wreck.name, tag], 12, Color("a08070"))
-
-
-func _map_name(pos: Vector2, radius: float, text: String, color: Color, zoom: float, below := false) -> void:
-	if (get_canvas_transform() * pos).y - radius * zoom < 164:
-		below = true
-	var y := radius * zoom + 17 if below else -radius * zoom - 7
-	draw_set_transform(pos, 0.0, Vector2.ONE / zoom)
-	draw_string_outline(font, Vector2(-90, y), text, HORIZONTAL_ALIGNMENT_CENTER, 180, 13, 3, Color("070913ce"))
-	draw_string(font, Vector2(-90, y), text, HORIZONTAL_ALIGNMENT_CENTER, 180, 13, color)
-	draw_set_transform(Vector2.ZERO)
-
-
-func _draw_harvest_labels(sim, zoom: float) -> void:
-	if not sim.defs.has("harvest"):
-		return
-	for mark in sim.belt_marks:
-		var mat: Dictionary = sim.defs.harvest.materials.get(mark.material, {})
-		var col := Color(str(mat.get("vein", "cbb892")))
-		_text(mark.pos + Vector2(-46, -18), str(mark.name), 15, col)
-	if zoom < 0.18:
-		return
-	for node in sim.nodes:
-		var aimed := str(node.id) == str(sim.aim_id)
-		var locked := bool(sim.gather.get("active", false)) and str(sim.gather.get("target", "")) == str(node.id)
-		var derelict := str(node.kind) == "derelict"
-		if not aimed and not locked and not (derelict and zoom > 0.28):
-			continue
-		var line := PlasmaHarvest.load_line(sim, node)
-		_text(node.pos + Vector2(8, float(node.size) + 16.0), "%s  %s" % [node.name, line], 13, Color("e6d7bf"))
-
-
-func _draw_beacon(sim) -> void:
-	var mark: Dictionary = sim.beacon
-	if mark.is_empty() or not mark.has("pos"):
-		return
-	var pos: Vector2 = mark.pos
-	var diamond := PackedVector2Array([
-		pos + Vector2(0, -16),
-		pos + Vector2(12, 0),
-		pos + Vector2(0, 16),
-		pos + Vector2(-12, 0),
-	])
-	draw_polyline(PackedVector2Array([diamond[0], diamond[1], diamond[2], diamond[3], diamond[0]]), Color("f0c27a"), 1.6, true)
-	_text(pos + Vector2(16, -8), str(mark.get("name", "Mark")), 14, Color("f0c27a"))
-	if str(mark.get("line", "")) != "":
-		_text(pos + Vector2(16, 10), str(mark.line), 12, Color("e0b080"))
-
-
-func _text(pos: Vector2, text: String, size: int, color: Color) -> void:
-	if font == null:
-		return
-	draw_set_transform(pos, 0.0, Vector2.ONE / maxf(Game.zoom, 1.0))
-	draw_string_outline(font, Vector2.ZERO, text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, 3, Color("070913ce"))
-	draw_string(font, Vector2.ZERO, text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, color)
-	draw_set_transform(Vector2.ZERO)
-
-
-class GlowLayer extends Node2D:
-	func _ready() -> void:
-		var mat := CanvasItemMaterial.new()
-		mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-		material = mat
-
-	func _draw() -> void:
-		if Game.sim == null:
+	for prior in labels:
+		if box.intersects(prior):
 			return
-		BodyRender.draw_beam(self, Game.sim)
+	labels.append(box.grow(4))
+	_text(pos + Vector2(0, 14), text, color)
+
+
+func _text(pos: Vector2, text: String, color: Color) -> void:
+	draw_string_outline(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 4, Color("070913e5"))
+	draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, color)
+
+
+func _pointer(mark: Dictionary, color: Color) -> void:
+	if not mark.has("pos"):
+		return
+	var center := Eye.world(mark.pos)
+	if mark.kind == "latch":
+		center.y = Stage.LATCH_Y
+	elif mark.kind == "node" and stage.fields.has(mark.id):
+		center = stage.fields[mark.id].position
+	if cam.is_position_behind(center):
+		return
+	var radius := _pixels(center, mark.radius) + 7
+	draw_arc(cam.unproject_position(center), radius, 0, TAU, 96, color, 1.4, true)
+	if mark.kind == "node":
+		var node := PlasmaHarvest.by_id(Game.sim, mark.id)
+		if not node.is_empty():
+			_label(center, node.name + "  " + PlasmaHarvest.load_line(Game.sim, node), mark.radius, color)
+
+
+func _progress(center: Vector3, radius: float, fraction: float) -> void:
+	if not cam.is_position_behind(center):
+		draw_arc(cam.unproject_position(center), radius, -PI/2, -PI/2 + TAU * fraction, 64, Color("b2edff"), 2, true)
+
+
+func _gather(sim) -> void:
+	if float(sim.gather.get("extend", 0)) < 0.02:
+		return
+	var pose := BodyRender.aim_pose(sim)
+	var muzzle := Eye.world(pose.muzzle, 6)
+	_line(Eye.world(pose.housing, 6), muzzle, Color("a3afba"), 5)
+	if not pose.active or pose.node.is_empty():
+		return
+	var impact := Eye.world(pose.impact, pose.node.size * 0.13)
+	_line(muzzle, impact, Color("35bbff66"), 10)
+	_line(muzzle, impact, Color("d9f6ff"), 2.5)
+	for i in 6:
+		var angle := i * 2.4 + float(sim.time) * 6
+		_line(impact, impact + Eye.world(Vector2.from_angle(angle) * 9, 7), Color("ffcb82"), 1.5)
+	var center := Eye.world(pose.node.pos)
+	if stage.fields.has(pose.node.id):
+		center = stage.fields[pose.node.id].position
+	_progress(center, _pixels(center, pose.node.size) + 12, sim.gather.progress)
+
+
+func _scale_bar(pos: Vector2) -> void:
+	var scale_px := _pixels(Eye.world(pos), 1.0)
+	var raw := 140.0 / maxf(scale_px, 0.001)
+	var unit := pow(10.0, floor(log(raw) / log(10.0)))
+	var metres := unit * (5 if raw >= 5 * unit else 2 if raw >= 2 * unit else 1)
+	var end := get_viewport_rect().size - Vector2(36, 58)
+	var start := end - Vector2(metres * scale_px, 0)
+	draw_polyline(PackedVector2Array([start + Vector2.UP * 6, start, end, end + Vector2.UP * 6]), Color("cbb892"), 1.5)
+	_text(start - Vector2(0, 10), "%d m" % int(metres), Color("cbb892"))

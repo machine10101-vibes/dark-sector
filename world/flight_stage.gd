@@ -1,0 +1,324 @@
+extends Node3D
+
+## Real geometry in metres. The simulation still owns motion, inventory and damage.
+const Eye := preload("res://world/flight_camera.gd")
+const LATCH_SCALE := 3.25
+const LATCH_Y := -36.0
+const DOCK_ANGLES := {"sentinel": 140, "claim_core": 3, "dome": 252}
+var meshes := {}
+var targets: Array = []
+var planets := {}
+var docks := {}
+var fleet := {}
+var fields := {}
+var distant: MultiMesh
+var moon: Node3D
+var debris := []
+var station: MeshInstance3D
+var soot := StandardMaterial3D.new()
+var signal_lamp := StandardMaterial3D.new()
+var plume := CylinderMesh.new()
+
+
+func _ready() -> void:
+	var sky_mat := ShaderMaterial.new()
+	sky_mat.shader = preload("res://world/reach.gdshader")
+	sky_mat.set_shader_parameter("nebula", SectorArt.texture("reach"))
+	var env := Environment.new()
+	env.background_mode = Environment.BG_SKY
+	env.sky = Sky.new()
+	env.sky.sky_material = sky_mat
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color("bbc8ee")
+	env.ambient_light_energy = 0.55
+	var space := WorldEnvironment.new()
+	space.environment = env
+	add_child(space)
+	_light(Vector3(-48, -28, 0), Color("fff1df"), 1.35)
+	_light(Vector3(-20, 145, 0), Color("99bcff"), 0.92)
+	soot.albedo_color = Color("514652")
+	signal_lamp.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	signal_lamp.albedo_color = Color("ff3c21")
+	plume.top_radius = 0.0
+	plume.bottom_radius = 1.0
+	plume.radial_segments = 12
+
+
+func _light(angles: Vector3, color: Color, power: float) -> void:
+	var lamp := DirectionalLight3D.new()
+	lamp.rotation_degrees = angles
+	lamp.light_color = color
+	lamp.light_energy = power
+	add_child(lamp)
+
+
+func model(id: String) -> Mesh:
+	if not meshes.has(id):
+		var packed: PackedScene = load("res://world/models/" + id + ".glb")
+		var assembly := packed.instantiate()
+		var part := assembly.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
+		meshes[id] = part.mesh
+		assembly.free()
+	return meshes[id]
+
+
+func _instance(parent: Node3D, mesh: Mesh, pos := Vector3.ZERO, factor := 1.0) -> MeshInstance3D:
+	var obj := MeshInstance3D.new()
+	obj.mesh = mesh
+	obj.position = pos
+	obj.scale = Vector3.ONE * factor
+	parent.add_child(obj)
+	return obj
+
+
+func _target(pos: Vector2, center: Vector3, radius: float, height: float) -> void:
+	targets.append({"pos": pos, "center": center, "extent": Vector3(radius, height, radius)})
+
+
+func build(sim) -> void:
+	for body in sim.planets:
+		var globe := _planet(body.id, body.radius, body.pos)
+		planets[body.id] = globe
+		if body.moon:
+			moon = _planet("moon", 14, body.pos)
+		if body.ring:
+			var rings := PlaneMesh.new()
+			rings.size = Vector2.ONE * body.radius * 4
+			var ice := StandardMaterial3D.new()
+			ice.albedo_texture = SectorArt.texture("rings")
+			ice.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			ice.cull_mode = BaseMaterial3D.CULL_DISABLED
+			rings.material = ice
+			_instance(self, rings, globe.position).rotation = Vector3(-0.24, 0, 0.28)
+		if body.junk:
+			for i in 6:
+				var chunk := _instance(self, model(BodyRender.DEBRIS[i % 3]), globe.position, 0.72)
+				debris.append({"obj": chunk, "body": body, "index": i})
+	var sun := Sprite3D.new()
+	sun.texture = SectorArt.texture("ash_lamp")
+	sun.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	sun.pixel_size = sim.defs.system.star.radius * 3.32 / sun.texture.get_width()
+	add_child(sun)
+	station = _instance(self, model("latch"), Eye.world(sim.pocket_pos, LATCH_Y), LATCH_SCALE)
+	for id in DOCK_ANGLES:
+		var center := Vector2.from_angle(-deg_to_rad(DOCK_ANGLES[id])) * 22.5
+		docks[id] = _instance(station, model(id), Eye.world(center), 1.13)
+	docks.kale = _instance(docks.dome, model("ember_kale"), Vector3(-1.8, 4.2, 0.8), 0.42)
+	docks.hen = _instance(docks.dome, model("ash_hen"), Vector3(1.8, 4.2, 1), 0.52)
+	var beacon := SphereMesh.new()
+	beacon.material = signal_lamp
+	_instance(station, beacon, Vector3(0, 25, 0), 0.75)
+	# Distant ore dots share one draw call; only nearby nodes need detailed meshes.
+	var dots := MultiMeshInstance3D.new()
+	distant = MultiMesh.new()
+	distant.transform_format = MultiMesh.TRANSFORM_3D
+	distant.use_colors = true
+	var dot := SphereMesh.new()
+	dot.radial_segments = 6
+	dot.rings = 3
+	var dust := StandardMaterial3D.new()
+	dust.vertex_color_use_as_albedo = true
+	dot.material = dust
+	distant.mesh = dot
+	dots.multimesh = distant
+	add_child(dots)
+
+
+func _planet(id: String, radius: float, pos: Vector2) -> MeshInstance3D:
+	var sphere := SphereMesh.new()
+	sphere.radius = radius
+	sphere.height = radius * 2
+	sphere.radial_segments = 96
+	sphere.rings = 64
+	var surface := ShaderMaterial.new()
+	surface.shader = preload("res://world/planet.gdshader")
+	surface.set_shader_parameter("surface_map", SectorArt.texture(id + "_surface"))
+	surface.set_shader_parameter("sunlight", Eye.world(-pos.normalized(), 0.52).normalized())
+	var colors := {"cinder": "ff6329", "mire": "49eac1", "vellum": "53b8ff", "moon": "556887"}
+	surface.set_shader_parameter("atmosphere", Color(colors[id]))
+	surface.set_shader_parameter("glow", Color("ff7018") if id == "cinder" else Color("ffcb77"))
+	sphere.material = surface
+	return _instance(self, sphere, Eye.world(pos))
+
+
+func _homestead(sim) -> void:
+	var claim: Dictionary = sim.claim
+	docks.claim_core.visible = claim.get("core", false)
+	docks.sentinel.visible = claim.get("defense", {}).get("online", false)
+	docks.dome.visible = claim.get("dome", false)
+	var crop: Dictionary = claim.get("crop", {})
+	docks.kale.visible = crop.get("id", "") != ""
+	docks.kale.scale = Vector3.ONE * (0.52 if crop.get("ready", false) else 0.29)
+	var animal: Dictionary = claim.get("animal", {})
+	docks.hen.visible = animal.get("id", "") != ""
+	for key in docks:
+		var cold: bool = claim.get("frozen", false) or (key == "hen" and not animal.get("alive", false))
+		docks[key].material_override = soot if cold else null
+	signal_lamp.albedo_color = Color("ff3c21") if sin(sim.time * 4) > 0.4 else Color("672018")
+
+
+func _ship(key: String, hull: String, unit: Dictionary, shapes: Array, wreck := false) -> void:
+	if not fleet.has(key) or fleet[key].shapes != shapes:
+		if fleet.has(key):
+			fleet[key].obj.queue_free()
+		var ship := _instance(self, model(hull))
+		for shape in shapes:
+			var part := _instance(ship, model(shape))
+			if shape == "booster":
+				part.position.x = Silhouette.catalog[hull].jets[0][0]
+			if hull == "anvil" and shape in ["plate", "composite"]:
+				part.scale.z = 1.35
+		var jets := Node3D.new()
+		ship.add_child(jets)
+		var drive := "booster" if shapes.has("booster") else hull
+		var flame := StandardMaterial3D.new()
+		flame.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		flame.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		flame.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		flame.albedo_color = Color("ff9a5ce0") if hull.begins_with("skiff") or hull == "anvil" else Color("68dffff0")
+		for jet in Silhouette.catalog[drive].jets:
+			var x := float(jet[0])
+			if drive == "booster":
+				x += float(Silhouette.catalog[hull].jets[0][0])
+			var tail := _instance(jets, plume, Vector3(x - jet[2] * 3.0, 0, jet[1]))
+			tail.rotation.z = PI / 2
+			tail.scale = Vector3(1, 3, 1) * float(jet[2])
+			tail.material_override = flame
+		fleet[key] = {"obj": ship, "shapes": shapes, "jets": jets}
+	var entry: Dictionary = fleet[key]
+	var obj: MeshInstance3D = entry.obj
+	obj.visible = true
+	obj.position = Eye.world(unit.pos)
+	obj.rotation.y = -float(unit.get("rot", str(key).hash() % 360))
+	entry.jets.visible = unit.get("thrusting", false)
+	entry.jets.scale.x = 1.0 + 0.045 * sin(Game.sim.time * 32)
+	if wreck:
+		obj.rotation.z = 0.48
+		obj.scale = Vector3.ONE * 0.7
+		obj.material_override = soot
+	var size := obj.mesh.get_aabb().size * obj.scale
+	_target(unit.pos, obj.position, maxf(size.x, size.z) * 0.44, maxf(4, size.y * 0.55))
+
+
+func sync(sim, cam: Camera3D) -> void:
+	targets.clear()
+	for body in sim.planets:
+		var globe: MeshInstance3D = planets[body.id]
+		globe.rotation.y = sim.time * body.spin * 0.16
+		_target(body.pos, globe.position, body.radius, body.radius)
+		if body.moon:
+			moon.position = globe.position + Eye.world(Vector2.from_angle(sim.time * 0.35 + 0.6) * (body.radius + 42), 22)
+	for piece in debris:
+		var angle: float = piece.index * 1.05 + piece.body.angle + sim.time * piece.body.spin * 0.32
+		var radius: float = piece.body.radius + 26.0 + piece.index * 4.0
+		piece.obj.position = Eye.world(piece.body.pos + Vector2.from_angle(angle) * radius, sin(angle) * 14)
+		piece.obj.rotation.y = angle * 2
+	_homestead(sim)
+	_target(sim.pocket_pos, station.position, SectorSim.LATCH_RADIUS, 22)
+	_target(sim.pocket_pos, station.position + Vector3.UP * 36, 22, 45)
+	var sun_r: float = sim.defs.system.star.radius
+	_target(Vector2.ZERO, Vector3.ZERO, sun_r, sun_r)
+	for entry in fleet.values():
+		entry.obj.hide()
+	for actor in sim.actors + [sim.player]:
+		if actor.alive:
+			_ship(actor.id, Silhouette.hull_of(actor), actor, Silhouette.shapes_of(sim.defs, actor.modules))
+	for item in sim.craft:
+		if item.state != "docked":
+			_ship(item.uid, item.def_id, item, [])
+	for wreck in sim.wrecks:
+		_ship(wreck.id, Silhouette.hull_of(wreck), wreck, [], true)
+	_sync_fields(sim, cam)
+
+
+func _sync_fields(sim, cam: Camera3D) -> void:
+	if distant.instance_count < sim.nodes.size():
+		distant.instance_count = sim.nodes.size() + 32
+	var count := 0
+	var close := {}
+	var eye := cam.global_position
+	var keel := Eye.world(sim.player.pos)
+	for node in sim.nodes:
+		var size := float(node.size)
+		var pos := Eye.world(node.pos, -size * 0.62 if node.kind == "meteor" else 0.0)
+		var distance := eye.distance_to(pos)
+		if cam.is_position_behind(pos):
+			continue
+		if distance < size * 55 and Geometry3D.get_closest_point_to_segment(pos, eye, keel).distance_to(pos) < size * 0.92:
+			# Keep the keel visible when the eye swings past a foreground rock.
+			if pos.distance_to(keel) > size or distance < size:
+				continue
+		_target(node.pos, pos, size, size if node.kind == "meteor" else size * 0.4)
+		if distance > size * 48:
+			var tint := Color("675f62")
+			if PlasmaHarvest.remaining(node) > 0:
+				tint = Color(sim.defs.harvest.materials[node.material].vein)
+			distant.set_instance_transform(count, Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * size * 1.65), pos))
+			distant.set_instance_color(count, tint)
+			count += 1
+			continue
+		close[node.id] = true
+		if not fields.has(node.id):
+			fields[node.id] = _body(node)
+		var obj: MeshInstance3D = fields[node.id]
+		obj.position = pos
+		obj.rotation.y = -(node.rot + sim.time * node.spin)
+		obj.material_override = soot if PlasmaHarvest.remaining(node) == 0 else null
+		for deposit in obj.get_children():
+			var cluster: Dictionary = deposit.get_meta("cluster")
+			var units: float = node.loads.get(cluster.mat, 0) - cluster.threshold
+			deposit.visible = units > 0
+			if deposit.visible:
+				deposit.scale = Vector3.ONE * cluster.width * 0.092 * sqrt(minf(1, units / cluster.units))
+		if sim.gather.get("active", false) and node.id == sim.gather.target:
+			obj.position.y += sin(sim.time * 48) * (0.7 + sim.gather.progress * 2.4)
+	distant.visible_instance_count = count
+	for key in fields.keys():
+		if not close.has(key):
+			fields[key].queue_free()
+			fields.erase(key)
+
+
+func _body(node: Dictionary) -> MeshInstance3D:
+	var size := float(node.size)
+	if node.kind == "derelict":
+		var hulk := _instance(self, model(node.class_id), Vector3.ZERO, size / 34.0)
+		hulk.rotation.z = 0.52
+		return hulk
+	var id: String = node.visual.image
+	if node.kind == "wreckage":
+		var piece := model(id)
+		return _instance(self, piece, Vector3.ZERO, size * 2 / piece.get_aabb().size.x)
+	if not meshes.has(id):
+		meshes[id] = _rock(id)
+	var obj := _instance(self, meshes[id], Vector3.ZERO, size)
+	for cluster in node.visual.ore:
+		var offset: Vector2 = cluster.pos / size
+		var height := sqrt(1.0 - offset.length_squared()) * 0.78
+		var deposit := _instance(obj, model(cluster.mat), Eye.world(offset, height))
+		deposit.rotation.y = cluster.rot
+		deposit.set_meta("cluster", cluster.merged({"width": cluster.width / size}, true))
+	return obj
+
+
+func _rock(id: String) -> Mesh:
+	var sphere := SphereMesh.new()
+	sphere.radius = 1
+	sphere.height = 2
+	sphere.radial_segments = 32
+	sphere.rings = 20
+	var arrays := sphere.get_mesh_arrays()
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var noise := FastNoiseLite.new()
+	noise.seed = id.hash()
+	noise.frequency = 1.85
+	for i in points.size():
+		points[i] *= 0.89 + 0.32 * noise.get_noise_3dv(points[i])
+	arrays[Mesh.ARRAY_VERTEX] = points
+	var result := ArrayMesh.new()
+	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var stone := ShaderMaterial.new()
+	stone.shader = preload("res://world/rock.gdshader")
+	stone.set_shader_parameter("relief", SectorArt.texture(id))
+	result.surface_set_material(0, stone)
+	return result

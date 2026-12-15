@@ -45,7 +45,7 @@ func _ready() -> void:
 	_build_pause()
 	_build_dead()
 	var hint := ThemeKit.label(
-		"W/S thrust   A/D yaw   Q/E strafe   Space gun   LMB look   RMB use   Wheel zoom      1 probe   2 harvest   3 boat      B bay   H hangar   D dossier   F heat   J quests   K home      Esc pause   F5 save   F9 load",
+		"W/S thrust   A/D yaw   Q/E strafe   Space gun   LMB inspect   RMB use   MMB orbit   ` camera   Wheel zoom    1–3 craft    B bay   H hangar   D dossier   F heat   J quests   K home    Esc pause   F5/F9 save/load",
 		12,
 		Color("c5cbd5")
 	)
@@ -293,11 +293,9 @@ func _refresh_helm() -> void:
 	var hull: Dictionary = sim.defs.ships[sim.player.class_id]
 	var stats := Fit.stats(sim.defs, sim.player)
 	var zone: String = sim.zone_at(sim.player.pos)
-	var zoom_word := "Tactical"
+	var zoom_word := str(get_parent().sector.cam.mode).capitalize()
 	if Game.zoom < 0.28:
 		zoom_word = "Sector"
-	elif Game.zoom < 0.7:
-		zoom_word = "Local"
 	helm_name.text = "ASHEN REACH    %s    %s" % [hull.class_name, hull.callsign]
 	var keel := "Keel complaining." if stats.keel_warn else "Keel within tolerance."
 	helm_flight.text = "%d m/s    yaw %.0f°/s    %s    sig %s    %s    %s" % [
