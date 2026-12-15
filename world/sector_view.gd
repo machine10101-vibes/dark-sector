@@ -327,16 +327,16 @@ func _draw_scale(center: Vector2, half: Vector2, zoom: float) -> void:
 
 func _draw_names(sim, zoom: float) -> void:
 	if zoom < 0.4:
-		_map_name(Vector2.ZERO, sim.defs.system.star.radius, "Ash Lamp", Color("f0c27a"), zoom)
+		_map_name(Vector2.ZERO, sim.defs.system.star.radius, sim.defs.system.star.name, Color("f0c27a"), zoom)
 		for body in sim.planets:
 			_map_name(body.pos, body.radius, body.name, Color("e6d7bf"), zoom)
 		_map_name(sim.pocket_pos, 115, "Hollow Latch", Color("c5d2b4"), zoom, true)
 		_map_name(sim.nest_pos, 120, "The Slat — amber", Color("c4923a"), zoom, true)
-		return
-	_text(sim.defs.system.star.radius * Vector2(0, -1) + Vector2(-40, -28), str(sim.defs.system.star.name), 16, Color("f0c27a"))
-	for body in sim.planets:
-		_text(body.pos + Vector2(body.radius * 0.2, -body.radius - 18.0), str(body.name), 16, Color("e6d7bf"))
-	_text(sim.pocket_pos + Vector2(-70, -float(sim.defs.system.pocket.radius) - 16.0), "Hollow Latch", 15, Color("c5d2b4"))
+	else:
+		_text(sim.defs.system.star.radius * Vector2(0, -1) + Vector2(-40, -28), str(sim.defs.system.star.name), 16, Color("f0c27a"))
+		for body in sim.planets:
+			_text(body.pos + Vector2(body.radius * 0.2, -body.radius - 18.0), str(body.name), 16, Color("e6d7bf"))
+		_text(sim.pocket_pos + Vector2(-70, -float(sim.defs.system.pocket.radius) - 16.0), "Hollow Latch", 15, Color("c5d2b4"))
 	if zoom <= 1.55:
 		var player_name := str(sim.defs.ships[sim.player.class_id].callsign)
 		_text(sim.player.pos + Vector2(18, 18), player_name, 14, Color("e6d7bf"))
@@ -355,6 +355,8 @@ func _draw_names(sim, zoom: float) -> void:
 
 
 func _map_name(pos: Vector2, radius: float, text: String, color: Color, zoom: float, below := false) -> void:
+	if (get_canvas_transform() * pos).y - radius * zoom < 164:
+		below = true
 	var y := radius * zoom + 17 if below else -radius * zoom - 7
 	draw_set_transform(pos, 0.0, Vector2.ONE / zoom)
 	draw_string_outline(font, Vector2(-90, y), text, HORIZONTAL_ALIGNMENT_CENTER, 180, 13, 3, Color("070913ce"))

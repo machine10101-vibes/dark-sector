@@ -19,7 +19,7 @@ const DETAILS := {
 const REFITS := {
 	"skiff_18": [["MAIN DRIVE", 0.12, 0.43], ["SERVICE WELL", 0.79, 0.64], ["SPLIT VANE", 0.27, 0.60]],
 	"skiff_19": [["PONTOON", 0.54, 0.22], ["BOW PLATE", 0.84, 0.70], ["OUTRIGGER", 0.30, 0.71]],
-	"cutter_53": [["PATROL BRIDGE", 0.34, 0.22], ["SENSOR DOME", 0.47, 0.40], ["AERIAL POD", 0.35, 0.74]],
+	"cutter_53": [["PATROL BRIDGE", 0.34, 0.22], ["SENSOR DOME", 0.51, 0.40], ["AERIAL POD", 0.35, 0.74]],
 }
 
 signal closed
