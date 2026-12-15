@@ -79,7 +79,10 @@ func _geometry() -> void:
 func _opaque(id: String, x: float, y: float) -> bool:
 	var rect := Silhouette.bounds(id)
 	var uv := (Vector2(x, y) - rect.position) / rect.size
-	var image := Image.load_from_file(Silhouette.ART + id + ".webp")
+	var image := Image.new()
+	var bytes := FileAccess.get_file_as_bytes(Silhouette.ART + id + ".webp")
+	if image.load_webp_from_buffer(bytes) != OK:
+		return false
 	return image.get_pixelv(Vector2i(uv * Vector2(image.get_size()))).a > 0.5
 
 

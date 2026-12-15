@@ -61,6 +61,9 @@ func _ready() -> void:
 	register = preload("res://ui/fleet_register.gd").new()
 	register.closed.connect(_show_root)
 	root.add_child(register)
+	# Wrapped labels report a one-character-wide minimum until the first layout.
+	for box in [root_box, select_box, register]:
+		box.minimum_size_changed.connect(_fit, CONNECT_DEFERRED)
 	_show_root()
 	get_viewport().size_changed.connect(_fit)
 	call_deferred("_fit")
@@ -195,4 +198,5 @@ class KeelPreview extends Control:
 		if Game.defs.is_empty() or size.x < 4.0:
 			return
 		var shapes: Array = Silhouette.shapes_of(Game.defs, modules)
-		Silhouette.preview(self, class_id, shapes)
+		var fitted := Silhouette.shapes_of(Game.defs, Game.defs.ships[class_id].yard)
+		Silhouette.preview(self, class_id, shapes, 1.0, Silhouette.bounds(class_id, fitted).size)

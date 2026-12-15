@@ -39,18 +39,28 @@ static func _mount(id: String, shape: String) -> Vector2:
 	return Vector2.ZERO
 
 
+static func _fitting(id: String, shape: String) -> Rect2:
+	var rect := _rect(shape)
+	# The wide hauler carries its belt outboard of the container racks.
+	if id == "anvil" and shape in ["plate", "composite"]:
+		rect.position.y *= 1.35
+		rect.size.y *= 1.35
+	rect.position += _mount(id, shape)
+	return rect
+
+
 static func bounds(id: String, shapes: Array = []) -> Rect2:
 	var result := _rect(id)
 	for shape in shapes:
-		var rect := _rect(shape)
-		rect.position += _mount(id, shape)
-		result = result.merge(rect)
+		result = result.merge(_fitting(id, shape))
 	return result
 
 
-static func preview(ci: Control, id: String, shapes: Array, hp_ratio: float = 1.0) -> void:
+static func preview(ci: Control, id: String, shapes: Array, hp_ratio: float = 1.0,
+		comparison_size: Vector2 = Vector2.ZERO) -> void:
 	var area := bounds(id, shapes)
-	var scale := minf(ci.size.x / area.size.x, ci.size.y / area.size.y) * 0.93
+	var frame := area.size.max(comparison_size)
+	var scale := minf(ci.size.x / frame.x, ci.size.y / frame.y) * 0.93
 	if scale > 0:
 		draw(ci, ci.size * 0.5 - area.get_center() * scale, 0, id, shapes, scale, hp_ratio)
 
@@ -63,11 +73,14 @@ static func draw(ci: CanvasItem, origin: Vector2, rot: float, id: String, shapes
 	if thrusting:
 		var drive := "booster" if shapes.has("booster") else id
 		_exhaust(ci, drive, _mount(id, drive))
+	# Keep the deck, yard fittings and engines visible regardless of build order.
+	for shape in shapes:
+		if shape in ["plate", "composite"]:
+			ci.draw_texture_rect(texture(shape), _fitting(id, shape), false, paint)
 	ci.draw_texture_rect(texture(id), _rect(id), false, paint)
 	for shape in shapes:
-		var rect := _rect(shape)
-		rect.position += _mount(id, shape)
-		ci.draw_texture_rect(texture(shape), rect, false, paint)
+		if shape not in ["plate", "composite"]:
+			ci.draw_texture_rect(texture(shape), _fitting(id, shape), false, paint)
 	if hp_ratio < 0.72:
 		var size := _rect(id).size
 		var crack := PackedVector2Array()

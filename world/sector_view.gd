@@ -186,7 +186,11 @@ func _draw_pointer(mark: Dictionary, color: Color, width: float, other: Dictiona
 		return
 	var pos: Vector2 = mark.pos
 	var radius := float(mark.get("radius", 18.0)) + 12.0
-	draw_arc(pos, radius, 0.0, TAU, 32, color, width, true)
+	if mark.kind == "keel":
+		var ship: Dictionary = Game.sim.player
+		var area := Silhouette.bounds(ship.class_id, Silhouette.shapes_of(Game.defs, ship.modules))
+		radius = maxf(radius, maxf(area.position.length(), area.end.length()) + 4)
+	draw_arc(pos, radius, 0.0, TAU, 96, color, width / maxf(1.0, Game.zoom), true)
 
 
 func _draw_star(sim) -> void:
@@ -285,12 +289,13 @@ func _draw_ship(sim, ship: Dictionary) -> void:
 		hp_ratio,
 		bool(ship.thrusting)
 	)
-	var bar := float(Fit.stats(sim.defs, ship).hit_radius)
-	var frac := hp_ratio
-	var origin: Vector2 = ship.pos + Vector2(-bar, -bar - 14.0)
-	draw_rect(Rect2(origin, Vector2(bar * 2.0, 3.0)), Color(0, 0, 0, 0.55))
-	var fill := Color("d7e6c8") if frac > 0.35 else Color("c4512c")
-	draw_rect(Rect2(origin, Vector2(bar * 2.0 * frac, 3.0)), fill)
+	var zoom := maxf(1.0, Game.zoom)
+	var bar := float(Fit.stats(sim.defs, ship).hit_radius) / zoom
+	var area := Transform2D(ship.rot, Vector2.ZERO) * Silhouette.bounds(ship.class_id, shapes)
+	var origin: Vector2 = ship.pos + Vector2(-bar, area.position.y - 12.0 / zoom)
+	draw_rect(Rect2(origin, Vector2(bar * 2.0, 3.0 / zoom)), Color(0, 0, 0, 0.55))
+	var fill := Color("d7e6c8") if hp_ratio > 0.35 else Color("c4512c")
+	draw_rect(Rect2(origin, Vector2(bar * 2.0 * hp_ratio, 3.0 / zoom)), fill)
 
 
 func _draw_craft(sim, item: Dictionary) -> void:
@@ -319,6 +324,8 @@ func _draw_velocity(ship: Dictionary) -> void:
 
 
 func _draw_scale(center: Vector2, half: Vector2, zoom: float) -> void:
+	if zoom > 1.55:
+		return
 	var raw := 140.0 / zoom
 	var mag := pow(10.0, floor(log(maxf(raw, 1.0)) / log(10.0)))
 	var length := mag
@@ -340,8 +347,9 @@ func _draw_names(sim, zoom: float) -> void:
 	_text(sim.pocket_pos + Vector2(-70, -float(sim.defs.system.pocket.radius) - 16.0), "Hollow Latch", 15, Color("c5d2b4"))
 	if zoom < 0.4:
 		_text(sim.nest_pos + Vector2(-40, -float(sim.defs.system.zones.amber.radius) - 12.0), "The Slat — amber", 14, Color("c4923a"))
-	var player_name := str(sim.defs.ships[sim.player.class_id].callsign)
-	_text(sim.player.pos + Vector2(18, 18), player_name, 14, Color("e6d7bf"))
+	if zoom <= 1.55:
+		var player_name := str(sim.defs.ships[sim.player.class_id].callsign)
+		_text(sim.player.pos + Vector2(18, 18), player_name, 14, Color("e6d7bf"))
 	if zoom > 0.22:
 		for actor in sim.actors:
 			if not bool(actor.alive):
@@ -395,7 +403,9 @@ func _draw_beacon(sim) -> void:
 func _text(pos: Vector2, text: String, size: int, color: Color) -> void:
 	if font == null:
 		return
-	draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, color)
+	draw_set_transform(pos, 0.0, Vector2.ONE / maxf(Game.zoom, 1.0))
+	draw_string(font, Vector2.ZERO, text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, color)
+	draw_set_transform(Vector2.ZERO)
 
 
 class GlowLayer extends Node2D:

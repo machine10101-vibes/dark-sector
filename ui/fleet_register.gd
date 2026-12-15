@@ -3,17 +3,17 @@ extends HBoxContainer
 ## Positions are fractions of each tightly cropped three-quarter portrait.
 ## The first two leaders run up, the third down.
 const DETAILS := {
-	"vesper": [["RADIATOR BANK", 0.30, 0.30], ["SURVEY ARRAY", 0.61, 0.16], ["DOCKING COLLAR", 0.75, 0.71]],
+	"vesper": [["RADIATOR BANK", 0.39, 0.53], ["SURVEY ARRAY", 0.54, 0.16], ["DOCKING COLLAR", 0.75, 0.71]],
 	"anvil": [["LOADING CRANE", 0.29, 0.21], ["BRIDGE", 0.80, 0.25], ["CARGO POD", 0.49, 0.56]],
-	"kestrel": [["COMMUNICATIONS", 0.44, 0.10], ["FOREDECK", 0.77, 0.51], ["ARMOR BELT", 0.42, 0.80]],
-	"skiff": [["AUXILIARY DRIVE", 0.15, 0.41], ["COCKPIT", 0.65, 0.51], ["OUTRIGGER", 0.45, 0.76]],
+	"kestrel": [["COMMUNICATIONS", 0.43, 0.10], ["FOREDECK", 0.77, 0.61], ["ARMOR BELT", 0.42, 0.80]],
+	"skiff": [["AUXILIARY DRIVE", 0.09, 0.68], ["COCKPIT", 0.65, 0.51], ["OUTRIGGER", 0.45, 0.76]],
 	"cutter": [["PATROL BRIDGE", 0.35, 0.23], ["SENSOR DOME", 0.50, 0.39], ["SEARCHLIGHT", 0.88, 0.65]],
 	"survey_probe": [["SOLAR ARRAY", 0.41, 0.15], ["SPECTROMETER", 0.75, 0.58], ["POWER BUS", 0.48, 0.61]],
 	"harvest_drone": [["THRUSTERS", 0.22, 0.12], ["SEAM SENSOR", 0.52, 0.16], ["GRAPPLE", 0.79, 0.78]],
 	"salvage_tender": [["LIFTING BOOM", 0.35, 0.26], ["RECOVERY HOIST", 0.65, 0.44], ["SALVAGE BAY", 0.56, 0.53]],
 	"away_shuttle": [["DORSAL HATCH", 0.42, 0.18], ["FLIGHT DECK", 0.80, 0.23], ["CABIN", 0.48, 0.56]],
 	"fighter": [["MAIN DRIVE", 0.22, 0.40], ["CANOPY", 0.58, 0.40], ["SWEPT WING", 0.29, 0.78]],
-	"pathfinder": [["SURVEY BRIDGE", 0.40, 0.30], ["SENSOR IRIS", 0.59, 0.44], ["SENSOR BOOM", 0.81, 0.92]],
+	"pathfinder": [["SURVEY BRIDGE", 0.40, 0.30], ["SENSOR IRIS", 0.59, 0.44], ["SENSOR BOOM", 0.78, 0.78]],
 	"prospector": [["ION DRIVE", 0.12, 0.30], ["CUTTER HEAD", 0.84, 0.52], ["DRIVE HOUSING", 0.43, 0.69]],
 }
 
@@ -27,14 +27,34 @@ var toggle := ThemeKit.button("Top view")
 func _ready() -> void:
 	add_theme_constant_override("separation", 24)
 	var rail := VBoxContainer.new()
+	rail.add_theme_constant_override("separation", 1)
 	rail.custom_minimum_size.x = 218
 	add_child(rail)
 	rail.add_child(ThemeKit.label("FLEET REGISTER", 21))
+	var normal := StyleBoxFlat.new()
+	normal.bg_color = Color("13171d")
+	normal.content_margin_left = 14
+	normal.content_margin_top = 6
+	normal.content_margin_bottom = 6
+	var hover := normal.duplicate() as StyleBoxFlat
+	hover.bg_color = Color("222a32")
+	var selected := normal.duplicate() as StyleBoxFlat
+	selected.bg_color = Color("243445")
+	selected.border_color = Illustration.RULE
+	selected.border_width_left = 3
+	var section := {"vesper": "KEELS", "skiff": "LOCAL TRAFFIC", "survey_probe": "HANGAR"}
 	for id in DETAILS:
-		if id in ["vesper", "skiff", "survey_probe"]:
-			var section := {"vesper": "KEELS", "skiff": "LOCAL TRAFFIC", "survey_probe": "HANGAR"}
-			rail.add_child(ThemeKit.label(section[id], 12, Color("cbb892")))
+		if section.has(id):
+			var heading := ThemeKit.label(section[id], 12, Illustration.MUTED)
+			heading.custom_minimum_size.y = 30
+			heading.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			rail.add_child(heading)
 		var entry := ThemeKit.button(_name_of(id))
+		entry.add_theme_stylebox_override("normal", normal)
+		entry.add_theme_stylebox_override("hover", hover)
+		entry.add_theme_stylebox_override("pressed", selected)
+		entry.add_theme_stylebox_override("hover_pressed", selected)
+		entry.add_theme_color_override("font_color", Illustration.INK)
 		entry.toggle_mode = true
 		entry.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		entry.pressed.connect(_select.bind(id))
@@ -71,8 +91,10 @@ func _select(id: String) -> void:
 		buttons[key].set_pressed_no_signal(key == id)
 	plate.id = id
 	plate.title = _name_of(id).to_upper()
-	var spec: Dictionary = Game.defs.ships.get(id, Game.defs.craft.get(id))
-	plate.subtitle = str(spec.get("class_name", "Hangar craft") if spec.get("playable", true) else spec.role).to_upper()
+	var spec: Dictionary = Game.defs.ships.get(id, {})
+	plate.subtitle = str(spec.get("class_name", "Hangar craft")).to_upper()
+	if not spec.get("playable", true):
+		plate.subtitle = str(spec.role).to_upper()
 	plate.image = Silhouette.texture(id) if plate.plan else Silhouette.portrait(id)
 	plate.queue_redraw()
 

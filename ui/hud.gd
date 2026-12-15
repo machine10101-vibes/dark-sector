@@ -488,6 +488,9 @@ func _build_bay() -> void:
 			lay.pressed.connect(_on_lay.bind(str(recipe.craft)))
 			bay_box.add_child(lay)
 			craft_buttons.append(lay)
+	# Long recipe costs must not widen the scroll area and crop the ship preview.
+	for button in fab_buttons + refine_buttons + craft_buttons + sell_buttons:
+		button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_refresh_bay_text()
 
 

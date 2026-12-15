@@ -61,7 +61,8 @@ static func draw_matter(ci: CanvasItem, sim) -> void:
 	if sim.player == null or not bool(sim.player.get("alive", false)):
 		return
 	var pose := aim_pose(sim)
-	_draw_tool(ci, sim, pose)
+	if float(pose.extend) > 0.02:
+		_draw_tool(ci, sim, pose)
 	if float(pose.extend) < 0.08 or not bool(pose.active):
 		return
 	var a: Vector2 = pose.muzzle
