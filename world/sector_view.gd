@@ -259,12 +259,13 @@ func _draw_pocket(sim) -> void:
 
 func _draw_ship(sim, ship: Dictionary) -> void:
 	var shapes: Array = Silhouette.shapes_of(sim.defs, ship.modules)
+	var hull := Silhouette.hull_of(ship)
 	var hp_ratio := clampf(float(ship.hp) / maxf(float(ship.max_hp), 1.0), 0.0, 1.0)
 	Silhouette.draw(
 		self,
 		ship.pos,
 		ship.rot,
-		str(ship.class_id),
+		hull,
 		shapes,
 		1.0,
 		hp_ratio,
@@ -272,7 +273,7 @@ func _draw_ship(sim, ship: Dictionary) -> void:
 	)
 	var zoom := maxf(1.0, Game.zoom)
 	var bar := float(Fit.stats(sim.defs, ship).hit_radius) / zoom
-	var area := Transform2D(ship.rot, Vector2.ZERO) * Silhouette.bounds(ship.class_id, shapes)
+	var area := Transform2D(ship.rot, Vector2.ZERO) * Silhouette.bounds(hull, shapes)
 	var origin: Vector2 = ship.pos + Vector2(-bar, area.position.y - 12.0 / zoom)
 	draw_rect(Rect2(origin, Vector2(bar * 2.0, 3.0 / zoom)), Color(0, 0, 0, 0.55))
 	var fill := Color("d7e6c8") if hp_ratio > 0.35 else Color("c4512c")
@@ -293,7 +294,7 @@ func _draw_wreck(wreck: Dictionary) -> void:
 	var pos: Vector2 = wreck.pos
 	var tint := Color("544e4a") if wreck.stripped else Color("b8977e")
 	Silhouette.draw(self, pos, float(str(wreck.id).hash() % 360) * PI / 180.0,
-		str(wreck.get("class_id", "skiff")), [], 0.7, 0.0, false, tint)
+		Silhouette.hull_of(wreck), [], 0.7, 0.0, false, tint)
 
 
 func _draw_velocity(ship: Dictionary) -> void:

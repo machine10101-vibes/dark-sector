@@ -306,7 +306,7 @@ def kestrel():
     hatch(-11, 0, 5.8, 2.5, steel)
 
 
-def skiff():
+def skiff(number="17"):
     # A salvaged central pod with two deliberately mismatched outriggers.
     engine(-16, 0, 0, 2.75, scarlet, hot)
     hull([(-11, 4, 2.3), (-4, 5.6, 3.1), (6, 4, 2.55), (17, 1.45, 1), (22, 0.12, 0.2)], scarlet)
@@ -333,13 +333,32 @@ def skiff():
     for i in range(4):
         tube((-12 + 2 * i, 8, 1), (-11.4 + 2 * i, 8, 1), 1.41, black)
     wing(1, [(-10, 4), (-12, 7), (-4, 6), (4, 3)], 2, 0.74, scarlet)
-    belt(-8, 9, 5.3, 3.4, 2, "17", scarlet)
-    bridge(-2, 3.72, 0.51, "17", scarlet)
+    belt(-8, 9, 5.3, 3.4, 2, number, scarlet)
+    bridge(-2, 3.72, 0.51, number, scarlet)
+    if number == "18":
+        # Twin split vanes with a stripped-back central service well.
+        for side in sides:
+            wing(side, [(-12, 7), (-14, 13), (-2, 11), (12, 5)], 2, 1.25, black)
+            wing(side, [(-11, 7), (-13, 12.6), (-4, 10.7), (8, 5)], 2.68, 0.22, scarlet)
+            wing(side, [(-9, 7), (-11, 12), (-9, 11.6), (-7, 7)], 2.82, 0.14, white)
+            vent(-4, side * 8, 2.86, 3.9, 1.44, 6)
+            nav(-12, side * 12, 2.7)
+        machinery(11, 0, 2.14, 6, 2.85)
+    elif number == "19":
+        # A heavy scavenger's welded port pontoon and patched bow.
+        hull([(-11, 1.4, 1), (-7, 3, 2.5), (8, 3, 2.5), (14, 1.4, 1)], dark, 9, 1)
+        tile(0, 9, 3.7, 14, 3.8, scarlet, 0.82)
+        for x in (-4, 0, 4):
+            hatch(x, 9, 3.72, 1.56, brass)
+        hull([(8, 2.2, 1), (11, 4, 1.62), (18, 2.25, 0.92), (21, 0.72, 0.35)], silver, 0, 1.1)
+        tile(12, 0, 2.81, 4.5, 3.85, scarlet, 0.62)
+        vent(12, 0, 2.83, 3, 2, 5)
+        block(-5, -8, 2.34, 8, 2.2, 0.6, scarlet)
 
 
-def cutter():
+def cutter(number="52"):
     hull([(-18, 6, 3), (-12, 10, 4.5), (7, 10, 4.5), (23, 6, 3), (30, 2, 1.3)], sage)
-    belt(-15, 16, 12.3, 4.86, 3, "52", sage)
+    belt(-15, 16, 12.3, 4.86, 3, number, sage)
     engine(-24, 0, 0, 3.6, sage)
     for s in sides:
         engine(-21, 8 * s, 0, 2.22, white)
@@ -356,12 +375,24 @@ def cutter():
     for i in range(8):
         disc(1, 0, 6.4 + i * 0.3, (9 - i) ** 0.5, 0.31, glass, (8 - i) ** 0.5)
     vent(-9, 0, 6.1, 6, 4, 8)
-    bridge(-7, 5.88, 0.81, "52", sage)
+    bridge(-7, 5.88, 0.81, number, sage)
     canopy(11, 0, 5.1, 7, 3, sage)
     block(24, 0, 3, 4.5, 4, 1.1, dark, 0.42)
     hatch(24, 0, 3.55, 1.76, white)
     disc(24, 0, 4.02, 0.8, 0.32, blue, 0.64)
-    stamp("VC  04", 6.7, 0, 6.04, 1.2, dark)
+    stamp("VC  " + number, 6.7, 0, 6.04, 1.2, dark)
+    if number == "53":
+        # Long-range patrol refit: swept aerial pods and blue identification bars.
+        for side in sides:
+            wing(side, [(-14, 9), (-11, 16), (2, 15), (17, 8)], 1.28, 2.4, navy)
+            hull([(-12, 1, 1), (-6, 2.5, 2.2), (1, 2.2, 2.2), (12, 0.86, 0.86)], white, side * 14, 2.12)
+            tile(-3, side * 14, 4.5, 7, 2.3, navy, 0.56)
+            tube((7, side * 14, 2.2), (21, side * 14, 2.2), 0.38, silver, 0.09)
+            block(0, side * 9, 5.22, 9.6, 3.68, 0.67, navy)
+            for i in range(3):
+                block(2 * i - 2, side * 9, 5.6, 0.92, 3, 0.17, white)
+            nav(10, side * 14, 3.12)
+        hatch(19, 0, 4.28, 2.76, navy)
 
 
 def survey_probe():
@@ -533,7 +564,10 @@ models = {
     "anvil": (anvil, 1),
     "kestrel": (kestrel, 1),
     "skiff": (skiff, 1),
+    "skiff_18": (lambda: skiff("18"), 1),
+    "skiff_19": (lambda: skiff("19"), 1),
     "cutter": (cutter, 1),
+    "cutter_53": (lambda: cutter("53"), 1),
     "survey_probe": (survey_probe, 0.43),
     "harvest_drone": (harvest_drone, 0.4),
     "salvage_tender": (salvage_tender, 0.41),

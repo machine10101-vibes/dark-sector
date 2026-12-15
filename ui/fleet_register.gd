@@ -16,12 +16,19 @@ const DETAILS := {
 	"pathfinder": [["SURVEY BRIDGE", 0.40, 0.30], ["SENSOR IRIS", 0.59, 0.44], ["SENSOR BOOM", 0.78, 0.78]],
 	"prospector": [["ION DRIVE", 0.12, 0.30], ["CUTTER HEAD", 0.84, 0.52], ["DRIVE HOUSING", 0.43, 0.69]],
 }
+const REFITS := {
+	"skiff_18": [["MAIN DRIVE", 0.12, 0.43], ["SERVICE WELL", 0.79, 0.64], ["SPLIT VANE", 0.27, 0.60]],
+	"skiff_19": [["PONTOON", 0.54, 0.22], ["BOW PLATE", 0.84, 0.70], ["OUTRIGGER", 0.30, 0.71]],
+	"cutter_53": [["PATROL BRIDGE", 0.34, 0.22], ["SENSOR DOME", 0.47, 0.40], ["AERIAL POD", 0.35, 0.74]],
+}
 
 signal closed
 
 var plate := Illustration.new()
 var buttons: Dictionary = {}
 var toggle := ThemeKit.button("Top view")
+var next_hull := ThemeKit.button("Next hull  →")
+var variant := 0
 
 
 func _ready() -> void:
@@ -70,6 +77,13 @@ func _ready() -> void:
 	rail.add_child(back)
 	plate.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	add_child(plate)
+	plate.add_child(next_hull)
+	next_hull.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	next_hull.offset_left = -184
+	next_hull.offset_right = -32
+	next_hull.offset_top = -90
+	next_hull.offset_bottom = -54
+	next_hull.pressed.connect(_next_hull)
 	_select("vesper")
 
 
@@ -83,19 +97,35 @@ func _name_of(id: String) -> String:
 func _toggle_view() -> void:
 	plate.plan = not plate.plan
 	toggle.text = "Three-quarter view" if plate.plan else "Top view"
-	_select(plate.id)
+	_show_hull()
+
+
+func _next_hull() -> void:
+	variant = (variant + 1) % Silhouette.TRAFFIC[plate.id].size()
+	_show_hull()
 
 
 func _select(id: String) -> void:
 	for key in buttons:
 		buttons[key].set_pressed_no_signal(key == id)
 	plate.id = id
+	variant = 0
+	_show_hull()
+
+
+func _show_hull() -> void:
+	var id := plate.id
+	var art := id
 	plate.title = _name_of(id).to_upper()
 	var spec: Dictionary = Game.defs.ships.get(id, {})
 	plate.subtitle = str(spec.get("class_name", "Hangar craft")).to_upper()
-	if not spec.get("playable", true):
+	next_hull.visible = Silhouette.TRAFFIC.has(id)
+	if next_hull.visible:
+		art = Silhouette.TRAFFIC[id][variant]
+		plate.title += "  /  %02d" % (variant + 1)
 		plate.subtitle = str(spec.role).to_upper()
-	plate.image = Silhouette.texture(id) if plate.plan else Silhouette.portrait(id)
+	plate.notes = REFITS.get(art, DETAILS[id])
+	plate.image = Silhouette.texture(art) if plate.plan else Silhouette.portrait(art)
 	plate.queue_redraw()
 
 
@@ -104,6 +134,7 @@ class Illustration extends Control:
 	var title: String
 	var subtitle: String
 	var image: Texture2D
+	var notes: Array
 	var plan := false
 	const INK := Color("edf0f3")
 	const MUTED := Color("aeb8c1")
@@ -122,8 +153,8 @@ class Illustration extends Control:
 		var rect := Rect2(area.get_center() - dimensions * 0.5, dimensions)
 		draw_texture_rect(image, rect, false)
 		if not plan:
-			for i in DETAILS[id].size():
-				var note: Array = DETAILS[id][i]
+			for i in notes.size():
+				var note: Array = notes[i]
 				var p := rect.position + rect.size * Vector2(note[1], note[2])
 				_leader(font, note[0], p, rect.end.y + 38 if i == 2 else rect.position.y - 40)
 		draw_string(font, Vector2(32, size.y - 58), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 27, INK)

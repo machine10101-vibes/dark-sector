@@ -4,8 +4,22 @@ extends RefCounted
 ## Orthographic Cycles renders. Bounds and engine seats come from the same
 ## model as the pixels, in local metres about the simulation pivot (+X bow).
 const ART := "res://ships/renders/"
+const TRAFFIC := {
+	"cutter": ["cutter", "cutter_53"],
+	"skiff": ["skiff", "skiff_18", "skiff_19"],
+}
 static var catalog: Dictionary = Serde.load_json(ART + "fleet.json")
 static var _textures: Dictionary = {}
+
+
+static func hull_of(unit: Dictionary) -> String:
+	# Saved agent IDs keep individual liveries on both living ships and wrecks.
+	var id := str(unit.get("class_id", "skiff"))
+	if TRAFFIC.has(id):
+		var index := str(unit.get("agent_id", "")).get_slice(":", 2)
+		if index.is_valid_int() and int(index) >= 0 and int(index) < TRAFFIC[id].size():
+			return TRAFFIC[id][int(index)]
+	return id
 
 
 static func shapes_of(defs: Dictionary, module_ids: Array) -> Array:
@@ -93,7 +107,7 @@ static func draw(ci: CanvasItem, origin: Vector2, rot: float, id: String, shapes
 
 static func _exhaust(ci: CanvasItem, id: String, offset: Vector2) -> void:
 	var pulse := 1.0 + sin(Time.get_ticks_msec() * 0.035) * 0.09
-	var color := Color("ff813e") if id in ["skiff", "anvil"] else Color("52cfff")
+	var color := Color("ff813e") if id.begins_with("skiff") or id == "anvil" else Color("52cfff")
 	for jet in catalog[id].jets:
 		var center := Vector2(jet[0], jet[1]) + offset
 		var r := float(jet[2])
