@@ -44,38 +44,43 @@ func make(class_id: String) -> SectorSim:
 
 
 func _geometry() -> void:
-	var bare := Silhouette.extent(Silhouette.parts("vesper", []))
-	var mast := Silhouette.extent(Silhouette.parts("vesper", ["mast"]))
+	var bare := Silhouette.bounds("vesper").end
+	var mast := Silhouette.bounds("vesper", ["mast"]).end
 	check(mast.x > bare.x + 15.0, "survey mast lengthens the Needle")
-	var barn := Silhouette.extent(Silhouette.parts("anvil", []))
-	var blister := Silhouette.extent(Silhouette.parts("anvil", ["blister"]))
+	var barn := Silhouette.bounds("anvil").end
+	var blister := Silhouette.bounds("anvil", ["blister"]).end
 	check(blister.y > barn.y + 8.0, "cargo blister widens the Barn")
-	var beak := Silhouette.extent(Silhouette.parts("kestrel", []))
-	var sponson := Silhouette.extent(Silhouette.parts("kestrel", ["sponson"]))
+	var beak := Silhouette.bounds("kestrel").end
+	var sponson := Silhouette.bounds("kestrel", ["sponson"]).end
 	check(sponson.y > beak.y + 6.0, "sponson widens the Beak")
-	var builds: Array = []
-	var grids: Array = []
-	for class_id in ["vesper", "anvil", "kestrel", "skiff", "cutter"]:
-		var grid := Silhouette.plate_grid(class_id)
-		var plates := grid.x * grid.y
-		check(plates >= 10, "%s is built from steel plates (%d)" % [class_id, plates])
-		var build := Silhouette.build_of(class_id)
-		check(not builds.has(build), "%s has its own construction" % class_id)
-		builds.append(build)
-		grids.append(Vector2i(grid.x, grid.y))
-	check(grids[0] != grids[1] and grids[1] != grids[2], "plate layouts differ between keels")
-	var needle: PackedVector2Array = Silhouette.parts("vesper", []).hull
-	var mid := Silhouette.section_spans(needle, 0.0)
-	check(mid.size() == 1, "the Needle's spine is one plated section")
-	var beak_hull: PackedVector2Array = Silhouette.parts("kestrel", []).hull
-	var bite := Silhouette.section_spans(beak_hull, -26.0)
-	check(bite.size() >= 2, "the Beak's stern is two plated prongs")
-	var boats: Array = []
-	for kind in ["survey_probe", "harvest_drone", "salvage_tender", "away_shuttle", "fighter", "pathfinder", "prospector"]:
-		check(Silhouette.boat_grid(kind).x * Silhouette.boat_grid(kind).y >= 8, "%s is a plated boat" % kind)
-		var tag := Silhouette.boat_build(kind)
-		check(not boats.has(tag), "%s is not a copy of another boat" % kind)
-		boats.append(tag)
+	var renders: Array = []
+	for id in defs.ships.keys() + defs.craft.keys():
+		var rect := Silhouette.bounds(id)
+		var top := Silhouette.texture(id)
+		var portrait := Silhouette.portrait(id)
+		check(rect.has_point(Vector2.ZERO), "%s contains its flight pivot" % id)
+		check(top.get_width() >= 896 and portrait.get_width() >= 1600, "%s has both HD views" % id)
+		check(absf(rect.size.aspect() - top.get_size().aspect()) < 0.02, "%s keeps its proportions" % id)
+		check(not Silhouette.catalog[id].jets.is_empty(), "%s has engine seats" % id)
+		for jet in Silhouette.catalog[id].jets:
+			check(rect.has_point(Vector2(jet[0], jet[1])) and jet[0] < 0, "%s exhaust is at the stern" % id)
+		for texture in [top, portrait]:
+			var digest := FileAccess.get_sha256(texture.resource_path)
+			check(not digest.is_empty() and digest not in renders, "%s has distinct artwork" % id)
+			renders.append(digest)
+	for module in defs.modules.values():
+		check(Silhouette.texture(module.shape) != null, "%s has a fitting render" % module.name)
+	# Read the actual alpha at the keel and the forked stern, not a proxy polygon.
+	check(_opaque("vesper", 0, 0), "the Needle's spine is continuous")
+	check(not _opaque("kestrel", -26, 0) and _opaque("kestrel", -26, -9)
+		and _opaque("kestrel", -26, 9), "the Beak's stern has two separate drives")
+
+
+func _opaque(id: String, x: float, y: float) -> bool:
+	var rect := Silhouette.bounds(id)
+	var uv := (Vector2(x, y) - rect.position) / rect.size
+	var image := Image.load_from_file(Silhouette.ART + id + ".webp")
+	return image.get_pixelv(Vector2i(uv * Vector2(image.get_size()))).a > 0.5
 
 
 func _keels() -> void:

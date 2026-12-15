@@ -113,9 +113,9 @@ func _field() -> void:
 	check(mixed >= 8, "meteors can hold more than one metal (%d)" % mixed)
 	check(giants >= 6, "large asteroids float in the belts (%d)" % giants)
 	check(saw_iron and saw_copper, "iron and copper are baked onto the stone")
-	var bare := Silhouette.extent(Silhouette.parts("vesper", []))
-	var coil := Silhouette.extent(Silhouette.parts("vesper", ["coil"]))
-	var plate := Silhouette.extent(Silhouette.parts("vesper", ["plate"]))
+	var bare := Silhouette.bounds("vesper").end
+	var coil := Silhouette.bounds("vesper", ["coil"]).end
+	var plate := Silhouette.bounds("vesper", ["plate"]).end
 	check(coil.x > bare.x + 20.0, "coil cannon lengthens the nose")
 	check(plate.y > bare.y + 8.0, "plated armor widens the keel")
 
@@ -258,10 +258,10 @@ func _roundtrip() -> void:
 
 func _industry() -> void:
 	var sim := make()
-	var coil := Silhouette.extent(Silhouette.parts("vesper", ["coil"]))
-	var lance := Silhouette.extent(Silhouette.parts("vesper", ["lance"]))
-	var bare := Silhouette.extent(Silhouette.parts("vesper", []))
-	var composite := Silhouette.extent(Silhouette.parts("vesper", ["composite"]))
+	var coil := Silhouette.bounds("vesper", ["coil"]).end
+	var lance := Silhouette.bounds("vesper", ["lance"]).end
+	var bare := Silhouette.bounds("vesper").end
+	var composite := Silhouette.bounds("vesper", ["composite"]).end
 	check(lance.x > coil.x + 10.0, "shard lance outruns the coil nose")
 	check(composite.y > bare.y + 8.0, "composite belt widens the keel")
 	sim.player.cargo = {"iron": 3}

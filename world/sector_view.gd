@@ -8,6 +8,7 @@ var pending_click: Array = []
 
 
 func _ready() -> void:
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	font = ThemeDB.fallback_font
 	cam = Camera2D.new()
 	cam.enabled = true
@@ -70,7 +71,7 @@ func _zoom(direction: float) -> void:
 		z *= 1.12
 	else:
 		z /= 1.12
-	Game.zoom = clampf(z, 0.05, 1.55)
+	Game.zoom = clampf(z, 0.05, Game.MAX_ZOOM)
 
 
 func _cmd() -> Dictionary:
@@ -272,7 +273,6 @@ func _draw_homestead(sim) -> void:
 
 
 func _draw_ship(sim, ship: Dictionary) -> void:
-	var hull: Dictionary = sim.defs.ships[ship.class_id]
 	var shapes: Array = Silhouette.shapes_of(sim.defs, ship.modules)
 	var hp_ratio := clampf(float(ship.hp) / maxf(float(ship.max_hp), 1.0), 0.0, 1.0)
 	Silhouette.draw(
@@ -282,8 +282,6 @@ func _draw_ship(sim, ship: Dictionary) -> void:
 		str(ship.class_id),
 		shapes,
 		1.0,
-		Color(str(hull.color)),
-		Color(str(hull.accent)),
 		hp_ratio,
 		bool(ship.thrusting)
 	)
@@ -297,23 +295,7 @@ func _draw_ship(sim, ship: Dictionary) -> void:
 
 func _draw_craft(sim, item: Dictionary) -> void:
 	var pos: Vector2 = item.pos
-	var col := Color("d7e6c8")
-	match str(item.def_id):
-		"survey_probe":
-			col = Color("9fd0c8")
-		"harvest_drone":
-			col = Color("d2a15a")
-		"salvage_tender":
-			col = Color("c47a4a")
-		"away_shuttle":
-			col = Color("d7d2c4")
-		"fighter":
-			col = Color("c4512c")
-		"pathfinder":
-			col = Color("e6d7bf")
-		"prospector":
-			col = Color("e07a3d")
-	Silhouette.draw_boat(self, pos, float(item.rot), str(item.def_id), 1.0, col)
+	Silhouette.draw(self, pos, float(item.rot), str(item.def_id))
 	if str(item.state) == "lost":
 		draw_line(pos + Vector2(-6, -6), pos + Vector2(6, 6), Color("c4512c"), 1.4, true)
 	if str(item.def_id) in ["survey_probe", "pathfinder"] and str(item.state) == "working":
@@ -323,11 +305,9 @@ func _draw_craft(sim, item: Dictionary) -> void:
 
 func _draw_wreck(wreck: Dictionary) -> void:
 	var pos: Vector2 = wreck.pos
-	var col := Color("5a4038") if not bool(wreck.stripped) else Color("3a3532")
-	draw_colored_polygon(PackedVector2Array([
-		pos + Vector2(10, 2), pos + Vector2(-4, 8), pos + Vector2(-12, -2), pos + Vector2(2, -8)
-	]), col)
-	draw_line(pos + Vector2(-8, -6), pos + Vector2(8, 6), Color("2a1814"), 1.2, true)
+	var tint := Color("544e4a") if wreck.stripped else Color("b8977e")
+	Silhouette.draw(self, pos, float(str(wreck.id).hash() % 360) * PI / 180.0,
+		str(wreck.get("class_id", "skiff")), [], 0.7, 0.0, false, tint)
 
 
 func _draw_velocity(ship: Dictionary) -> void:

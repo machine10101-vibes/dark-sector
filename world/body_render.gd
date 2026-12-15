@@ -266,14 +266,12 @@ static func _draw_derelict(ci: CanvasItem, sim, node: Dictionary, origin: Vector
 	var class_id := str(node.get("class_id", "skiff"))
 	if not sim.defs.ships.has(class_id):
 		class_id = "skiff"
-	var hull: Dictionary = sim.defs.ships[class_id]
 	var size := float(node.size)
 	var to_star := _to_star(origin)
 	ci.draw_circle(origin - to_star * 8.0, size * 0.85, Color(0, 0, 0, 0.34))
-	var body := Color(str(hull.color)).darkened(0.55 if not spent else 0.72)
-	var accent := Color(str(hull.accent)).darkened(0.35)
+	var tint := Color("534c47") if spent else Color("ae9e93")
 	var scale := size / 34.0
-	Silhouette.draw(ci, origin, rot, class_id, [], scale, body, accent, 0.18 if not spent else 0.05, false)
+	Silhouette.draw(ci, origin, rot, class_id, [], scale, 0.18 if not spent else 0.05, false, tint)
 	var visual: Dictionary = node.visual
 	var xf := Transform2D(rot, origin)
 	var bite := PackedVector2Array([

@@ -436,6 +436,7 @@ func _build_bay() -> void:
 		child.queue_free()
 	var sim = Game.sim
 	bay_preview = BayPreview.new()
+	bay_preview.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	bay_preview.custom_minimum_size = Vector2(360, 150)
 	bay_box.add_child(bay_preview)
 	bay_detail = ThemeKit.label("", 14)
@@ -719,7 +720,18 @@ func _build_hangar() -> void:
 	for item in sim.craft:
 		var spec: Dictionary = sim.defs.craft[item.def_id]
 		var block := VBoxContainer.new()
-		block.add_child(ThemeKit.label("%s" % item.name, 16))
+		var heading := HBoxContainer.new()
+		var thumbnail := TextureRect.new()
+		thumbnail.texture = Silhouette.texture(str(item.def_id))
+		thumbnail.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		thumbnail.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		thumbnail.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		thumbnail.custom_minimum_size = Vector2(86, 48)
+		heading.add_child(thumbnail)
+		var title := ThemeKit.label("%s" % item.name, 16)
+		title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		heading.add_child(title)
+		block.add_child(heading)
 		block.add_child(ThemeKit.label(str(spec.job), 13, Color("8d826c")))
 		var state := ThemeKit.label("", 14, Color("d7e6c8"))
 		block.add_child(state)
@@ -904,17 +916,5 @@ class BayPreview extends Control:
 		if Game.sim == null:
 			return
 		var ship: Dictionary = Game.sim.player
-		var hull: Dictionary = Game.sim.defs.ships[ship.class_id]
 		var shapes: Array = Silhouette.shapes_of(Game.sim.defs, ship.modules)
-		Silhouette.draw(
-			self,
-			size * 0.5,
-			-PI * 0.5,
-			str(ship.class_id),
-			shapes,
-			1.35,
-			Color(str(hull.color)),
-			Color(str(hull.accent)),
-			clampf(float(ship.hp) / maxf(float(ship.max_hp), 1.0), 0.0, 1.0),
-			false
-		)
+		Silhouette.preview(self, str(ship.class_id), shapes, float(ship.hp) / maxf(float(ship.max_hp), 1.0))

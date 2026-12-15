@@ -6,6 +6,7 @@ signal quit_game
 
 var root_box: VBoxContainer
 var select_box: Control
+var register: Control
 var continue_button: Button
 
 
@@ -19,6 +20,7 @@ func _ready() -> void:
 	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(backdrop)
 	root = Control.new()
+	root.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.theme = ThemeKit.build()
 	add_child(root)
@@ -37,6 +39,9 @@ func _ready() -> void:
 	quit.pressed.connect(func(): quit_game.emit())
 	root_box.add_child(new_game)
 	root_box.add_child(continue_button)
+	var fleet := ThemeKit.button("Fleet register")
+	fleet.pressed.connect(_show_register)
+	root_box.add_child(fleet)
 	if not OS.has_feature("web"):
 		root_box.add_child(quit)
 	select_box = VBoxContainer.new()
@@ -53,6 +58,9 @@ func _ready() -> void:
 	var back := ThemeKit.button("Back")
 	back.pressed.connect(func(): _show_root())
 	select_box.add_child(back)
+	register = preload("res://ui/fleet_register.gd").new()
+	register.closed.connect(_show_root)
+	root.add_child(register)
 	_show_root()
 	get_viewport().size_changed.connect(_fit)
 	call_deferred("_fit")
@@ -70,6 +78,8 @@ func _fit() -> void:
 	root_box.size = Vector2(520, 340)
 	select_box.position = Vector2(28, 18)
 	select_box.size = screen - Vector2(56, 32)
+	register.position = Vector2(36, 36)
+	register.size = screen - Vector2(72, 72)
 	backdrop.queue_redraw()
 
 
@@ -81,6 +91,7 @@ func show_root() -> void:
 func _show_root() -> void:
 	root_box.show()
 	select_box.hide()
+	register.hide()
 	var has := Game.has_save()
 	continue_button.disabled = not has
 	continue_button.text = "Continue log" if has else "No log on the slate"
@@ -89,6 +100,11 @@ func _show_root() -> void:
 func _show_select() -> void:
 	root_box.hide()
 	select_box.show()
+
+
+func _show_register() -> void:
+	root_box.hide()
+	register.show()
 
 
 func _choose(class_id: String) -> void:
@@ -105,12 +121,18 @@ func _card(class_id: String) -> PanelContainer:
 	card.add_child(box)
 	box.add_child(ThemeKit.label(str(hull.callsign), 22))
 	box.add_child(ThemeKit.label(str(hull.class_name), 13, Color("8a7344")))
+	var portrait := TextureRect.new()
+	portrait.texture = Silhouette.portrait(class_id)
+	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	portrait.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	box.add_child(portrait)
 	var previews := HBoxContainer.new()
 	previews.add_theme_constant_override("separation", 4)
 	previews.add_child(_preview(class_id, [], "As launched"))
 	var yard: Array = hull.yard
 	if not yard.is_empty():
-		previews.add_child(_preview(class_id, [str(yard[0])], "Bolted"))
+		previews.add_child(_preview(class_id, [str(yard[0])], "+ " + str(Game.defs.modules[yard[0]].name)))
 	box.add_child(previews)
 	box.add_child(ThemeKit.label(str(hull.select_blurb), 13, Color("d9d0c2")))
 	var stats := Fit.stats(Game.defs, {"class_id": class_id, "modules": []})
@@ -131,13 +153,16 @@ func _card(class_id: String) -> PanelContainer:
 
 func _preview(class_id: String, modules: Array, caption: String) -> VBoxContainer:
 	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var preview := KeelPreview.new()
 	preview.class_id = class_id
 	preview.modules = modules
 	preview.custom_minimum_size = Vector2(140, 110)
 	preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_child(preview)
-	col.add_child(ThemeKit.label(caption, 12, Color("8a7344")))
+	var label := ThemeKit.label(caption, 12, Color("cbb892"))
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(label)
 	return col
 
 
@@ -169,17 +194,5 @@ class KeelPreview extends Control:
 	func _draw() -> void:
 		if Game.defs.is_empty() or size.x < 4.0:
 			return
-		var hull: Dictionary = Game.defs.ships[class_id]
 		var shapes: Array = Silhouette.shapes_of(Game.defs, modules)
-		Silhouette.draw(
-			self,
-			size * 0.5 + Vector2(0, 8),
-			-PI * 0.5,
-			class_id,
-			shapes,
-			1.05,
-			Color(str(hull.color)),
-			Color(str(hull.accent)),
-			1.0,
-			false
-		)
+		Silhouette.preview(self, class_id, shapes)

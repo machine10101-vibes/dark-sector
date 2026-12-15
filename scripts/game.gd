@@ -1,5 +1,7 @@
 extends Node
 
+const MAX_ZOOM := 5.0
+
 var defs: Dictionary = {}
 var sim: SectorSim
 var mode := "menu"
@@ -65,7 +67,7 @@ func try_load() -> String:
 		return "That log is from another keel."
 	sim = SectorSim.new(defs)
 	sim.from_dict(data)
-	zoom = clampf(float(data.get("camera_zoom", 0.9)), 0.05, 1.55)
+	zoom = clampf(float(data.get("camera_zoom", 0.9)), 0.05, MAX_ZOOM)
 	paused = false
 	mode = "sector"
 	return ""
