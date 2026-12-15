@@ -31,9 +31,15 @@ static func bake(node: Dictionary) -> void:
 		for i in keys.size():
 			var mat: String = keys[i]
 			var axis := Vector2.from_angle(phase + TAU * i / keys.size())
-			for j in mini(int(node.loads[mat]), 6):
+			var stock := int(node.loads[mat])
+			var clusters := mini(stock, 6)
+			for j in clusters:
 				var offset := axis.rotated(rng.randf_range(-0.58, 0.58)) * (0.23 + j * 0.09)
-				ore.append({"mat": mat, "index": j, "pos": offset * size, "rot": rng.randf() * TAU})
+				ore.append({
+					"mat": mat, "pos": offset * size, "rot": rng.randf() * TAU,
+					"width": size * (0.58 if j == 0 else rng.randf_range(0.21, 0.38)),
+					"threshold": float(j) * stock / clusters, "units": float(stock) / clusters,
+				})
 		node.visual = {"image": "rock_%d" % (int(node.seed) % 6), "ore": ore}
 
 
@@ -52,9 +58,10 @@ static func draw_node(ci: CanvasItem, sim, node: Dictionary, view: Rect2, zoom: 
 	var origin := pos + shake
 	var rot: float = float(node.rot) + float(sim.time) * float(node.spin)
 	var spent := PlasmaHarvest.remaining(node) <= 0
-	var mat := PlasmaHarvest.material_of(sim, str(node.material))
+	var material := str(node.material) if spent else PlasmaHarvest.next_yield(node)
+	var mat := PlasmaHarvest.material_of(sim, material)
 	if size * zoom < 6.2:
-		_draw_simple(ci, origin, size, mat, spent, sim, node)
+		_draw_simple(ci, origin, size, mat, spent, sim, node, material)
 		return
 	if node.kind == "derelict":
 		_draw_derelict(ci, sim, node, origin, rot, spent, gathering)
@@ -65,12 +72,15 @@ static func draw_node(ci: CanvasItem, sim, node: Dictionary, view: Rect2, zoom: 
 		else:
 			SectorArt.sprite(ci, node.visual.image, origin, size * 2.5, rot, tint)
 			for cluster in node.visual.ore:
-				var count := int(node.loads.get(cluster.mat, 0))
-				if count <= cluster.index:
+				var count := float(node.loads.get(cluster.mat, 0))
+				if count <= cluster.threshold:
 					continue
-				var width := size * (0.68 if cluster.index == 0 else 0.32)
+				var width: float = cluster.width * sqrt(minf(1, (count - cluster.threshold) / cluster.units))
 				var point: Vector2 = origin + cluster.pos.rotated(rot)
-				SectorArt.sprite(ci, cluster.mat, point, width, rot + cluster.rot)
+				var shadow := Vector2(0.07, 0.06).rotated(rot) * width
+				SectorArt.sprite(ci, cluster.mat, point + shadow, width * 1.08, rot + cluster.rot, Color("0b081199"))
+				var shade := clampf(0.86 - (cluster.pos.x + cluster.pos.y) * 0.35 / size, 0.55, 1)
+				SectorArt.sprite(ci, cluster.mat, point, width, rot + cluster.rot, Color(shade, shade, shade))
 			if size * zoom > 32:
 				for i in 3:
 					var angle := rot * 2 + i * 2.4
@@ -154,7 +164,8 @@ static func aim_pose(sim) -> Dictionary:
 	if active:
 		node = PlasmaHarvest.by_id(sim, str(sim.gather.get("target", "")))
 		if not node.is_empty():
-			material = str(node.material)
+			var next := PlasmaHarvest.next_yield(node)
+			material = next if next != "" else str(node.material)
 			var to_ship: Vector2 = ship.pos - node.pos
 			if to_ship.length() > 0.01:
 				impact = node.pos + to_ship.normalized() * float(node.size) * 0.72
@@ -204,20 +215,19 @@ static func _draw_derelict(ci: CanvasItem, sim, node: Dictionary, origin: Vector
 		_draw_kerf(ci, sim, origin, size * 0.72, PlasmaHarvest.material_of(sim, "wreck_plate"))
 
 
-static func _draw_simple(ci: CanvasItem, origin: Vector2, size: float, mat: Dictionary, spent: bool, sim, node: Dictionary, show_ore: bool = true) -> void:
+static func _draw_simple(ci: CanvasItem, origin: Vector2, size: float, mat: Dictionary, spent: bool, sim, node: Dictionary, primary: String) -> void:
 	var to_star := _to_star(origin)
 	var stone: Dictionary = STONE
 	ci.draw_circle(origin - to_star * size * 0.12, size * 0.5, Color(0, 0, 0, 0.28))
 	ci.draw_circle(origin, size * 0.46, _shade(stone, 0.26, 0.0, spent))
 	ci.draw_circle(origin + to_star * size * 0.14, size * 0.2, _shade(stone, 0.62, 0.0, spent))
-	if not show_ore or spent or mat.is_empty() or node.is_empty():
+	if spent or mat.is_empty():
 		return
 	var left := PlasmaHarvest.remaining(node)
 	if left <= 0:
 		return
 	var cap := clampf(0.22 + float(left) * 0.04, 0.22, 0.62) * size
 	ci.draw_circle(origin + to_star * size * 0.08, cap * 0.62, _ore_color(mat, 0.82, 0.35))
-	var primary := str(node.get("material", ""))
 	for key in node.get("loads", {}).keys():
 		if str(key) == primary or int(node.loads[key]) <= 0:
 			continue

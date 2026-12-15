@@ -315,20 +315,28 @@ func _draw_scale(center: Vector2, half: Vector2, zoom: float) -> void:
 		length = mag * 5.0
 	elif raw / mag > 2.0:
 		length = mag * 2.0
-	var origin := center + Vector2(-half.x + 36.0 / zoom, half.y - 36.0 / zoom)
-	draw_line(origin, origin + Vector2(length, 0), Color("cbb892"), 1.6, true)
-	draw_line(origin, origin + Vector2(0, -6.0 / zoom), Color("cbb892"), 1.4, true)
-	draw_line(origin + Vector2(length, 0), origin + Vector2(length, -6.0 / zoom), Color("cbb892"), 1.4, true)
-	_text(origin + Vector2(0, -18.0 / zoom), "%d m" % int(length), 13, Color("cbb892"))
+	var origin := center + half - Vector2(length + 36.0 / zoom, 58.0 / zoom)
+	draw_set_transform(origin, 0.0, Vector2.ONE / zoom)
+	var end := Vector2(length * zoom, 0)
+	draw_line(Vector2.ZERO, end, Color("cbb892"), 1.6, true)
+	draw_line(Vector2.ZERO, Vector2.UP * 6, Color("cbb892"), 1.4, true)
+	draw_line(end, end + Vector2.UP * 6, Color("cbb892"), 1.4, true)
+	draw_string(font, Vector2(0, -11), "%d m" % int(length), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("cbb892"))
+	draw_set_transform(Vector2.ZERO)
 
 
 func _draw_names(sim, zoom: float) -> void:
+	if zoom < 0.4:
+		_map_name(Vector2.ZERO, sim.defs.system.star.radius, "Ash Lamp", Color("f0c27a"), zoom)
+		for body in sim.planets:
+			_map_name(body.pos, body.radius, body.name, Color("e6d7bf"), zoom)
+		_map_name(sim.pocket_pos, 115, "Hollow Latch", Color("c5d2b4"), zoom, true)
+		_map_name(sim.nest_pos, 120, "The Slat — amber", Color("c4923a"), zoom, true)
+		return
 	_text(sim.defs.system.star.radius * Vector2(0, -1) + Vector2(-40, -28), str(sim.defs.system.star.name), 16, Color("f0c27a"))
 	for body in sim.planets:
 		_text(body.pos + Vector2(body.radius * 0.2, -body.radius - 18.0), str(body.name), 16, Color("e6d7bf"))
 	_text(sim.pocket_pos + Vector2(-70, -float(sim.defs.system.pocket.radius) - 16.0), "Hollow Latch", 15, Color("c5d2b4"))
-	if zoom < 0.4:
-		_text(sim.nest_pos + Vector2(-40, -float(sim.defs.system.zones.amber.radius) - 12.0), "The Slat — amber", 14, Color("c4923a"))
 	if zoom <= 1.55:
 		var player_name := str(sim.defs.ships[sim.player.class_id].callsign)
 		_text(sim.player.pos + Vector2(18, 18), player_name, 14, Color("e6d7bf"))
@@ -344,6 +352,14 @@ func _draw_names(sim, zoom: float) -> void:
 		for wreck in sim.wrecks:
 			var tag := "wreck rights" if not bool(wreck.stripped) else "stripped"
 			_text(wreck.pos + Vector2(12, 14), "%s  %s" % [wreck.name, tag], 12, Color("a08070"))
+
+
+func _map_name(pos: Vector2, radius: float, text: String, color: Color, zoom: float, below := false) -> void:
+	var y := radius * zoom + 17 if below else -radius * zoom - 7
+	draw_set_transform(pos, 0.0, Vector2.ONE / zoom)
+	draw_string_outline(font, Vector2(-90, y), text, HORIZONTAL_ALIGNMENT_CENTER, 180, 13, 3, Color("070913ce"))
+	draw_string(font, Vector2(-90, y), text, HORIZONTAL_ALIGNMENT_CENTER, 180, 13, color)
+	draw_set_transform(Vector2.ZERO)
 
 
 func _draw_harvest_labels(sim, zoom: float) -> void:
@@ -386,6 +402,7 @@ func _text(pos: Vector2, text: String, size: int, color: Color) -> void:
 	if font == null:
 		return
 	draw_set_transform(pos, 0.0, Vector2.ONE / maxf(Game.zoom, 1.0))
+	draw_string_outline(font, Vector2.ZERO, text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, 3, Color("070913ce"))
 	draw_string(font, Vector2.ZERO, text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, color)
 	draw_set_transform(Vector2.ZERO)
 

@@ -45,12 +45,15 @@ func _ready() -> void:
 	_build_pause()
 	_build_dead()
 	var hint := ThemeKit.label(
-		"W thrust   S retro   A/D yaw   Q/E strafe   SPACE gun   LMB look   RMB use   wheel zoom     1 probe   2 harvest   3 boat     B bay   H hangar   D dossier   F heat   J quests   K homestead     Hold / Esc pause   F5 save   F9 load",
+		"W/S thrust   A/D yaw   Q/E strafe   Space gun   LMB look   RMB use   Wheel zoom      1 probe   2 harvest   3 boat      B bay   H hangar   D dossier   F heat   J quests   K home      Esc pause   F5 save   F9 load",
 		12,
-		Color("8d826c")
+		Color("c5cbd5")
 	)
-	hint.position = Vector2(16, 692)
-	hint.size = Vector2(1240, 22)
+	hint.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	hint.offset_top = -34
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	hint.add_theme_stylebox_override("normal", _scrim())
 	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(hint)
 	hold_button = ThemeKit.button("Hold")
@@ -77,10 +80,10 @@ func _fit() -> void:
 		hold_button.position = Vector2(screen.x - 188, 12)
 		hold_button.size = Vector2(172, 40)
 	if log_label != null:
-		log_label.position = Vector2(16, screen.y - 168)
-		log_label.size = Vector2(700, 120)
+		log_label.size = Vector2(700, 0)
+		log_label.position = Vector2(12, screen.y - 44 - log_label.size.y)
 	if banner != null:
-		banner.position = Vector2(16, 118)
+		banner.position = Vector2(18, 148)
 		banner.size = Vector2(860, 48)
 
 
@@ -162,13 +165,24 @@ func _unhandled_input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 
 
+func _scrim() -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color("050a16cc")
+	style.set_content_margin_all(7)
+	return style
+
+
 func _build_helm() -> void:
+	var readout := PanelContainer.new()
+	readout.position = Vector2(12, 10)
+	readout.add_theme_stylebox_override("panel", _scrim())
+	readout.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(readout)
 	var box := VBoxContainer.new()
-	box.position = Vector2(16, 12)
-	box.custom_minimum_size = Vector2(760, 0)
+	box.custom_minimum_size = Vector2(620, 0)
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(box)
-	helm_name = ThemeKit.label("DARK SECTOR", 13, Color("8a7344"))
+	readout.add_child(box)
+	helm_name = ThemeKit.label("DARK SECTOR", 13, Color("dfa859"))
 	helm_flight = ThemeKit.label("", 16, Color("e6d7bf"))
 	helm_zone = ThemeKit.label("", 14, Color("cbb892"))
 	helm_cargo = ThemeKit.label("", 14, Color("d7e6c8"))
@@ -181,7 +195,9 @@ func _build_helm() -> void:
 	banner = ThemeKit.label("", 16, Color("e7b15a"))
 	banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(banner)
-	log_label = ThemeKit.label("", 14, Color("b7ab96"))
+	log_label = ThemeKit.label("", 13, Color("c7c4bd"))
+	log_label.add_theme_stylebox_override("normal", _scrim())
+	log_label.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	log_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(log_label)
 
@@ -298,8 +314,16 @@ func _refresh_helm() -> void:
 	helm_craft.text = _craft_line(sim) + _gather_line(sim)
 	var bits: Array = []
 	for line in sim.lines:
-		bits.append(str(line.text))
-	log_label.text = "\n".join(bits)
+		if float(line.age) < 18.0:
+			bits.append(str(line.text))
+			if bits.size() == 3:
+				break
+	log_label.visible = not bits.is_empty()
+	var recent := "\n".join(bits)
+	if log_label.text != recent:
+		log_label.text = recent
+		log_label.size.y = 0
+		log_label.position.y = root.size.y - 44 - log_label.size.y
 
 
 func _mass_line(stats: Dictionary) -> String:
