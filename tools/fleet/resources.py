@@ -175,7 +175,7 @@ def goods(name):
         tube((2.7, 0, 3), (4.64, 0, 2.87), 0.7, gold, 0.05, 6)
 
 
-def bake():
+def build(name):
     ores = {
         "iron": ([rust, orange, rust, brass], True),
         "aluminum": ([silver, white, steel], False),
@@ -185,8 +185,25 @@ def bake():
         "mire_peat": ([leaf, bark, bark, sage], True),
         "vellum_rime": ([blue, silver, ice, ice], False),
     }
+    if name in ores:
+        crystals(*ores[name])
+    elif name in ("wreck_plate", "scrap", "shard"):
+        wreck(("wreck_plate", "scrap", "shard").index(name))
+    elif name == "dome":
+        dome()
+    else:
+        goods(name)
+
+
+def bake():
     for name in [
-        *ores,
+        "iron",
+        "aluminum",
+        "copper",
+        "gold",
+        "cinder_ore",
+        "mire_peat",
+        "vellum_rime",
         "wreck_plate",
         "scrap",
         "shard",
@@ -201,14 +218,7 @@ def bake():
         "sentinel",
     ]:
         reset(name)
-        if name in ores:
-            crystals(*ores[name])
-        elif name in ("wreck_plate", "scrap", "shard"):
-            wreck(("wreck_plate", "scrap", "shard").index(name))
-        elif name == "dome":
-            dome()
-        else:
-            goods(name)
+        build(name)
         assemble()
         render(
             name,

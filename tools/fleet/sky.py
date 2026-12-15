@@ -100,8 +100,18 @@ def sphere(size, extent):
     return x, y, z, r, x * k, y * k
 
 
-def planet(name, angle):
-    x, y, z, r, u, v = sphere(1440 if name != "moon" else 384, 1.14)
+def planet(name, angle, surface=False):
+    if surface:
+        # Periodic coordinates on a sphere: longitude wraps and both poles converge.
+        height = 256 if name == "moon" else 1024
+        lng, lat = np.meshgrid(
+            np.linspace(-np.pi, np.pi, height * 2, dtype=np.float32),
+            np.linspace(-np.pi / 2, np.pi / 2, height, dtype=np.float32),
+        )
+        x, y, z = np.cos(lat) * np.sin(lng), np.sin(lat), np.cos(lat) * np.cos(lng)
+        u, v = x * 1.7 + z * 0.74, y * 1.7 + z * 0.26
+    else:
+        x, y, z, r, u, v = sphere(1440 if name != "moon" else 384, 1.14)
     sx, sy = -cos(angle), -sin(angle)
     day = (x * sx + y * sy) * 0.9 + 0.44 * z
     sun = saturate(day)
@@ -125,9 +135,10 @@ def planet(name, angle):
         shelves = mix(rgb([189, 173, 86]), rgb([23, 88, 58]), terrain + 0.17 * mountains)
         base = mix(shelves, rgb([9, 42, 59]), wet)
         base += light(np.exp(-np.abs(terrain) * 10), [43, 96, 79])
-        base += light(
-            wet * saturate(0.96 - 3 * ((x - 0.51 * sx) ** 2 + (y - 0.51 * sy) ** 2)) ** 9, [160, 210, 214]
-        )
+        if not surface:
+            base += light(
+                wet * saturate(0.96 - 3 * ((x - 0.51 * sx) ** 2 + (y - 0.51 * sy) ** 2)) ** 9, [160, 210, 214]
+            )
         terrain *= 1 - wet
         mist = saturate(0.11 + 0.33 * b + 0.12 * mountains)
     elif name == "vellum":
@@ -148,6 +159,12 @@ def planet(name, angle):
     color += light(shine, [255, 94, 18] if name == "cinder" else [255, 206, 128])
     swirl = field(81, u + 0.21 * a, v * 2.3 + 0.21 * a, 4, 7, 0.67)
     clouds = saturate(mist + 0.24 * swirl - 0.1)
+    if surface:
+        color = base * (0.68 + 0.54 * relief[..., None])
+        if name != "moon":
+            color = mix(color, rgb([224, 234, 245]), clouds * 0.76)
+        save(name + "_surface", color, 0.02 + 0.98 * saturate(shine))
+        return
     if name != "moon":
         color = mix(color, light(0.14 + sun**0.56, [221, 226, 233]), clouds * 0.76)
     halo = np.exp(-np.abs(r - 1) * 31)
@@ -221,8 +238,15 @@ def rocks():
         save(f"rock_{i}", color, saturate((0.915 - radius) * 200) * saturate((1.16 - np.hypot(x, y)) * 15))
 
 
+def surfaces():
+    for body in SYSTEM["planets"]:
+        planet(body["id"], body["angle"], True)
+    planet("moon", 2.45, True)
+
+
 if __name__ == "__main__":
     tasks = {
+        "surfaces": surfaces,
         "rocks": rocks,
         "reach": sky,
         "ash_lamp": lamp,
