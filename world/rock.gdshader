@@ -1,6 +1,7 @@
 shader_type spatial;
 
 uniform sampler2D relief : source_color, filter_linear_mipmap;
+uniform bool distant;
 varying vec3 rock_pos;
 varying vec3 weights;
 
@@ -14,6 +15,6 @@ void fragment() {
 	vec3 stone = texture(relief, rock_pos.zy).rgb * w.x
 			+ texture(relief, rock_pos.xz).rgb * w.y
 			+ texture(relief, rock_pos.xy).rgb * w.z;
-	ALBEDO = stone * 0.78 + vec3(0.13, 0.125, 0.14);
+	ALBEDO = (stone * 0.85 + vec3(0.085, 0.085, 0.115)) * (distant ? COLOR.rgb : vec3(1.0));
 	ROUGHNESS = 0.91;
 }

@@ -113,9 +113,12 @@ func _draw() -> void:
 		return
 	var sim = Game.sim
 	labels.clear()
-	_ring(sim.pocket_pos, sim.defs.system.pocket.radius, Color("a9d3c479"))
-	_ring(sim.planet("vellum").pos, sim.defs.system.zones.green.radius, Color("8aa89692"))
-	_ring(sim.nest_pos, sim.defs.system.zones.amber.radius, Color("c4923a92"))
+	var keel := Eye.world(sim.player.pos)
+	labels.append(Rect2(cam.unproject_position(keel), Vector2.ZERO).grow(_pixels(keel, 38)))
+	if Game.zoom < 0.45 or cam.mode == "tactical":
+		_ring(sim.pocket_pos, sim.defs.system.pocket.radius, Color("a9d3c479"))
+		_ring(sim.planet("vellum").pos, sim.defs.system.zones.green.radius, Color("8aa89692"))
+		_ring(sim.nest_pos, sim.defs.system.zones.amber.radius, Color("c4923a92"))
 	for shot in sim.projectiles:
 		var tail: Vector2 = shot.pos - shot.vel.normalized() * 14.0
 		var col := Color("e7b15a") if shot.team == "captain" else Color("ff8770")
@@ -195,14 +198,15 @@ func _label(point: Vector3, text: String, radius: float, color: Color) -> void:
 	var pos := center + Vector2(-size.x * 0.5, dy)
 	if pos.y + size.y > get_viewport_rect().size.y - 44:
 		pos.y = center.y - dy - size.y
-	var box := Rect2(pos, size)
-	if not get_viewport_rect().encloses(box) or (pos.y < 150 and pos.x < 646):
+	for at in [pos, center - Vector2(dy + size.x, 0), center + Vector2(dy, 0)]:
+		var box := Rect2(at, size)
+		if not get_viewport_rect().encloses(box) or (at.y < 150 and at.x < 646):
+			continue
+		if labels.any(func(prior): return box.intersects(prior)):
+			continue
+		labels.append(box.grow(4))
+		_text(at + Vector2(0, 14), text, color)
 		return
-	for prior in labels:
-		if box.intersects(prior):
-			return
-	labels.append(box.grow(4))
-	_text(pos + Vector2(0, 14), text, color)
 
 
 func _text(pos: Vector2, text: String, color: Color) -> void:
@@ -216,16 +220,17 @@ func _pointer(mark: Dictionary, color: Color) -> void:
 	var center := Eye.world(mark.pos)
 	if mark.kind == "latch":
 		center.y = Stage.LATCH_Y
-	elif mark.kind == "node" and stage.fields.has(mark.id):
-		center = stage.fields[mark.id].position
+	var node := {}
+	if mark.kind == "node":
+		node = PlasmaHarvest.by_id(Game.sim, mark.id)
+		if not node.is_empty():
+			center = Stage.field_center(node)
 	if cam.is_position_behind(center):
 		return
 	var radius := _pixels(center, mark.radius) + 7
 	draw_arc(cam.unproject_position(center), radius, 0, TAU, 96, color, 1.4, true)
-	if mark.kind == "node":
-		var node := PlasmaHarvest.by_id(Game.sim, mark.id)
-		if not node.is_empty():
-			_label(center, node.name + "  " + PlasmaHarvest.load_line(Game.sim, node), mark.radius, color)
+	if not node.is_empty():
+		_label(center, node.name + "  " + PlasmaHarvest.load_line(Game.sim, node), mark.radius, color)
 
 
 func _progress(center: Vector3, radius: float, fraction: float) -> void:
@@ -241,15 +246,15 @@ func _gather(sim) -> void:
 	_line(Eye.world(pose.housing, 6), muzzle, Color("a3afba"), 5)
 	if not pose.active or pose.node.is_empty():
 		return
-	var impact := Eye.world(pose.impact, pose.node.size * 0.13)
+	var center := Stage.field_center(pose.node)
+	if stage.fields.has(pose.node.id):
+		center = stage.fields[pose.node.id].position
+	var impact := center + (muzzle - center).normalized() * float(pose.node.size) * 0.86
 	_line(muzzle, impact, Color("35bbff66"), 10)
 	_line(muzzle, impact, Color("d9f6ff"), 2.5)
 	for i in 6:
 		var angle := i * 2.4 + float(sim.time) * 6
 		_line(impact, impact + Eye.world(Vector2.from_angle(angle) * 9, 7), Color("ffcb82"), 1.5)
-	var center := Eye.world(pose.node.pos)
-	if stage.fields.has(pose.node.id):
-		center = stage.fields[pose.node.id].position
 	_progress(center, _pixels(center, pose.node.size) + 12, sim.gather.progress)
 
 

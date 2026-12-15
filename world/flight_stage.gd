@@ -29,13 +29,13 @@ func _ready() -> void:
 	env.sky = Sky.new()
 	env.sky.sky_material = sky_mat
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("bbc8ee")
-	env.ambient_light_energy = 0.55
+	env.ambient_light_color = Color("adbce2")
+	env.ambient_light_energy = 0.39
 	var space := WorldEnvironment.new()
 	space.environment = env
 	add_child(space)
-	_light(Vector3(-48, -28, 0), Color("fff1df"), 1.35)
-	_light(Vector3(-20, 145, 0), Color("99bcff"), 0.92)
+	_light(Vector3(-42, -38, 0), Color("fff1df"), 1.05, true)
+	_light(Vector3(-20, 145, 0), Color("83b4ff"), 0.66)
 	soot.albedo_color = Color("514652")
 	signal_lamp.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	signal_lamp.albedo_color = Color("ff3c21")
@@ -44,11 +44,13 @@ func _ready() -> void:
 	plume.radial_segments = 12
 
 
-func _light(angles: Vector3, color: Color, power: float) -> void:
+func _light(angles: Vector3, color: Color, power: float, shadows := false) -> void:
 	var lamp := DirectionalLight3D.new()
 	lamp.rotation_degrees = angles
 	lamp.light_color = color
 	lamp.light_energy = power
+	lamp.shadow_enabled = shadows
+	lamp.directional_shadow_max_distance = 640
 	add_child(lamp)
 
 
@@ -89,7 +91,8 @@ func build(sim) -> void:
 			ice.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 			ice.cull_mode = BaseMaterial3D.CULL_DISABLED
 			rings.material = ice
-			_instance(self, rings, globe.position).rotation = Vector3(-0.24, 0, 0.28)
+			var band := _instance(globe, rings)
+			band.rotation = Vector3(-0.24, 0, 0.28)
 		if body.junk:
 			for i in 6:
 				var chunk := _instance(self, model(BodyRender.DEBRIS[i % 3]), globe.position, 0.72)
@@ -108,18 +111,13 @@ func build(sim) -> void:
 	var beacon := SphereMesh.new()
 	beacon.material = signal_lamp
 	_instance(station, beacon, Vector3(0, 25, 0), 0.75)
-	# Distant ore dots share one draw call; only nearby nodes need detailed meshes.
+	# Distant rocks share one draw call; only nearby nodes need individual deposits.
 	var dots := MultiMeshInstance3D.new()
 	distant = MultiMesh.new()
 	distant.transform_format = MultiMesh.TRANSFORM_3D
 	distant.use_colors = true
-	var dot := SphereMesh.new()
-	dot.radial_segments = 6
-	dot.rings = 3
-	var dust := StandardMaterial3D.new()
-	dust.vertex_color_use_as_albedo = true
-	dot.material = dust
-	distant.mesh = dot
+	distant.mesh = _rock("rock_0", 10)
+	dots.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	dots.multimesh = distant
 	add_child(dots)
 
@@ -189,7 +187,7 @@ func _ship(key: String, hull: String, unit: Dictionary, shapes: Array, wreck := 
 	var obj: MeshInstance3D = entry.obj
 	obj.visible = true
 	obj.position = Eye.world(unit.pos)
-	obj.rotation.y = -float(unit.get("rot", str(key).hash() % 360))
+	obj.rotation.y = -float(unit.get("rot", deg_to_rad(key.hash() % 360)))
 	entry.jets.visible = unit.get("thrusting", false)
 	entry.jets.scale.x = 1.0 + 0.045 * sin(Game.sim.time * 32)
 	if wreck:
@@ -200,12 +198,17 @@ func _ship(key: String, hull: String, unit: Dictionary, shapes: Array, wreck := 
 	_target(unit.pos, obj.position, maxf(size.x, size.z) * 0.44, maxf(4, size.y * 0.55))
 
 
-func sync(sim, cam: Camera3D) -> void:
+func sync(sim, cam: Eye) -> void:
 	targets.clear()
 	for body in sim.planets:
 		var globe: MeshInstance3D = planets[body.id]
 		globe.rotation.y = sim.time * body.spin * 0.16
-		_target(body.pos, globe.position, body.radius, body.radius)
+		# The simulated flight plane passes through each planet. Never bury
+		# the keel (or the eye) inside an opaque globe during a flyby.
+		var nearest := Geometry3D.get_closest_point_to_segment(globe.position, cam.global_position, Eye.world(sim.player.pos))
+		globe.visible = nearest.distance_to(globe.position) > body.radius
+		if globe.visible:
+			_target(body.pos, globe.position, body.radius, body.radius)
 		if body.moon:
 			moon.position = globe.position + Eye.world(Vector2.from_angle(sim.time * 0.35 + 0.6) * (body.radius + 42), 22)
 	for piece in debris:
@@ -231,29 +234,44 @@ func sync(sim, cam: Camera3D) -> void:
 	_sync_fields(sim, cam)
 
 
-func _sync_fields(sim, cam: Camera3D) -> void:
+static func field_center(node: Dictionary) -> Vector3:
+	var depth := float(node.size) * (1.0 + (int(node.seed) % 81) * 0.01) if node.kind == "meteor" else 0.0
+	return Eye.world(node.pos, -depth)
+
+
+func _sync_fields(sim, cam: Eye) -> void:
 	if distant.instance_count < sim.nodes.size():
 		distant.instance_count = sim.nodes.size() + 32
 	var count := 0
 	var close := {}
 	var eye := cam.global_position
 	var keel := Eye.world(sim.player.pos)
+	var chart := Game.zoom < 0.28 or cam.mode == "tactical"
+	var viewport := get_viewport().get_visible_rect()
 	for node in sim.nodes:
 		var size := float(node.size)
-		var pos := Eye.world(node.pos, -size * 0.62 if node.kind == "meteor" else 0.0)
+		var rock: bool = node.kind == "meteor"
+		var pos := field_center(node)
 		var distance := eye.distance_to(pos)
-		if cam.is_position_behind(pos):
+		if cam.is_position_behind(pos) or (not chart and distance > 3200):
+			continue
+		var screen := cam.unproject_position(pos)
+		var margin := 1.8 * size * viewport.size.y / maxf(distance, 1)
+		if not viewport.grow(margin).has_point(screen):
 			continue
 		if distance < size * 55 and Geometry3D.get_closest_point_to_segment(pos, eye, keel).distance_to(pos) < size * 0.92:
 			# Keep the keel visible when the eye swings past a foreground rock.
 			if pos.distance_to(keel) > size or distance < size:
 				continue
-		_target(node.pos, pos, size, size if node.kind == "meteor" else size * 0.4)
-		if distance > size * 48:
-			var tint := Color("675f62")
+		_target(node.pos, pos, size, size if rock else size * 0.4)
+		if distance > size * 34:
+			var tint := Color("645969")
 			if PlasmaHarvest.remaining(node) > 0:
-				tint = Color(sim.defs.harvest.materials[node.material].vein)
-			distant.set_instance_transform(count, Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * size * 1.65), pos))
+				tint = Color("cccbdc").lerp(Color(sim.defs.harvest.materials[node.material].vein), 0.28)
+			if not chart:
+				tint = tint.darkened(0.82 * smoothstep(650, 3200, distance))
+			var basis := Basis(Vector3.UP, node.rot).scaled(Vector3.ONE * size)
+			distant.set_instance_transform(count, Transform3D(basis, pos))
 			distant.set_instance_color(count, tint)
 			count += 1
 			continue
@@ -301,12 +319,12 @@ func _body(node: Dictionary) -> MeshInstance3D:
 	return obj
 
 
-func _rock(id: String) -> Mesh:
+func _rock(id: String, segments := 32) -> Mesh:
 	var sphere := SphereMesh.new()
 	sphere.radius = 1
 	sphere.height = 2
-	sphere.radial_segments = 32
-	sphere.rings = 20
+	sphere.radial_segments = segments
+	sphere.rings = segments * 2 / 3
 	var arrays := sphere.get_mesh_arrays()
 	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var noise := FastNoiseLite.new()
@@ -320,5 +338,6 @@ func _rock(id: String) -> Mesh:
 	var stone := ShaderMaterial.new()
 	stone.shader = preload("res://world/rock.gdshader")
 	stone.set_shader_parameter("relief", SectorArt.texture(id))
+	stone.set_shader_parameter("distant", segments < 32)
 	result.surface_set_material(0, stone)
 	return result

@@ -45,27 +45,13 @@ static func aim_pose(sim) -> Dictionary:
 	var kick := float(sim.gather.get("flash", 0.0)) * 10.0
 	var muzzle := housing + aim * (10.0 + extend * 28.0 - kick)
 	var active := bool(sim.gather.get("active", false))
-	var impact := muzzle + aim * 40.0
-	var material := "iron"
 	var node := {}
 	if active:
 		node = PlasmaHarvest.by_id(sim, str(sim.gather.get("target", "")))
-		if not node.is_empty():
-			var next := PlasmaHarvest.next_yield(node)
-			material = next if next != "" else str(node.material)
-			var to_ship: Vector2 = ship.pos - node.pos
-			if to_ship.length() > 0.01:
-				impact = node.pos + to_ship.normalized() * float(node.size) * 0.72
-			else:
-				impact = node.pos
 	return {
 		"housing": housing,
 		"muzzle": muzzle,
-		"aim": aim,
-		"extend": extend,
-		"impact": impact,
 		"active": active,
-		"material": material,
 		"node": node,
 	}
 
