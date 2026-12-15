@@ -1,6 +1,6 @@
 # Dark Sector
 
-Top-down working-captain sector. One persistent keel, detachable craft, heat, and a claim pocket. This repo is the Ashen Reach helm slice. Every hull is drawn as plated steel: individual panels, seams, rivets, and a construction that belongs to that ship.
+Top-down working-captain sector. One persistent keel, detachable craft, heat, and a claim pocket. This repo is the Ashen Reach helm slice. Open **Fleet register** from the main menu for annotated three-quarter portraits and overhead views of all twelve vessels.
 
 ## Run
 
@@ -33,6 +33,19 @@ Export (needs Godot 4.7.x and the matching `web_nothreads_*` export templates):
 That writes gitignored files under `export/web/`. Asset URLs use `<base href="/dark-sector/">`, so a local smoke test must serve the folder as that path prefix, not as `/`. Publish the folder to `gh-pages` with `./tools/export_web.sh --deploy`.
 
 If the URL 404s, the repo still needs Pages pointed at the `gh-pages` branch, folder `/` (Settings → Pages → Deploy from a branch). The Pages API is often blocked; pushing the branch is the part this repo can do on its own.
+
+## Ship artwork
+
+The game uses transparent, mipmapped renders of original 3D models. The sector, bay, hangar and yard share overhead textures; the register and starting cards use 1,600-pixel portraits. Fittings are separate layers. `ships/renders/fleet.json` records the projection bounds and exhaust positions in metres. Neither Blender nor Python is required to play.
+
+To edit the models, see `tools/fleet/models.py` and `fittings.py`. Rebuild from the repo root with Python 3.13 and the Blender Cycles Python module in an isolated environment:
+
+```bash
+uv run --no-project --python 3.13 --with bpy==5.3.1 --with pillow==13.0.0 python -B tools/fleet/bake.py
+godot --headless --path . --import
+```
+
+Append one or more IDs (e.g. `vesper mast`) to the Python command for a partial bake. Keep the WebPs, Godot `.import` settings and catalog together. If a portrait changes shape, check the normalized callout positions in `ui/fleet_register.gd`.
 
 ## Helm
 
