@@ -1,6 +1,6 @@
 # Dark Sector
 
-Top-down working-captain sector. One persistent keel, detachable craft, heat, and a claim pocket. This repo is the Ashen Reach helm slice. Open **Fleet register** from the main menu for annotated three-quarter portraits and overhead views of all twelve vessels.
+Top-down working-captain sector. One persistent keel, detachable craft, heat, and a claim pocket. This repo is the Ashen Reach helm slice. Open **Fleet register** from the main menu for annotated three-quarter portraits and overhead views of all twelve vessel types. Use **Next hull** under Local Traffic to inspect both Vellum cutters and all three Red Keel skiffs.
 
 ## Run
 
@@ -34,7 +34,7 @@ That writes gitignored files under `export/web/`. Asset URLs use `<base href="/d
 
 If the URL 404s, the repo still needs Pages pointed at the `gh-pages` branch, folder `/` (Settings → Pages → Deploy from a branch). The Pages API is often blocked; pushing the branch is the part this repo can do on its own.
 
-## Ship artwork
+## Fleet and sector artwork
 
 The game uses transparent, mipmapped renders of original 3D models. The sector, bay, hangar and yard share overhead textures; the register and starting cards use 1,600-pixel portraits. Fittings are separate layers. `ships/renders/fleet.json` records the projection bounds and exhaust positions in metres. Neither Blender nor Python is required to play.
 
@@ -42,10 +42,15 @@ To edit the models, see `tools/fleet/models.py` and `fittings.py`. Rebuild from 
 
 ```bash
 uv run --no-project --python 3.13 --with bpy==5.3.1 --with pillow==13.0.0 python -B tools/fleet/bake.py
+uv run --no-project --python 3.13 --with bpy==5.3.1 --with pillow==13.0.0 python -B tools/fleet/latch.py
+uv run --no-project --python 3.13 --with bpy==5.3.1 --with pillow==13.0.0 python -B tools/fleet/resources.py
+uv run --no-project --python 3.13 --with scipy==1.18.1 --with pillow==13.0.0 python -B tools/fleet/sky.py
 godot --headless --path . --import
 ```
 
-Append one or more IDs (e.g. `vesper mast`) to the Python command for a partial bake. Keep the WebPs, Godot `.import` settings and catalog together. If a portrait changes shape, check the normalized callout positions in `ui/fleet_register.gd`.
+Append IDs to `bake.py` (e.g. `vesper mast`) or `sky.py` (e.g. `rocks vellum rings`) for a partial bake. Keep the WebPs, Godot `.import` settings and catalog together. If a portrait changes shape, check the normalized callout positions in `ui/fleet_register.gd`.
+
+`latch.py` and `resources.py` use the fleet lighting rig for the orbital hub, dock upgrades, cargo and salvage. `sky.py` generates the parallax background, Ash Lamp, planetary relief, atmospheres and six asteroid surfaces. `world/sector_art.gd` shares the images across the sector and UI. The draw pass splits Vellum's rings around the planet and layers seeded ore clusters according to remaining stock. No art data goes into saves.
 
 ## Helm
 

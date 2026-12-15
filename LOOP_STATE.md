@@ -1,9 +1,10 @@
 LOOP STATE
 ==========
 Build: Godot 4.7.2 stable, GL Compatibility
-Slice just completed: Rendered fleet and annotated ship register
+Slice just completed: Rendered fleet, Hollow Latch and Ashen Reach
 Player-visible what works now:
-- New game picks exactly one keel: Vesper Needle, Anvil Barn, or Kestrel Beak. Fleet register shows the five large hulls and seven hangar craft in two views. All twelve are built in Blender and rendered offline for Godot. Needle has outboard drives and radiator banks, Barn has six strapped holds and a crane, and Beak has a split stern and stepped armor. Skiffs carry mismatched outriggers; cutters have a sensor dome and searchlight. The eight yard and fabricator parts change the overhead silhouette.
+- New game picks exactly one keel: Vesper Needle, Anvil Barn, or Kestrel Beak. Fleet register shows all three keels, five individual local ships and seven hangar craft in two views. Next hull cycles through skiffs and cutters. Their agent IDs preserve the same art on wrecks. The eight yard and fabricator parts change the overhead silhouette.
+- Hollow Latch is a three-ring station with a central traffic tower. The docks display installed upgrades. The planet textures include surface relief and atmospheric scattering; Mire has an orbiting moon and Vellum has split foreground/background rings. Six asteroid surfaces carry removable ore clusters. The bay and homestead display the corresponding goods and upgrades.
 - Ashen Reach is one top-down system: Ash Lamp, Cinder, Mire, Vellum, the Slat, Hollow Latch, a Vellum Compact patrol, and a Red Keel pack. Green, amber, and dark rule layers are in the same view.
 - Helm is inertial: thrust, retro, strafe, independent yaw, camera zoom from tactical to sector.
 - A survey probe writes a layered dossier. A harvest drone returns ore and depletes the deposit. Barn can send a salvage tender; Beak can send a fighter and an away shuttle that marks Hollow Latch surveyed.

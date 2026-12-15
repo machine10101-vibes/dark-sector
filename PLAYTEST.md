@@ -2,8 +2,8 @@
 
 Godot 4.7, windowed, GL Compatibility. One pass is enough if each line is actually done in the window, not only in the headless script.
 
-1. **Fleet register and New keel.** Inspect the three keels, two local ships and seven hangar craft. Switch between annotated three-quarter portraits and Top view. Check the skiff's asymmetric drives, the cutter's dome and the tender's crane. Back → New keel: compare the launched and fitted views at matching scale. The mast extends Needle, paired blisters widen Barn and sponsons flank Beak.
-2. **Take the Needle.** The sector is Ashen Reach: Ash Lamp, Cinder, Mire, Vellum, the Slat belt, Hollow Latch, a Vellum Compact patrol, and a Red Keel pack. The ship is not a cursor: yaw is independent of the velocity vector.
+1. **Fleet register and New keel.** Inspect the three keels, five local ships and seven hangar craft. Use Next hull to cycle through skiffs 17–19 and cutters 52–53. Switch between annotated three-quarter portraits and Top view without losing the selected variant. Back → New keel: compare the launched and fitted views at matching scale. The mast extends Needle, paired blisters widen Barn and sponsons flank Beak.
+2. **Take the Needle.** Right-click each of Hollow Latch's three docking rings to open the homestead. Zoom in on Ash Lamp, Cinder's lava fields and orbital debris, Mire's moon, and Vellum's ice rings. The far half of the rings should pass behind the globe. Check that the nebula fills the viewport while coasting and zooming.
 3. **Fly.** Thrust, retro, strafe, and coast. Zoom out until the planets read as a sector, then back in until the keel's steel plates, rivets, and nozzles are readable. A Red Keel skiff should look patched. A Compact cutter should look regulation-grey with a dome. Boats in the dark are small plated hulls, not flat wedges.
 4. **Probe.** Press 1 near Cinder. The probe returns. Dossier (D) lists orbit, atmosphere, surface, crust, biosign, ruins, and legal status. Cinder reads unclaimed.
 5. **Harvest.** Press 2 on Cinder. The drone returns cinder ore into the hold, and the deposit ticks down.
