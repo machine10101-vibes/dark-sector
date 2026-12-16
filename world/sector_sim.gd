@@ -15,6 +15,7 @@ var player: Dictionary = {}
 var actors: Array = []
 var craft: Array = []
 var projectiles: Array = []
+var impacts: Array = []
 var wrecks: Array = []
 var nodes: Array = []
 var belt_marks: Array = []
@@ -61,6 +62,7 @@ func new_game(class_id: String) -> void:
 	hover = {}
 	ui_open = ""
 	projectiles = []
+	impacts = []
 	heat_log = []
 	lines = []
 	banner = ""
@@ -248,6 +250,7 @@ func point_at(pos: Vector2) -> Dictionary:
 			"team": team,
 			"team_name": team_name,
 			"hp": int(actor.hp),
+			"max_hp": int(Fit.stats(defs, actor).hp_max),
 		}, reach + slop)
 	for item in craft:
 		if str(item.state) == "docked":
@@ -347,8 +350,10 @@ func _live_mark(mark: Dictionary) -> Dictionary:
 				if not bool(actor.alive):
 					return {}
 				next.pos = actor.pos
+				var actor_stats := Fit.stats(defs, actor)
 				next.hp = int(actor.hp)
-				next.radius = float(Fit.stats(defs, actor).hit_radius)
+				next.max_hp = int(actor_stats.hp_max)
+				next.radius = float(actor_stats.hit_radius)
 				found = true
 				break
 			if not found:
@@ -543,6 +548,90 @@ func nearest_hostile(pos: Vector2, radius: float):
 	return best
 
 
+func cycle_target() -> void:
+	if player.is_empty() or not bool(player.get("alive", false)):
+		return
+	var sensor := float(Fit.stats(defs, player).sensor)
+	var ranked: Array = []
+	for actor in actors:
+		if not bool(actor.alive) or str(actor.team) == "captain":
+			continue
+		if player.pos.distance_to(actor.pos) <= sensor:
+			ranked.append(actor)
+	ranked.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return player.pos.distance_to(a.pos) < player.pos.distance_to(b.pos)
+	)
+	if ranked.is_empty():
+		say("No hostile inside sensor range.")
+		return
+	var index := 0
+	if str(focus.get("kind", "")) == "actor":
+		for i in ranked.size():
+			if str(ranked[i].id) == str(focus.get("id", "")):
+				index = (i + 1) % ranked.size()
+				break
+	lock_actor(str(ranked[index].id))
+
+
+func lock_actor(id: String) -> void:
+	for actor in actors:
+		if str(actor.id) != id or not bool(actor.alive):
+			continue
+		var team := str(actor.team)
+		var team_name := team
+		if defs.factions.has(team):
+			team_name = str(defs.factions[team].name)
+		var stats := Fit.stats(defs, actor)
+		focus = {
+			"kind": "actor",
+			"id": str(actor.id),
+			"name": str(actor.name),
+			"pos": actor.pos,
+			"radius": float(stats.hit_radius),
+			"team": team,
+			"team_name": team_name,
+			"hp": int(actor.hp),
+			"max_hp": int(stats.hp_max),
+		}
+		say(_inspect_line(focus))
+		return
+
+
+func solution() -> Dictionary:
+	if focus.is_empty() or player.is_empty():
+		return {}
+	var stats := Fit.stats(defs, player)
+	var gun: Dictionary = stats.gun
+	var there: Vector2 = focus.pos
+	var dist: float = float(player.pos.distance_to(there))
+	var bearing := 0.0
+	if dist > 1.0:
+		bearing = wrapf((there - player.pos).angle() - float(player.rot), -PI, PI)
+	var closing := 0.0
+	if dist > 1.0:
+		closing = -float(player.vel.dot((there - player.pos) / dist))
+	var reach := float(gun.range)
+	var hp := int(focus.get("hp", 0))
+	var max_hp := int(focus.get("max_hp", hp))
+	return {
+		"name": str(focus.get("name", "Contact")),
+		"kind": str(focus.get("kind", "")),
+		"line": _inspect_line(focus),
+		"distance": dist,
+		"bearing": bearing,
+		"in_range": dist <= reach,
+		"in_arc": absf(bearing) < 0.35 and dist <= reach,
+		"damage": float(gun.damage),
+		"range": reach,
+		"cooldown": float(player.get("fire_cd", 0.0)),
+		"cool_max": float(gun.cooldown),
+		"hp": hp,
+		"max_hp": max_hp,
+		"has_hull": str(focus.get("kind", "")) in ["actor", "keel"] or focus.has("hp"),
+		"closing": closing,
+	}
+
+
 func try_fire(unit: Dictionary, gun: Dictionary) -> bool:
 	if float(unit.get("fire_cd", 0.0)) > 0.0:
 		return false
@@ -569,6 +658,7 @@ func damage_unit(unit: Dictionary, amount: float, attacker: String) -> void:
 		if str(unit.state) == "docked" or str(unit.state) == "lost":
 			return
 		unit.hp = float(unit.hp) - amount
+		_note_impact(unit, amount)
 		if float(unit.hp) <= 0.0:
 			unit.hp = 0.0
 			unit.state = "lost"
@@ -579,8 +669,22 @@ func damage_unit(unit: Dictionary, amount: float, attacker: String) -> void:
 		return
 	unit.hp = float(unit.hp) - amount
 	unit.hurt_cd = 0.4
+	_note_impact(unit, amount)
 	if float(unit.hp) <= 0.0:
 		_kill(unit, attacker)
+
+
+func _note_impact(unit: Dictionary, amount: float) -> void:
+	if amount <= 0.0 or not unit.has("pos"):
+		return
+	impacts.append({
+		"pos": unit.pos,
+		"amount": amount,
+		"age": 0.0,
+		"team": str(unit.get("team", "")),
+	})
+	if impacts.size() > 24:
+		impacts.pop_front()
 
 
 func say(text: String) -> void:
@@ -655,6 +759,7 @@ func from_dict(data: Dictionary) -> void:
 	for row in data.craft:
 		craft.append(_craft_in(row))
 	projectiles = []
+	impacts = []
 	for row in data.get("projectiles", []):
 		var shot = row.duplicate(true)
 		shot.pos = Serde.vec_in(shot.pos)
@@ -731,6 +836,12 @@ func _step(dt: float, cmd: Dictionary) -> void:
 	PlasmaHarvest.step(self, dt)
 	for line in lines:
 		line.age = float(line.age) + dt
+	var fresh: Array = []
+	for hit in impacts:
+		hit.age = float(hit.age) + dt
+		if float(hit.age) < 1.15:
+			fresh.append(hit)
+	impacts = fresh
 	banner_t += dt
 	if banner_t > 9.0:
 		banner = ""

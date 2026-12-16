@@ -39,6 +39,9 @@ var view_extra: Label
 var view_group := ButtonGroup.new()
 var zoom_out_button: Button
 var zoom_in_button: Button
+var helm_readout: Control
+var cluster
+var hint: Label
 
 
 func _ready() -> void:
@@ -53,7 +56,7 @@ func _ready() -> void:
 	_build_pause()
 	_build_dead()
 	_build_options()
-	var hint := ThemeKit.label(
+	hint = ThemeKit.label(
 		"W/S thrust   A/D yaw   Q/E strafe   Space gun   LMB inspect   RMB use   MMB orbit   Wheel zoom    Esc pause",
 		12,
 		Color("c5cbd5")
@@ -68,6 +71,9 @@ func _ready() -> void:
 	hold_button = ThemeKit.button("Hold")
 	hold_button.pressed.connect(_toggle_pause)
 	root.add_child(hold_button)
+	cluster = preload("res://ui/helm_cluster.gd").new()
+	cluster.command.connect(_on_cluster)
+	root.add_child(cluster)
 	get_viewport().size_changed.connect(_fit)
 	call_deferred("_fit")
 
@@ -93,13 +99,19 @@ func _fit() -> void:
 		options_box.size = Vector2(520, 248)
 		options_box.position = (screen - options_box.size) * 0.5
 	if zoom_out_button != null:
-		zoom_out_button.position = Vector2(screen.x - 188, screen.y - 118)
-		zoom_out_button.size = Vector2(172, 36)
-		zoom_in_button.position = Vector2(screen.x - 188, screen.y - 78)
-		zoom_in_button.size = Vector2(172, 36)
+		zoom_out_button.visible = false
+		zoom_in_button.visible = false
+	if cluster != null:
+		cluster.position = Vector2(8, screen.y - 198)
+		cluster.size = Vector2(screen.x - 16, 188)
+	if hint != null:
+		hint.offset_top = -222
+		hint.offset_bottom = -200
 	if log_label != null:
-		log_label.size = Vector2(700, 0)
-		log_label.position = Vector2(12, screen.y - 44 - log_label.size.y)
+		log_label.size = Vector2(460, 0)
+		log_label.position = Vector2(12, 58)
+	if hint != null:
+		hint.visible = false
 	if banner != null:
 		banner.position = Vector2(18, 148)
 		banner.size = Vector2(860, 48)
@@ -109,6 +121,8 @@ func _process(_delta: float) -> void:
 	if Game.mode != "sector" or Game.sim == null:
 		return
 	_refresh_helm()
+	if cluster != null:
+		cluster.read(Game.sim)
 	var want := str(Game.sim.ui_open)
 	if want != "":
 		Game.sim.ui_open = ""
@@ -174,6 +188,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			_toggle("quest")
 		KEY_K:
 			_toggle("claim")
+		KEY_TAB:
+			if Game.sim != null:
+				Game.sim.cycle_target()
 		KEY_1, KEY_KP_1:
 			_launch("survey_probe")
 		KEY_2, KEY_KP_2:
@@ -198,6 +215,8 @@ func _scrim() -> StyleBoxFlat:
 
 func _build_helm() -> void:
 	var readout := PanelContainer.new()
+	helm_readout = readout
+	readout.visible = false
 	readout.position = Vector2(12, 10)
 	readout.add_theme_stylebox_override("panel", _scrim())
 	readout.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -323,6 +342,24 @@ func _action_row(items: Array) -> HBoxContainer:
 			button.pressed.connect(_toggle.bind(kind))
 		row.add_child(button)
 	return row
+
+
+func _on_cluster(action: String, id: String) -> void:
+	match action:
+		"options":
+			_toggle_options()
+		"cycle":
+			if Game.sim != null:
+				Game.sim.cycle_target()
+		"lock":
+			if Game.sim != null:
+				Game.sim.lock_actor(id)
+		"zoom_out":
+			_press_zoom(-1.0)
+		"zoom_in":
+			_press_zoom(1.0)
+		_:
+			_toggle(action)
 
 
 func _press_zoom(direction: float) -> void:
@@ -461,7 +498,7 @@ func _refresh_helm() -> void:
 	if log_label.text != recent:
 		log_label.text = recent
 		log_label.size.y = 0
-		log_label.position.y = root.size.y - 44 - log_label.size.y
+		log_label.position = Vector2(12, 58)
 
 
 func _mass_line(stats: Dictionary) -> String:
