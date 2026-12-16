@@ -37,7 +37,7 @@ If the URL 404s, the repo still needs Pages pointed at the `gh-pages` branch, fo
 
 ## Fleet and sector artwork
 
-Flight uses lit 3D meshes from `world/models/` for ships, fittings, docks and deposits. The perspective camera starts in orbit (42° above the flight plane); chase follows the bow at 21°. The simulation still uses planar coordinates, mapped to X/Z in flight. The bay, hangar and yard use overhead renders; the register and starting cards use 1,600-pixel portraits. `ships/renders/fleet.json` records projection bounds and exhaust positions in metres. Neither Blender nor Python is required to play.
+Flight uses lit 3D meshes from `world/models/` for ships, fittings, docks and deposits. The perspective camera starts in orbit (42° above the flight plane); chase follows the bow at 21°. Options, on the helm, switches that Classic rig with Free orbit. The wheel and Zoom out pull back until the Reach reads as a sector. The simulation still uses planar coordinates, mapped to X/Z in flight. The bay, hangar and yard use overhead renders; the register and starting cards use 1,600-pixel portraits. `ships/renders/fleet.json` records projection bounds and exhaust positions in metres. Neither Blender nor Python is required to play.
 
 **Reach chart**, on the title menu, is the guild ledger. It opens with the guild account. After sign-in that account's email and password can be changed; the new lock is a salted hash on this machine. The chart is a tiled map of the Reach: add or remove worlds, regions, deposits and NPCs. A new keel, a continued log, and a chart edit while a sector is loaded all read that chart.
 

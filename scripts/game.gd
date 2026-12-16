@@ -1,12 +1,15 @@
 extends Node
 
 const MAX_ZOOM := 5.0
+const MIN_ZOOM := 0.018
 
 var defs: Dictionary = {}
 var sim: SectorSim
 var mode := "menu"
 var paused := false
 var zoom := 0.9
+## "classic" is the published orbit, chase and tactical rig. "free" is a drag-to-orbit view that zooms out over the Reach.
+var view := "classic"
 
 
 func _ready() -> void:
@@ -34,6 +37,7 @@ func begin_new(class_id: String) -> void:
 	sim = SectorSim.new(defs)
 	sim.new_game(class_id)
 	zoom = 0.9
+	view = "classic"
 	paused = false
 	mode = "sector"
 
@@ -43,6 +47,7 @@ func write_save() -> String:
 		return "Nothing to write."
 	var data: Dictionary = sim.to_dict()
 	data["camera_zoom"] = zoom
+	data["camera_view"] = view
 	var file := FileAccess.open(save_path(), FileAccess.WRITE)
 	if file == null:
 		return "The slate would not take the log."
@@ -67,7 +72,8 @@ func try_load() -> String:
 		return "That log is from another keel."
 	sim = SectorSim.new(defs)
 	sim.from_dict(data)
-	zoom = clampf(float(data.get("camera_zoom", 0.9)), 0.05, MAX_ZOOM)
+	zoom = clampf(float(data.get("camera_zoom", 0.9)), MIN_ZOOM, MAX_ZOOM)
+	view = "free" if str(data.get("camera_view", "classic")) == "free" else "classic"
 	paused = false
 	mode = "sector"
 	return ""

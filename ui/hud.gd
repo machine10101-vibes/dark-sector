@@ -31,6 +31,14 @@ var refine_buttons: Array = []
 var craft_buttons: Array = []
 var sell_buttons: Array = []
 var chandlery_note: Label
+var options_box: PanelContainer
+var classic_button: Button
+var free_button: Button
+var view_note: Label
+var view_extra: Label
+var view_group := ButtonGroup.new()
+var zoom_out_button: Button
+var zoom_in_button: Button
 
 
 func _ready() -> void:
@@ -44,8 +52,9 @@ func _ready() -> void:
 	_build_panel()
 	_build_pause()
 	_build_dead()
+	_build_options()
 	var hint := ThemeKit.label(
-		"W/S thrust   A/D yaw   Q/E strafe   Space gun   LMB inspect   RMB use   MMB orbit   ` camera   Wheel zoom    1–3 craft    B bay   H hangar   D dossier   F heat   J quests   K home    Esc pause   F5/F9 save/load",
+		"W/S thrust   A/D yaw   Q/E strafe   Space gun   LMB inspect   RMB use   MMB orbit   Wheel zoom    Esc pause",
 		12,
 		Color("c5cbd5")
 	)
@@ -79,6 +88,15 @@ func _fit() -> void:
 	if hold_button != null:
 		hold_button.position = Vector2(screen.x - 188, 12)
 		hold_button.size = Vector2(172, 40)
+	if options_box != null:
+		options_box.custom_minimum_size = Vector2(520, 248)
+		options_box.size = Vector2(520, 248)
+		options_box.position = (screen - options_box.size) * 0.5
+	if zoom_out_button != null:
+		zoom_out_button.position = Vector2(screen.x - 188, screen.y - 118)
+		zoom_out_button.size = Vector2(172, 36)
+		zoom_in_button.position = Vector2(screen.x - 188, screen.y - 78)
+		zoom_in_button.size = Vector2(172, 36)
 	if log_label != null:
 		log_label.size = Vector2(700, 0)
 		log_label.position = Vector2(12, screen.y - 44 - log_label.size.y)
@@ -129,10 +147,16 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	var key: Key = (event as InputEventKey).keycode
 	if key == KEY_ESCAPE:
-		if panel_kind != "":
+		if options_box != null and options_box.visible:
+			options_box.hide()
+		elif panel_kind != "":
 			_close_panel()
 		elif Game.sim != null and Game.sim.player.alive:
 			_toggle_pause()
+		get_viewport().set_input_as_handled()
+		return
+	if key == KEY_O:
+		_toggle_options()
 		get_viewport().set_input_as_handled()
 		return
 	if Game.paused:
@@ -192,6 +216,14 @@ func _build_helm() -> void:
 	box.add_child(helm_zone)
 	box.add_child(helm_cargo)
 	box.add_child(helm_craft)
+	box.add_child(_action_row([["Bay", "bay"], ["Hangar", "hangar"], ["Dossier", "dossier"], ["Home", "claim"]]))
+	box.add_child(_action_row([["Heat", "heat"], ["Quests", "quest"], ["Options", "options"]]))
+	zoom_out_button = ThemeKit.button("Zoom out")
+	zoom_out_button.pressed.connect(_press_zoom.bind(-1.0))
+	zoom_in_button = ThemeKit.button("Zoom in")
+	zoom_in_button.pressed.connect(_press_zoom.bind(1.0))
+	root.add_child(zoom_out_button)
+	root.add_child(zoom_in_button)
 	banner = ThemeKit.label("", 16, Color("e7b15a"))
 	banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(banner)
@@ -277,6 +309,107 @@ func _build_dead() -> void:
 	box.add_child(menu)
 
 
+func _action_row(items: Array) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 4)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for item in items:
+		var button := ThemeKit.button(str(item[0]))
+		button.custom_minimum_size = Vector2(0, 32)
+		var kind := str(item[1])
+		if kind == "options":
+			button.pressed.connect(_toggle_options)
+		else:
+			button.pressed.connect(_toggle.bind(kind))
+		row.add_child(button)
+	return row
+
+
+func _press_zoom(direction: float) -> void:
+	var world := get_parent().get_node_or_null("Sector")
+	if world != null and world.has_method("_zoom"):
+		world._zoom(direction)
+
+
+func _build_options() -> void:
+	options_box = _center_card("Options")
+	options_box.visible = false
+	options_box.custom_minimum_size = Vector2(520, 260)
+	var box: VBoxContainer = options_box.get_child(0)
+	box.add_child(ThemeKit.label("View", 16, Color("cbb892")))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	box.add_child(row)
+	classic_button = _view_choice("Classic")
+	free_button = _view_choice("Free orbit")
+	row.add_child(classic_button)
+	row.add_child(free_button)
+	view_note = ThemeKit.label("", 14, Color("b7ab96"))
+	view_note.autowrap_mode = TextServer.AUTOWRAP_OFF
+	view_note.custom_minimum_size = Vector2(460, 22)
+	box.add_child(view_note)
+	view_extra = ThemeKit.label("", 14, Color("b7ab96"))
+	view_extra.autowrap_mode = TextServer.AUTOWRAP_OFF
+	view_extra.custom_minimum_size = Vector2(460, 22)
+	box.add_child(view_extra)
+	var close := ThemeKit.button("Close")
+	close.pressed.connect(func(): options_box.hide())
+	box.add_child(close)
+	_plain(options_box)
+	options_box.custom_minimum_size = Vector2(520, 230)
+	_paint_views()
+
+
+func _plain(node: Node) -> void:
+	if node is Label:
+		var label := node as Label
+		label.autowrap_mode = TextServer.AUTOWRAP_OFF
+		label.clip_text = true
+		if label.custom_minimum_size.y < 18.0:
+			label.custom_minimum_size = Vector2(460, 24)
+	for child in node.get_children():
+		_plain(child)
+
+
+func _view_choice(label: String) -> Button:
+	var button := ThemeKit.button(label)
+	button.toggle_mode = true
+	button.button_group = view_group
+	var mode := "free" if label == "Free orbit" else "classic"
+	button.toggled.connect(func(on: bool) -> void:
+		if on:
+			_set_view(mode)
+	)
+	return button
+
+
+func _toggle_options() -> void:
+	options_box.visible = not options_box.visible
+	if options_box.visible:
+		_paint_views()
+
+
+func _set_view(mode: String) -> void:
+	Game.view = "free" if mode == "free" else "classic"
+	var world := get_parent().get_node_or_null("Sector")
+	if Game.view == "classic" and world != null and world.cam.mode == "orbit":
+		world.cam.pitch = world.cam.PITCH
+	_paint_views()
+
+
+func _paint_views() -> void:
+	if classic_button == null:
+		return
+	classic_button.set_pressed_no_signal(Game.view != "free")
+	free_button.set_pressed_no_signal(Game.view == "free")
+	if Game.view == "free":
+		view_note.text = "Drag to turn and tilt."
+		view_extra.text = "Zoom out pulls back until the belts read as a chart."
+	else:
+		view_note.text = "Published helm. Backtick cycles orbit, chase and tactical."
+		view_extra.text = "Zoom out still pulls back until the Reach reads as a sector."
+
+
 func _center_card(title: String) -> PanelContainer:
 	var card := PanelContainer.new()
 	card.custom_minimum_size = Vector2(440, 300)
@@ -294,9 +427,16 @@ func _refresh_helm() -> void:
 	var stats := Fit.stats(sim.defs, sim.player)
 	var zone: String = sim.zone_at(sim.player.pos)
 	var zoom_word := str(get_parent().sector.cam.mode).capitalize()
+	if Game.view == "free":
+		zoom_word = "Free orbit"
 	if Game.zoom < 0.28:
-		zoom_word = "Sector"
-	helm_name.text = "ASHEN REACH    %s    %s" % [hull.class_name, hull.callsign]
+		zoom_word = "Sector" if Game.view != "free" else "Free orbit · sector"
+	helm_name.text = "ASHEN REACH    %s    %s    hull %d/%d" % [
+		hull.class_name,
+		hull.callsign,
+		int(sim.player.hp),
+		int(sim.player.max_hp),
+	]
 	var keel := "Keel complaining." if stats.keel_warn else "Keel within tolerance."
 	helm_flight.text = "%d m/s    yaw %.0f°/s    %s    sig %s    %s    %s" % [
 		int(sim.player.vel.length()),
@@ -898,6 +1038,9 @@ func _claim_act(action: String) -> void:
 
 func reset_overlays() -> void:
 	_close_panel()
+	if options_box != null:
+		options_box.hide()
+		_paint_views()
 	if pause_box != null:
 		pause_box.hide()
 	if dead_box != null:

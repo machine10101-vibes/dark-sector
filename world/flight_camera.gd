@@ -16,7 +16,7 @@ var chase_yaw := 0.0
 func _ready() -> void:
 	fov = 50.0
 	near = 2.0
-	far = 80000.0
+	far = 120000.0
 	current = true
 
 
@@ -54,21 +54,27 @@ func follow(ship: Dictionary, zoom: float, delta: float) -> void:
 	var angle := yaw
 	var tilt := pitch
 	var reach := span * 0.26
-	if mode == "chase":
-		angle = chase_yaw
-		tilt = CHASE_PITCH
-		reach = maxf(112.0, span * 0.18)
-		target += world(forward) * reach * 0.35
-	elif mode == "tactical":
-		angle = 0.0
-		tilt = atan2(1.0, BACK)
-		reach = span
-		var speed: float = ship.vel.length()
-		target += world(forward) * clampf(72.0 + speed * 0.2, 90, 340) / zoom
-	# Ease out to the sector framing at chart scale, without losing orbit yaw.
-	var chart := 1.0 - smoothstep(0.05, 0.28, zoom)
-	tilt = lerpf(tilt, atan2(1.0, BACK), chart)
-	reach = lerpf(reach, span, chart)
+	var chart := 1.0 - smoothstep(0.02, 0.28, zoom)
+	if Game.view == "free":
+		# Free orbit keeps the dragged yaw and pitch, and rises as the wheel pulls back
+		# so the belts read as a chart instead of a strip of sky.
+		angle = yaw
+		tilt = lerpf(pitch, maxf(pitch, 1.22), chart)
+		reach = lerpf(maxf(96.0, span * 0.2), span, chart)
+	else:
+		if mode == "chase":
+			angle = chase_yaw
+			tilt = CHASE_PITCH
+			reach = maxf(112.0, span * 0.18)
+			target += world(forward) * reach * 0.35
+		elif mode == "tactical":
+			angle = 0.0
+			tilt = atan2(1.0, BACK)
+			reach = span
+			var speed: float = ship.vel.length()
+			target += world(forward) * clampf(72.0 + speed * 0.2, 90, 340) / zoom
+		tilt = lerpf(tilt, atan2(1.0, BACK), chart)
+		reach = lerpf(reach, span, chart)
 	var offset := Vector3(sin(angle) * cos(tilt), sin(tilt), cos(angle) * cos(tilt))
 	look_at_from_position(target + offset * reach, target, Vector3.UP)
 

@@ -64,7 +64,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 	elif event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_QUOTELEFT or event.physical_keycode == KEY_QUOTELEFT:
-			cam.cycle()
+			if Game.view != "free":
+				cam.cycle()
 			get_viewport().set_input_as_handled()
 		elif event.keycode == KEY_EQUAL or event.keycode == KEY_KP_ADD:
 			_zoom(1.0)
@@ -74,11 +75,12 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _zoom(direction: float) -> void:
 	var z := Game.zoom
+	# Zooming out takes a longer step so the Reach is a few notches away, not a long scroll.
 	if direction > 0.0:
-		z *= 1.12
+		z *= 1.16
 	else:
-		z /= 1.12
-	Game.zoom = clampf(z, 0.05, Game.MAX_ZOOM)
+		z /= 1.42
+	Game.zoom = clampf(z, Game.MIN_ZOOM, Game.MAX_ZOOM)
 
 
 func _cmd() -> Dictionary:
