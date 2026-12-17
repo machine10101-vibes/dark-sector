@@ -15,6 +15,8 @@ Headless rules check:
 ```bash
 godot --headless --path . --script res://tests/slice1_sim.gd
 godot --headless --path . --script res://tests/fleet_views.gd
+godot --headless --path . --script res://tests/upgrade_fit.gd
+godot --headless --path . --script res://tests/helm_view.gd
 ```
 
 The log is `user://dark_sector_save.json` (on Linux, under the Godot app-userdata folder for “Dark Sector”). In the browser build that same path is the origin’s IndexedDB, so Continue log stays on this machine.
@@ -53,6 +55,8 @@ godot --headless --path . --import
 ```
 
 Append IDs to `bake.py` (e.g. `vesper mast`) or `sky.py` (e.g. `rocks vellum rings`) for a partial bake. Keep the WebPs, Godot `.import` settings and catalog together. If a portrait changes shape, check the normalized callout positions in `ui/fleet_register.gd`.
+
+For fitting changes, pass the same IDs to `bake.py` and `flight.py`. The Needle uses `plate` and `composite`; the other belt profiles add `anvil_` or `kestrel_` to those IDs. `Silhouette.mount()` places the same design in flight and in the overhead preview. After importing, `tests/upgrade_fit.gd` checks hull contact, clearance between upgrades, matching preview bounds, HUD art and exhaust seats on each playable hull.
 
 `latch.py` and `resources.py` use the fleet lighting rig for the orbital hub, dock upgrades, cargo and salvage. `sky.py` generates the nebula, Ash Lamp, planetary relief and six asteroid surfaces. Run it with `surfaces` to regenerate just the spherical texture maps. `world/flight_stage.gd` places the planets, Vellum's tilted rings and seeded ore clusters that shrink as stock is mined. No art data goes into saves.
 

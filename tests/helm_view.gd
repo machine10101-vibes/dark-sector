@@ -32,6 +32,17 @@ func _run() -> void:
 	if hud.helm_flight.text == "" or hud.helm_name.text.find("hull") < 0:
 		_fail("The helm is missing the flight readout")
 		return
+	hud._open("bay")
+	await process_frame
+	hud.install_button.pressed.emit()
+	await process_frame
+	if hud.bay_preview.shapes != ["mast"] or hud.cluster.modules[0].texture != Silhouette.texture("mast"):
+		_fail("Fitting the survey mast did not update both the bay and module slot")
+		return
+	if hud.panel.get_global_rect().intersects(hud.cluster.get_global_rect()):
+		_fail("The radar covers the upgrade list")
+		return
+	hud._close_panel()
 	var before := float(game.zoom)
 	view._zoom(-1.0)
 	if float(game.zoom) >= before:
