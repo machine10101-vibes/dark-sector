@@ -64,7 +64,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 	elif event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_QUOTELEFT or event.physical_keycode == KEY_QUOTELEFT:
-			cam.cycle()
+			if Game.view != "free":
+				cam.cycle()
 			get_viewport().set_input_as_handled()
 		elif event.keycode == KEY_EQUAL or event.keycode == KEY_KP_ADD:
 			_zoom(1.0)
@@ -74,11 +75,12 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _zoom(direction: float) -> void:
 	var z := Game.zoom
+	# Zooming out takes a longer step so the Reach is a few notches away, not a long scroll.
 	if direction > 0.0:
-		z *= 1.12
+		z *= 1.16
 	else:
-		z /= 1.12
-	Game.zoom = clampf(z, 0.05, Game.MAX_ZOOM)
+		z /= 1.42
+	Game.zoom = clampf(z, Game.MIN_ZOOM, Game.MAX_ZOOM)
 
 
 func _cmd() -> Dictionary:
@@ -125,6 +127,10 @@ func _draw() -> void:
 		_line(Eye.world(tail), Eye.world(shot.pos), col, 2.0)
 	if sim.player.alive:
 		_health(sim.player)
+		_gun_lane(sim)
+	_impacts(sim)
+	if not sim.focus.is_empty():
+		_brackets(sim.focus)
 		if sim.player.vel.length() > 8:
 			_line(Eye.world(sim.player.pos), Eye.world(sim.player.pos + sim.player.vel * 0.35), Color("f7eed659"), 1.0)
 		_gather(sim)
@@ -185,8 +191,6 @@ func _health(ship: Dictionary) -> void:
 	if cam.is_position_behind(center):
 		return
 	var frac := clampf(float(ship.hp) / maxf(1, ship.max_hp), 0, 1)
-	if frac == 1 and ship == Game.sim.player:
-		return
 	var pos := cam.unproject_position(center) - Vector2(22, _pixels(center, 29) + 10)
 	draw_rect(Rect2(pos, Vector2(44, 3)), Color("12141d"))
 	draw_rect(Rect2(pos, Vector2(44 * frac, 3)), Color("bfe6cf") if frac > 0.35 else Color("ff6954"))
@@ -215,6 +219,41 @@ func _label(point: Vector3, text: String, radius: float, color: Color) -> void:
 func _text(pos: Vector2, text: String, color: Color) -> void:
 	draw_string_outline(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 4, Color("070913e5"))
 	draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, color)
+
+
+func _gun_lane(sim) -> void:
+	var stats := Fit.stats(sim.defs, sim.player)
+	var reach := float(stats.gun.range)
+	if Game.zoom > 0.16:
+		_ring(sim.player.pos, reach, Color(0.91, 0.75, 0.42, 0.28))
+	var nose: Vector2 = sim.player.pos + Vector2.from_angle(sim.player.rot) * 36.0
+	_line(Eye.world(sim.player.pos), Eye.world(nose), Color("e7b15a88"), 1.4)
+
+
+func _brackets(mark: Dictionary) -> void:
+	if not mark.has("pos"):
+		return
+	var center := Eye.world(mark.pos)
+	if cam.is_position_behind(center):
+		return
+	var radius := _pixels(center, float(mark.get("radius", 18.0))) + 12.0
+	var pos := cam.unproject_position(center)
+	var color := Color("ff8770") if str(mark.get("team", "")) == "red_keel" else Color("ffca7e")
+	var arm := 11.0
+	for corner in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+		var origin: Vector2 = pos + corner * radius
+		draw_line(origin, origin - Vector2(corner.x, 0) * arm, color, 1.6, true)
+		draw_line(origin, origin - Vector2(0, corner.y) * arm, color, 1.6, true)
+
+
+func _impacts(sim) -> void:
+	for hit in sim.impacts:
+		var center := Eye.world(hit.pos)
+		if cam.is_position_behind(center):
+			continue
+		var pos := cam.unproject_position(center) + Vector2(8, -16.0 - float(hit.age) * 36.0)
+		var fade := 1.0 - float(hit.age) / 1.15
+		_text(pos, "-%d" % int(ceil(float(hit.amount))), Color(1.0, 0.45, 0.35, fade))
 
 
 func _pointer(mark: Dictionary, color: Color) -> void:
