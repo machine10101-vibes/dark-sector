@@ -18,6 +18,7 @@ var station: MeshInstance3D
 var soot := StandardMaterial3D.new()
 var signal_lamp := StandardMaterial3D.new()
 var plume := CylinderMesh.new()
+var flames := {}
 
 
 func _ready() -> void:
@@ -42,6 +43,11 @@ func _ready() -> void:
 	plume.top_radius = 0.0
 	plume.bottom_radius = 1.0
 	plume.radial_segments = 12
+	for warm in [true, false]:
+		var flame := ShaderMaterial.new()
+		flame.shader = preload("res://world/exhaust.gdshader")
+		flame.set_shader_parameter("tint", Color("ff823c") if warm else Color("47caff"))
+		flames[warm] = flame
 
 
 func _light(angles: Vector3, color: Color, power: float, shadows := false) -> void:
@@ -163,40 +169,35 @@ func _homestead(sim) -> void:
 
 
 func _ship(key: String, hull: String, unit: Dictionary, shapes: Array, wreck := false) -> void:
-	if not fleet.has(key) or fleet[key].shapes != shapes:
+	if not fleet.has(key) or fleet[key].hull != hull or fleet[key].shapes != shapes:
 		if fleet.has(key):
+			fleet[key].obj.hide()
 			fleet[key].obj.queue_free()
 		var ship := _instance(self, model(hull))
 		for shape in shapes:
-			var part := _instance(ship, model(shape))
-			if shape == "booster":
-				part.position.x = Silhouette.catalog[hull].jets[0][0]
-			if hull == "anvil" and shape in ["plate", "composite"]:
-				part.scale.z = 1.35
+			var part := _instance(ship, model(Silhouette.fitting_id(hull, shape)))
+			part.transform = Silhouette.mount(hull, shape)
 		var jets := Node3D.new()
 		ship.add_child(jets)
-		var drive := "booster" if shapes.has("booster") else hull
-		var flame := StandardMaterial3D.new()
-		flame.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		flame.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		flame.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-		flame.albedo_color = Color("ff9a5ce0") if hull.begins_with("skiff") or hull == "anvil" else Color("68dffff0")
-		for jet in Silhouette.catalog[drive].jets:
-			var x := float(jet[0])
-			if drive == "booster":
-				x += float(Silhouette.catalog[hull].jets[0][0])
-			var tail := _instance(jets, plume, Vector3(x - jet[2] * 3.0, 0, jet[1]))
+		for jet in Silhouette.exhaust_seats(hull, shapes):
+			# Pulse around the nozzle, not the ship pivot.
+			var seat := Node3D.new()
+			seat.position = Vector3(jet[0], 0, jet[1])
+			jets.add_child(seat)
+			var tail := _instance(seat, plume, Vector3(-jet[2] * 3.0, 0, 0))
 			tail.rotation.z = PI / 2
 			tail.scale = Vector3(1, 3, 1) * float(jet[2])
-			tail.material_override = flame
-		fleet[key] = {"obj": ship, "shapes": shapes, "jets": jets}
+			tail.material_override = flames[Silhouette.warm_jet(hull, jet)]
+		fleet[key] = {"obj": ship, "hull": hull, "shapes": shapes, "jets": jets}
 	var entry: Dictionary = fleet[key]
 	var obj: MeshInstance3D = entry.obj
 	obj.visible = true
 	obj.position = Eye.world(unit.pos)
 	obj.rotation.y = -float(unit.get("rot", deg_to_rad(key.hash() % 360)))
 	entry.jets.visible = unit.get("thrusting", false)
-	entry.jets.scale.x = 1.0 + 0.045 * sin(Game.sim.time * 32)
+	if entry.jets.visible:
+		for seat in entry.jets.get_children():
+			seat.scale.x = 1.0 + 0.045 * sin(Game.sim.time * 32)
 	if wreck:
 		obj.rotation.z = 0.48
 		obj.scale = Vector3.ONE * 0.7

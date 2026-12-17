@@ -18,7 +18,7 @@ var pause_box: PanelContainer
 var dead_box: PanelContainer
 var panel_kind := ""
 var hangar_rows: Dictionary = {}
-var bay_preview: Control
+var bay_preview: BayPreview
 var install_button: Button
 var bay_detail: Label
 var dossier_timer := 0.0
@@ -82,9 +82,13 @@ func _fit() -> void:
 	var screen := get_viewport().get_visible_rect().size
 	root.position = Vector2.ZERO
 	root.size = screen
+	if cluster != null:
+		cluster.position = Vector2(8, screen.y - 198)
+		cluster.size = Vector2(screen.x - 16, 188)
 	if panel != null:
 		panel.position = Vector2(screen.x - 432, 12)
-		panel.size = Vector2(420, screen.y - 48)
+		# Leave the last upgrade in the scroll area above the radar's hit box.
+		panel.size = Vector2(420, cluster.position.y - panel.position.y - 8)
 	if pause_box != null:
 		pause_box.position = screen * 0.5 - Vector2(220, 160)
 		pause_box.size = Vector2(440, 330)
@@ -101,9 +105,6 @@ func _fit() -> void:
 	if zoom_out_button != null:
 		zoom_out_button.visible = false
 		zoom_in_button.visible = false
-	if cluster != null:
-		cluster.position = Vector2(8, screen.y - 198)
-		cluster.size = Vector2(screen.x - 16, 188)
 	if hint != null:
 		hint.offset_top = -222
 		hint.offset_bottom = -200
@@ -707,6 +708,7 @@ func _refresh_bay_text() -> void:
 		return
 	var sim = Game.sim
 	var before := Fit.stats(sim.defs, sim.player)
+	bay_preview.refresh(sim.player)
 	var bolted: Array = []
 	for module_id in sim.player.modules:
 		bolted.append(str(sim.defs.modules[module_id].name))
@@ -719,8 +721,6 @@ func _refresh_bay_text() -> void:
 		]
 		if install_button != null and is_instance_valid(install_button):
 			install_button.visible = false
-		if bay_preview != null and is_instance_valid(bay_preview):
-			bay_preview.queue_redraw()
 		_refresh_fab()
 		return
 	var module_id := str(yard[0])
@@ -744,8 +744,6 @@ func _refresh_bay_text() -> void:
 		install_button.visible = true
 		install_button.text = "Bolt on %s" % mod.name
 		install_button.set_meta("module_id", module_id)
-	if bay_preview != null and is_instance_valid(bay_preview):
-		bay_preview.queue_redraw()
 	_refresh_fab()
 
 
@@ -1139,9 +1137,25 @@ func _menu() -> void:
 
 
 class BayPreview extends Control:
+	var hull := ""
+	var modules: Array = []
+	var shapes: Array = []
+	var health := 1.0
+
+	func refresh(ship: Dictionary) -> void:
+		if hull != ship.class_id or modules != ship.modules:
+			hull = ship.class_id
+			modules = ship.modules.duplicate()
+			shapes = Silhouette.shapes_of(Game.sim.defs, modules)
+			# Give wide loadouts like the Barn's paired pods more vertical room.
+			var plan := Silhouette.bounds(hull, shapes)
+			custom_minimum_size.y = clampf(custom_minimum_size.x / plan.size.aspect(), 150, 232)
+			queue_redraw()
+		var ratio := float(ship.hp) / maxf(float(ship.max_hp), 1.0)
+		if ratio != health:
+			health = ratio
+			queue_redraw()
+
 	func _draw() -> void:
-		if Game.sim == null:
-			return
-		var ship: Dictionary = Game.sim.player
-		var shapes: Array = Silhouette.shapes_of(Game.sim.defs, ship.modules)
-		Silhouette.preview(self, str(ship.class_id), shapes, float(ship.hp) / maxf(float(ship.max_hp), 1.0))
+		if hull != "":
+			Silhouette.preview(self, hull, shapes, health)
