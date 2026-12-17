@@ -1025,7 +1025,9 @@ func _heat_text() -> String:
 func _quest_text() -> String:
 	var blocks: Array = []
 	for entry in QuestLog.entries(Game.sim.defs, Game.sim):
-		blocks.append("%s  [%s / %s]\n%s" % [entry.title, entry.kind, entry.state, entry.summary])
+		var objective := str(entry.get("objective", ""))
+		var next_line := "\nNow: %s" % objective if objective != "" else ""
+		blocks.append("%s  [%s / %s]\n%s%s" % [entry.title, entry.kind, entry.state, entry.summary, next_line])
 	if blocks.is_empty():
 		return "The log is blank."
 	return "\n\n".join(blocks)

@@ -109,6 +109,7 @@ func tick(dt: float, cmd: Dictionary) -> void:
 	for i in steps:
 		var frame = cmd if i == 0 else _held(cmd)
 		_step(step, frame)
+	QuestLog.advance(self)
 
 
 func install(module_id: String) -> Dictionary:
