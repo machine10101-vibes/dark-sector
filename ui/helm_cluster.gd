@@ -218,10 +218,11 @@ func _modules(origin: Vector2) -> void:
 			var spec: Dictionary = modules[i]
 			var image: Texture2D = spec.texture
 			if image != null:
-				_module_icon(center, spec.shape, image)
+				_module_icon(center - Vector2(0, 3), spec.shape, image)
 			var value := str(spec.value)
 			if value != "":
-				draw_string(font, rect.position + Vector2(4, rect.size.y - 2), value, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("e6d7bf"))
+				draw_rect(Rect2(center + Vector2(-13, 12), Vector2(26, 14)), Color("12161e"))
+				draw_string(font, center + Vector2(-13, 22), value, HORIZONTAL_ALIGNMENT_CENTER, 26, 11, Color("e6d7bf"))
 			slots.append({"rect": rect, "action": "bay", "id": str(spec.id)})
 
 
