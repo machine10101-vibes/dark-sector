@@ -13,6 +13,9 @@ var cargo: Array = []
 var contacts: Array = []
 var sensor := 980.0
 var facing := 0.0
+var objective := ""
+var hail_open := false
+var hail_fine := 0
 var slots: Array = []
 var font: Font
 
@@ -38,11 +41,13 @@ func read(sim) -> void:
 		var spec: Dictionary = sim.defs.modules.get(module_id, {})
 		var shape := str(spec.get("shape", ""))
 		var art := Silhouette.fitting_id(sim.player.class_id, shape)
+		var dark: Array = sim.player.get("sheared", [])
 		modules.append({
 			"id": str(module_id),
 			"name": str(spec.get("name", module_id)),
 			"value": _module_value(spec),
 			"shape": shape,
+			"dark": dark.has(module_id),
 			"texture": Silhouette.texture(art) if Silhouette.catalog.has(art) else null,
 		})
 	cargo = []
@@ -92,6 +97,9 @@ func read(sim) -> void:
 		lock_line = "%s  %d m  %s  gun %d%s" % [
 			str(solved.name), int(solved.distance), arc, int(solved.damage), hull,
 		]
+	objective = QuestLog.headline(sim.defs, sim)
+	hail_open = sim.hail_open()
+	hail_fine = sim.fine_amount()
 	queue_redraw()
 
 
@@ -151,6 +159,7 @@ func _draw() -> void:
 	_caption(Vector2(radar.position.x, 4), "Sensors")
 	_radar(radar)
 	_lock_line()
+	_hail_row(tools + Vector2(100, 28))
 
 
 func _caption(at: Vector2, text: String) -> void:
@@ -219,11 +228,16 @@ func _modules(origin: Vector2) -> void:
 			var image: Texture2D = spec.texture
 			if image != null:
 				_module_icon(center - Vector2(0, 3), spec.shape, image)
-			var value := str(spec.value)
-			if value != "":
-				draw_rect(Rect2(center + Vector2(-13, 12), Vector2(26, 14)), Color("12161e"))
-				draw_string(font, center + Vector2(-13, 22), value, HORIZONTAL_ALIGNMENT_CENTER, 26, 11, Color("e6d7bf"))
-			slots.append({"rect": rect, "action": "bay", "id": str(spec.id)})
+			if bool(spec.get("dark", false)):
+				draw_line(center + Vector2(-14, -14), center + Vector2(14, 14), Color("ff5a4a"), 2.0, true)
+				draw_string(font, center + Vector2(-12, 22), "OFF", HORIZONTAL_ALIGNMENT_CENTER, 26, 11, Color("ff5a4a"))
+			else:
+				var value := str(spec.value)
+				if value != "":
+					draw_rect(Rect2(center + Vector2(-13, 12), Vector2(26, 14)), Color("12161e"))
+					draw_string(font, center + Vector2(-13, 22), value, HORIZONTAL_ALIGNMENT_CENTER, 26, 11, Color("e6d7bf"))
+			var action := "seat" if bool(spec.get("dark", false)) else "bay"
+			slots.append({"rect": rect, "action": action, "id": str(spec.id)})
 
 
 func _inventory(origin: Vector2) -> void:
@@ -281,4 +295,17 @@ func _radar(rect: Rect2) -> void:
 
 
 func _lock_line() -> void:
-	draw_string(font, Vector2(176, size.y - 6), lock_line, HORIZONTAL_ALIGNMENT_LEFT, size.x - 190, 13, Color("e7b15a"))
+	draw_string(font, Vector2(176, size.y - 28), lock_line, HORIZONTAL_ALIGNMENT_LEFT, size.x - 190, 13, Color("e7b15a"))
+	if objective != "":
+		draw_string(font, Vector2(176, size.y - 8), objective, HORIZONTAL_ALIGNMENT_LEFT, size.x - 190, 12, Color("d7e6c8"))
+
+
+func _hail_row(origin: Vector2) -> void:
+	if not hail_open:
+		return
+	var span := 72.0 + 6.0 + 96.0 + 6.0 + 72.0
+	if origin.x + span > size.x - 176.0:
+		origin.x = maxf(176.0, size.x - 176.0 - span)
+	_chip(Rect2(origin, Vector2(72, 20)), "Submit", "hail_submit", "")
+	_chip(Rect2(origin + Vector2(78, 0), Vector2(88, 20)), "Pay %d" % hail_fine, "hail_pay", "")
+	_chip(Rect2(origin + Vector2(172, 0), Vector2(72, 20)), "Refuse", "hail_refuse", "")

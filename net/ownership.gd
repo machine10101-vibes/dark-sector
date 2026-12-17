@@ -28,7 +28,8 @@ static func on_captain_shot(sim, pos: Vector2) -> void:
 	sim.pdo_alert = true
 	if not sim.hailed:
 		sim.hailed = true
-		sim.banner = "Vellum Compact: \"Guns in the green lane. Heave to, or we cut.\""
+		sim.quest_flags["compact_hailed"] = true
+		sim.banner = "Vellum Compact: \"Guns in the green lane. Submit, pay, or refuse.\""
 		sim.banner_t = 0.0
 		sim.sfx("hail")
 	else:
