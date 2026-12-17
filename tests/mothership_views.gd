@@ -86,6 +86,11 @@ func _run() -> void:
 	var pixel: Vector2 = view.cam.unproject_position(stage.fleet[sim.wrecks.back().id].obj.position)
 	sim.tick(0.05, {"world_click": [view.cam.pick(pixel, stage.targets), "use"]})
 	check(sim.player.modules.has("rust_heart") and sim.player.cargo.has("iron"), "Loot a projected wreck")
+	hud._open("bosses")
+	await _settle()
+	check(board.rows.front().button.disabled, "Empty caches are marked recovered")
+	if main.tones.player != null and main.tones.player.playing:
+		await main.tones.player.finished
 	if not failures:
 		print("MOTHERSHIP VIEWS PASS")
 	quit(failures)
