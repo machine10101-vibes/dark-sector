@@ -3,6 +3,8 @@ extends RefCounted
 
 const LATCH_RADIUS := 110.0
 const Motherships := preload("res://world/motherships.gd")
+const AttackStyle := preload("res://world/attack_style.gd")
+const IMPACT_LIFETIME := 1.65
 
 var defs: Dictionary = {}
 var seed_value = 0
@@ -291,7 +293,7 @@ func point_at(pos: Vector2) -> Dictionary:
 			"boss_rank": int(actor.get("boss_rank", 0)),
 		}, reach + slop)
 	for item in craft:
-		if str(item.state) == "docked":
+		if item.state in ["docked", "lost"]:
 			continue
 		var reach := float(item.radius)
 		_offer(state, pos, {
@@ -412,7 +414,7 @@ func _live_mark(mark: Dictionary) -> Dictionary:
 			for item in craft:
 				if str(item.uid) != id:
 					continue
-				if str(item.state) == "docked":
+				if item.state in ["docked", "lost"]:
 					return {}
 				next.pos = item.pos
 				next.state = str(item.state)
@@ -759,8 +761,10 @@ func try_fire(unit: Dictionary, gun: Dictionary) -> bool:
 	unit.fire_cd = float(gun.cooldown)
 	unit.flash = 1.0
 	unit.recoil = 1.0
+	unit.attack_style = AttackStyle.for_ship(unit)
 	var dir = Vector2.from_angle(float(unit.rot))
 	projectiles.append({
+		"style": unit.attack_style,
 		"pos": unit.pos + dir * (float(unit.get("muzzle", 28.0))),
 		"vel": unit.vel + dir * float(gun.speed),
 		"damage": float(gun.damage),
@@ -774,12 +778,12 @@ func try_fire(unit: Dictionary, gun: Dictionary) -> bool:
 	return true
 
 
-func damage_unit(unit: Dictionary, amount: float, attacker: String) -> void:
+func damage_unit(unit: Dictionary, amount: float, attacker: String, shot: Dictionary = {}) -> void:
 	if unit.has("state"):
 		if str(unit.state) == "docked" or str(unit.state) == "lost":
 			return
 		unit.hp = float(unit.hp) - amount
-		_note_impact(unit, amount)
+		_note_impact(unit, amount, shot)
 		if float(unit.hp) <= 0.0:
 			unit.hp = 0.0
 			unit.state = "lost"
@@ -790,16 +794,31 @@ func damage_unit(unit: Dictionary, amount: float, attacker: String) -> void:
 		return
 	unit.hp = float(unit.hp) - amount
 	unit.hurt_cd = 0.4
-	_note_impact(unit, amount)
+	_note_impact(unit, amount, shot)
 	if float(unit.hp) <= 0.0:
 		_kill(unit, attacker)
 
 
-func _note_impact(unit: Dictionary, amount: float) -> void:
+func _note_impact(unit: Dictionary, amount: float, shot: Dictionary) -> void:
 	if amount <= 0.0 or not unit.has("pos"):
 		return
+	var radius := float(unit.radius) if unit.has("radius") else float(Fit.stats(defs, unit).hit_radius)
+	var contact := Vector2.ZERO
+	if not shot.is_empty() and not shot.vel.is_zero_approx():
+		# Locate the entry point on the hull instead of flashing its centre.
+		var dir: Vector2 = shot.vel.normalized()
+		var side: Vector2 = (shot.pos - unit.pos).slide(dir).limit_length(radius)
+		contact = side - dir * sqrt(maxf(0.0, radius * radius - side.length_squared()))
+	unit.hit_time = time
+	unit.hit_angle = contact.angle()
 	impacts.append({
-		"pos": unit.pos,
+		"pos": unit.pos + contact,
+		"center": unit.pos,
+		"angle": unit.hit_angle,
+		"radius": radius,
+		"destroyed": unit.hp <= 0.0,
+		"style": shot.get("style", "burst"),
+		"seed": int(time * 1000) + str(unit.get("uid", unit.get("id", ""))).hash(),
 		"amount": amount,
 		"age": 0.0,
 		"team": str(unit.get("team", "")),
@@ -1041,7 +1060,7 @@ func _step(dt: float, cmd: Dictionary) -> void:
 	var fresh: Array = []
 	for hit in impacts:
 		hit.age = float(hit.age) + dt
-		if float(hit.age) < 1.15:
+		if float(hit.age) < IMPACT_LIFETIME:
 			fresh.append(hit)
 	impacts = fresh
 	banner_t += dt
@@ -1163,13 +1182,14 @@ func _fly_ship(ship: Dictionary, dest: Vector2, dt: float, aggressive: bool) -> 
 func _step_projectiles(dt: float) -> void:
 	var kept: Array = []
 	for shot in projectiles:
+		shot.age = float(shot.get("age", 0.0)) + dt
 		shot.ttl = float(shot.ttl) - dt
 		if float(shot.ttl) <= 0.0:
 			continue
 		shot.pos += shot.vel * dt
 		var hit = _projectile_hit(shot, dt)
 		if hit != null:
-			damage_unit(hit, float(shot.damage), str(shot.agent_id))
+			damage_unit(hit, float(shot.damage), str(shot.agent_id), shot)
 			sfx("hit")
 			continue
 		kept.append(shot)

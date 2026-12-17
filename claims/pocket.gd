@@ -585,6 +585,7 @@ static func _defend(sim, rules: Dictionary, dt: float) -> void:
 		return
 	var dir := aim.normalized()
 	sim.projectiles.append({
+		"style": "energy",
 		"pos": sim.pocket_pos + dir * 18.0,
 		"vel": dir * float(gun.speed),
 		"damage": float(gun.damage),

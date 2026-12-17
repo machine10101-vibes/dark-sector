@@ -1,5 +1,7 @@
 extends RefCounted
 
+const AttackStyle := preload("res://world/attack_style.gd")
+
 ## The array order is the difficulty ladder, not a gate: all ten fly at once.
 const LOOT_RANGE := 340.0
 const WINDUP := 1.25
@@ -139,6 +141,7 @@ static func _launch(sim, boss: Dictionary, velocity: Vector2, special: bool) -> 
 	var rank := int(boss.boss_rank)
 	var mine := velocity.length() < 150.0
 	sim.projectiles.append({
+		"style": AttackStyle.for_boss(rank, special, velocity.length()),
 		"pos": boss.pos, "vel": velocity, "team": boss.team, "agent_id": boss.id,
 		"ttl": 7.0 if mine else 4.6, "damage": (5 + rank) * (1.4 if special else 1.0),
 		"size": 18.0 if mine else (7.0 if special else 3.0),

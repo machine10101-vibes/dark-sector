@@ -72,7 +72,7 @@ func read(sim) -> void:
 			"locked": str(sim.focus.get("id", "")) == str(actor.id),
 		})
 	for item in sim.craft:
-		if str(item.state) == "docked":
+		if item.state in ["docked", "lost"]:
 			continue
 		var rel: Vector2 = item.pos - sim.player.pos
 		if rel.length() > sensor:
