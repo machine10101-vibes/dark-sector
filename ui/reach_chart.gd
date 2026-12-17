@@ -27,9 +27,12 @@ var team_pick: OptionButton
 var moon_box: CheckButton
 var ring_box: CheckButton
 var add_button: Button
+var apply_button: Button
 var remove_button: Button
 var restore_button: Button
-var save_button: Button
+var account_button: Button
+var mode_buttons := {}
+var field_boxes := {}
 var mode := "environments"
 var selected := ""
 var filling := false
@@ -38,12 +41,17 @@ var login_password: LineEdit
 var login_error: Label
 
 
+func _draw() -> void:
+	draw_rect(Rect2(Vector2.ZERO, size), Color("070910"))
+
+
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	theme = ThemeKit.build()
 	_build_gate()
 	_build_work()
 	resized.connect(_fit)
+	resized.connect(queue_redraw)
 	visibility_changed.connect(_on_show)
 
 
@@ -107,47 +115,85 @@ func _build_gate() -> void:
 
 
 func _build_work() -> void:
-	work = HBoxContainer.new()
-	work.add_theme_constant_override("separation", 12)
+	work = VBoxContainer.new()
+	work.add_theme_constant_override("separation", 8)
 	work.visible = false
 	add_child(work)
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 8)
+	work.add_child(header)
+	var title := ThemeKit.label("REACH CHART", 22)
+	title.autowrap_mode = TextServer.AUTOWRAP_OFF
+	title.clip_text = false
+	title.custom_minimum_size = Vector2(168, 28)
+	title.size_flags_horizontal = Control.SIZE_SHRINK_END
+	header.add_child(title)
+	who = ThemeKit.label("", 14, Color("d7e6c8"))
+	who.autowrap_mode = TextServer.AUTOWRAP_OFF
+	who.clip_text = true
+	who.custom_minimum_size = Vector2(180, 24)
+	who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(who)
+	for pair in [["environments", "Worlds"], ["resources", "Deposits"], ["npcs", "NPCs"], ["account", "Account"]]:
+		var button := ThemeKit.button(pair[1])
+		button.custom_minimum_size = Vector2(108, 34)
+		button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		button.pressed.connect(_set_mode.bind(pair[0]))
+		mode_buttons[pair[0]] = button
+		header.add_child(button)
+	var sign_out := ThemeKit.button("Sign out")
+	sign_out.custom_minimum_size = Vector2(96, 34)
+	sign_out.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	sign_out.pressed.connect(_sign_out)
+	header.add_child(sign_out)
+	var back := ThemeKit.button("Back")
+	back.custom_minimum_size = Vector2(72, 34)
+	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	back.pressed.connect(func(): closed.emit())
+	header.add_child(back)
+	var body := HBoxContainer.new()
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_theme_constant_override("separation", 12)
+	work.add_child(body)
 	map = MapTiles.new()
 	map.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	map.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	map.picked.connect(_select)
 	map.placed.connect(_place)
-	work.add_child(map)
+	body.add_child(map)
+	var tools := VBoxContainer.new()
+	tools.position = Vector2(12, 12)
+	tools.custom_minimum_size = Vector2(168, 0)
+	map.add_child(tools)
+	for pair in [["Latch", "latch"], ["Nest", "nest"], ["Whole Reach", "reach"], ["Zoom in", "in"], ["Zoom out", "out"], ["Rocks", "rocks"]]:
+		var button := ThemeKit.button(pair[0])
+		button.custom_minimum_size = Vector2(148, 32)
+		button.pressed.connect(_map_tool.bind(pair[1]))
+		tools.add_child(button)
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(360, 0)
+	scroll.custom_minimum_size = Vector2(400, 0)
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	work.add_child(scroll)
+	body.add_child(scroll)
 	var side := VBoxContainer.new()
+	side.custom_minimum_size = Vector2(376, 0)
 	side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	side.add_theme_constant_override("separation", 6)
 	scroll.add_child(side)
-	who = ThemeKit.label("", 13, Color("d7e6c8"))
-	side.add_child(who)
-	var modes := HBoxContainer.new()
-	modes.add_theme_constant_override("separation", 4)
-	side.add_child(modes)
-	for pair in [["environments", "Worlds"], ["resources", "Deposits"], ["npcs", "NPCs"], ["account", "Account"]]:
-		var button := ThemeKit.button(pair[1])
-		button.pressed.connect(_set_mode.bind(pair[0]))
-		modes.add_child(button)
-	search = _line("Search marks", false)
+	search = _line("Search this list", false)
 	search.text_changed.connect(func(_t): _fill())
 	side.add_child(search)
 	list = ItemList.new()
-	list.custom_minimum_size = Vector2(0, 180)
+	list.custom_minimum_size = Vector2(0, 120)
 	list.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	list.item_selected.connect(_on_list)
 	side.add_child(list)
+	side.add_child(ThemeKit.label("Inspector", 16, Color("f4ecdf")))
 	name_edit = _line("Name", false)
-	radius_edit = _line("Radius, metres", false)
+	radius_edit = _line("Radius in metres", false)
 	radius_edit.text = "90"
-	size_edit = _line("Size, metres", false)
+	size_edit = _line("Size in metres", false)
 	size_edit.text = "28"
-	units_edit = _line("Units", false)
+	units_edit = _line("Units in the seam", false)
 	units_edit.text = "3"
 	kind_pick = OptionButton.new()
 	style_pick = OptionButton.new()
@@ -177,34 +223,50 @@ func _build_work() -> void:
 	ring_box = CheckButton.new()
 	ring_box.text = "Rings"
 	kind_pick.item_selected.connect(func(_i): _sync_form())
-	for node in [name_edit, radius_edit, size_edit, units_edit, kind_pick, style_pick, material_pick, class_pick, team_pick, moon_box, ring_box]:
-		side.add_child(node)
-	add_button = ThemeKit.button("Add at the mark")
+	_stack(side, "Name", name_edit, "name")
+	_stack(side, "Kind", kind_pick, "kind")
+	_stack(side, "Radius", radius_edit, "radius")
+	_stack(side, "Surface", style_pick, "style")
+	_stack(side, "Moon", moon_box, "moon")
+	_stack(side, "Rings", ring_box, "ring")
+	_stack(side, "Cargo", material_pick, "material")
+	_stack(side, "Size", size_edit, "size")
+	_stack(side, "Units", units_edit, "units")
+	_stack(side, "Hull", class_pick, "class")
+	_stack(side, "Faction", team_pick, "team")
+	var actions := HBoxContainer.new()
+	actions.add_theme_constant_override("separation", 6)
+	side.add_child(actions)
+	add_button = ThemeKit.button("Add here")
 	add_button.pressed.connect(_add)
+	apply_button = ThemeKit.button("Save changes")
+	apply_button.pressed.connect(_apply_edit)
+	actions.add_child(add_button)
+	actions.add_child(apply_button)
+	var second := HBoxContainer.new()
+	second.add_theme_constant_override("separation", 6)
+	side.add_child(second)
 	remove_button = ThemeKit.button("Remove")
 	remove_button.pressed.connect(_remove)
 	restore_button = ThemeKit.button("Restore")
 	restore_button.pressed.connect(_restore)
-	side.add_child(add_button)
-	side.add_child(remove_button)
-	side.add_child(restore_button)
-	email_edit = _line("New email", false)
+	second.add_child(remove_button)
+	second.add_child(restore_button)
+	email_edit = _line("Email", false)
 	current_edit = _line("Current password", true)
-	next_edit = _line("New password", true)
+	next_edit = _line("New password, blank keeps the old one", true)
 	confirm_edit = _line("Confirm new password", true)
-	for node in [email_edit, current_edit, next_edit, confirm_edit]:
-		side.add_child(node)
-	save_button = ThemeKit.button("Save account")
-	save_button.pressed.connect(_save_account)
-	side.add_child(save_button)
-	note = ThemeKit.label("Click a tile to mark a spot. Wheel zooms. Drag pans.", 13, Color("cbb892"))
+	_stack(side, "Email", email_edit, "email")
+	_stack(side, "Current password", current_edit, "current")
+	_stack(side, "New password", next_edit, "next")
+	_stack(side, "Confirm", confirm_edit, "confirm")
+	account_button = ThemeKit.button("Save account")
+	account_button.pressed.connect(_save_account)
+	side.add_child(account_button)
+	note = ThemeKit.label("Click empty dark to drop a mark. Click a dot to inspect it. Drag to pan. Wheel to zoom.", 13, Color("cbb892"))
 	side.add_child(note)
-	var sign_out := ThemeKit.button("Sign out")
-	sign_out.pressed.connect(_sign_out)
-	side.add_child(sign_out)
-	var back := ThemeKit.button("Back")
-	back.pressed.connect(func(): closed.emit())
-	side.add_child(back)
+	side.move_child(add_button.get_parent(), 2)
+	side.move_child(remove_button.get_parent(), 3)
 	_set_mode("environments")
 
 
@@ -247,25 +309,34 @@ func _sync_form() -> void:
 	var region := mode == "environments" and kind_pick.selected == 1
 	var deposit := mode == "resources"
 	var hulk := deposit and kind_pick.selected == 2
-	name_edit.visible = editing
-	kind_pick.visible = mode == "environments" or deposit
-	radius_edit.visible = world or region
-	style_pick.visible = world
-	moon_box.visible = world
-	ring_box.visible = world
-	material_pick.visible = deposit
-	size_edit.visible = deposit
-	units_edit.visible = deposit
-	class_pick.visible = hulk or mode == "npcs"
-	team_pick.visible = mode == "npcs"
-	add_button.visible = editing
-	remove_button.visible = editing
-	restore_button.visible = editing
+	_show("name", editing)
+	_show("kind", mode == "environments" or deposit)
+	_show("radius", world or region)
+	_show("style", world)
+	_show("moon", world)
+	_show("ring", world)
+	_show("material", deposit)
+	_show("size", deposit)
+	_show("units", deposit)
+	_show("class", hulk or mode == "npcs")
+	_show("team", mode == "npcs")
 	search.visible = editing
 	list.visible = editing
-	for node in [email_edit, current_edit, next_edit, confirm_edit, save_button]:
-		node.visible = not editing
+	add_button.get_parent().visible = editing
+	remove_button.get_parent().visible = editing
+	_show("email", not editing)
+	_show("current", not editing)
+	_show("next", not editing)
+	_show("confirm", not editing)
+	account_button.visible = not editing
+	for key in mode_buttons:
+		mode_buttons[key].modulate = Color("f4ecdf") if key == mode else Color("8d8474")
 	_sync_buttons()
+
+
+func _show(key: String, on: bool) -> void:
+	if field_boxes.has(key):
+		field_boxes[key].visible = on
 
 
 func _reload() -> void:
@@ -296,6 +367,8 @@ func _fill() -> void:
 			var title := str(row.name)
 			if row.removed:
 				title = "removed · " + title
+			elif row.edited:
+				title = "edited · " + title
 			elif row.chart:
 				title = "chart · " + title
 			list.add_item("%s  %s" % [title, row.detail])
@@ -320,6 +393,7 @@ func _select(id: String) -> void:
 	if not row.is_empty():
 		map.center = row.pos
 		map.span = minf(map.span, 1800.0)
+		_load_row(row)
 	map.queue_redraw()
 	for i in list.item_count:
 		if str(list.get_item_metadata(i)) == id and not list.is_selected(i):
@@ -330,7 +404,11 @@ func _select(id: String) -> void:
 
 
 func _place(pos: Vector2) -> void:
-	note.text = "Mark at %d, %d. Add writes it onto the chart." % [int(pos.x), int(pos.y)]
+	selected = ""
+	map.selected = ""
+	if list != null:
+		list.deselect_all()
+	note.text = "Mark at %d, %d. Add here writes a new mark. Save changes moves the selected one." % [int(pos.x), int(pos.y)]
 	_sync_buttons()
 
 
@@ -339,6 +417,9 @@ func _sync_buttons() -> void:
 		return
 	add_button.disabled = not map.has_place or mode == "account"
 	var row := _selected_row()
+	var live := not row.is_empty() and not bool(row.get("removed", false))
+	apply_button.disabled = not live
+	kind_pick.disabled = live
 	remove_button.disabled = row.is_empty() or bool(row.get("removed", false))
 	restore_button.disabled = row.is_empty() or not bool(row.get("removed", false))
 
@@ -362,24 +443,46 @@ func _add() -> void:
 		_say("Name the mark first.")
 		return
 	var doc := ReachLedger.chart(Game.defs)
-	var entry := {"id": _fresh(), "name": called, "x": map.place.x, "y": map.place.y}
+	var entry := _entry(called, map.place)
+	entry.id = _fresh()
 	if mode == "environments":
 		entry.kind = "region" if kind_pick.selected == 1 else "world"
-		entry.radius = _typed(radius_edit.text, 360.0 if entry.kind == "region" else 90.0)
-		entry.style = str(style_pick.get_item_metadata(style_pick.selected))
-		entry.moon = moon_box.button_pressed
-		entry.ring = ring_box.button_pressed
 	elif mode == "resources":
 		entry.kind = ["meteor", "wreckage", "derelict"][clampi(kind_pick.selected, 0, 2)]
-		entry.material = str(material_pick.get_item_metadata(material_pick.selected))
-		entry.size = _typed(size_edit.text, 28.0)
-		entry.units = int(_typed(units_edit.text, 3.0))
-		entry.class_id = str(class_pick.get_item_metadata(class_pick.selected))
-	else:
-		entry.class_id = str(class_pick.get_item_metadata(class_pick.selected))
-		entry.team = str(team_pick.get_item_metadata(team_pick.selected))
 	doc[mode].add.append(entry)
+	map.has_place = false
 	_commit(doc, "Added %s." % called)
+
+
+func _apply_edit() -> void:
+	var row := _selected_row()
+	if row.is_empty() or bool(row.removed):
+		_say("Select a live mark first.")
+		return
+	var called := name_edit.text.strip_edges()
+	if called == "":
+		_say("The mark needs a name.")
+		return
+	var at: Vector2 = map.place if map.has_place else row.pos
+	var doc := ReachLedger.chart(Game.defs)
+	var entry := _entry(called, at)
+	entry.id = selected
+	if row.kind == "region" or row.kind == "world":
+		entry.kind = str(row.kind)
+	elif mode == "resources":
+		entry.kind = str(row.kind)
+	if row.chart:
+		var kept: Array = []
+		for old in doc[mode].add:
+			if str(old.id) != selected:
+				kept.append(old)
+		kept.append(entry)
+		doc[mode].add = kept
+	else:
+		entry.erase("id")
+		doc[mode].edits[selected] = entry
+	map.has_place = false
+	_commit(doc, "Saved %s." % called)
 
 
 func _remove() -> void:
@@ -435,6 +538,74 @@ func _save_account() -> void:
 	who.text = ReachLedger.session
 	email_edit.text = ReachLedger.session
 	_say("Account saved on this machine.")
+
+
+func _entry(called: String, at: Vector2) -> Dictionary:
+	var entry := {"name": called, "x": at.x, "y": at.y}
+	if mode == "environments":
+		entry.radius = _typed(radius_edit.text, 360.0 if kind_pick.selected == 1 else 90.0)
+		entry.style = str(style_pick.get_item_metadata(style_pick.selected))
+		entry.moon = moon_box.button_pressed
+		entry.ring = ring_box.button_pressed
+	elif mode == "resources":
+		entry.material = str(material_pick.get_item_metadata(material_pick.selected))
+		entry.size = _typed(size_edit.text, 28.0)
+		entry.units = int(_typed(units_edit.text, 3.0))
+		entry.class_id = str(class_pick.get_item_metadata(class_pick.selected))
+	else:
+		entry.class_id = str(class_pick.get_item_metadata(class_pick.selected))
+		entry.team = str(team_pick.get_item_metadata(team_pick.selected))
+	return entry
+
+
+func _load_row(row: Dictionary) -> void:
+	name_edit.text = str(row.name)
+	if mode == "environments":
+		kind_pick.select(1 if str(row.kind) == "region" else 0)
+		radius_edit.text = str(int(row.radius))
+		_choose(style_pick, str(row.style))
+		moon_box.button_pressed = bool(row.moon)
+		ring_box.button_pressed = bool(row.ring)
+	elif mode == "resources":
+		var kinds := ["meteor", "wreckage", "derelict"]
+		kind_pick.select(maxi(kinds.find(str(row.kind)), 0))
+		_choose(material_pick, str(row.material) if str(row.material) != "" else str(row.style))
+		size_edit.text = str(int(row.get("size", row.radius)))
+		units_edit.text = str(maxi(int(row.units), 1))
+		_choose(class_pick, str(row.class_id) if str(row.class_id) != "" else str(row.team))
+	else:
+		_choose(class_pick, str(row.class_id) if str(row.class_id) != "" else str(row.style))
+		_choose(team_pick, str(row.team) if str(row.team) != "" else str(row.kind))
+
+
+func _choose(option: OptionButton, value: String) -> void:
+	for i in option.item_count:
+		if str(option.get_item_metadata(i)) == value:
+			option.select(i)
+			return
+
+
+func _map_tool(which: String) -> void:
+	if which == "latch":
+		map.jump(map.pocket, 1600.0)
+	elif which == "nest":
+		map.jump(map.nest, 1600.0)
+	elif which == "reach":
+		map.jump(Vector2.ZERO, 10400.0)
+	elif which == "in":
+		map.zoom_about(0.8)
+	elif which == "out":
+		map.zoom_about(1.25)
+	elif which == "rocks":
+		map.show_resources = not map.show_resources
+		map.queue_redraw()
+		_say("Rocks are on the map." if map.show_resources else "Rocks are hidden. Worlds and ships stay.")
+
+
+func _stack(side: Node, title: String, field: Control, key: String) -> void:
+	var box := _labeled(title, field)
+	field_boxes[key] = box
+	side.add_child(box)
 
 
 func _fresh() -> String:
@@ -507,6 +678,7 @@ class MapTiles extends Control:
 	var span := 10400.0
 	var place := Vector2.ZERO
 	var has_place := false
+	var show_resources := true
 	var _drag := false
 	var _press := Vector2.ZERO
 
@@ -538,6 +710,8 @@ class MapTiles extends Control:
 		var best := ""
 		var score := 16.0
 		for row in marks:
+			if not show_resources and str(row.group) == "resources":
+				continue
 			var dist: float = screen.distance_to(_screen(row.pos))
 			if dist < score:
 				score = dist
@@ -590,7 +764,7 @@ class MapTiles extends Control:
 		draw_rect(Rect2(_screen(pocket) - Vector2(4, 4), Vector2(8, 8)), Color("d7e6c8"))
 		draw_circle(_screen(nest), 4.0, Color("ff8770"))
 		for row in marks:
-			if str(row.group) == "resources" and span > 2000.0 and str(row.id) != selected:
+			if str(row.group) == "resources" and (not show_resources or (span > 2000.0 and str(row.id) != selected)):
 				continue
 			var at: Vector2 = _screen(row.pos)
 			var col := Color("f0c27a")
@@ -610,6 +784,17 @@ class MapTiles extends Control:
 			var at := _screen(place)
 			draw_line(at - Vector2(8, 0), at + Vector2(8, 0), Color("f4ecdf"), 1.4)
 			draw_line(at - Vector2(0, 8), at + Vector2(0, 8), Color("f4ecdf"), 1.4)
+		var legend := "Gold world   Rust deposit   Blue patrol   Green Latch   Red nest   Ring is the Slat"
+		draw_string(ThemeDB.fallback_font, Vector2(188, size.y - 18), legend, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("cbb892"))
+
+	func jump(at: Vector2, next_span: float) -> void:
+		center = at
+		span = clampf(next_span, 700.0, 16000.0)
+		queue_redraw()
+
+	func zoom_about(factor: float) -> void:
+		span = clampf(span * factor, 700.0, 16000.0)
+		queue_redraw()
 
 	func _screen(world: Vector2) -> Vector2:
 		var scale := minf(size.x, size.y) / span
