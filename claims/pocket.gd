@@ -319,11 +319,12 @@ static func feed_moth(sim) -> String:
 	if int(sim.player.cargo.get(feed_id, 0)) < 1:
 		return _said(sim, "She wants lamp lichen, and the hold has none.")
 	_take(sim, feed_id, 1)
+	var was := float(moth.hunger)
 	moth.hunger = 0.0
 	moth.warned = false
 	sim.quest_flags["moth_fed"] = true
 	sim.sfx("extract")
-	return _said(sim, "The lamp moth ate. Hunger is back to nothing. She has %.0fs." % float(rules.moth.hunger_seconds))
+	return _said(sim, _fed_line("lamp moth", was, float(rules.moth.hunger_seconds)))
 
 
 static func sow_kiln(sim) -> String:
@@ -381,10 +382,11 @@ static func feed_newt(sim) -> String:
 	if int(sim.player.cargo.get(feed_id, 0)) < 1:
 		return _said(sim, "She wants glasswheat, and the hold has none.")
 	_take(sim, feed_id, 1)
+	var was := float(newt.hunger)
 	newt.hunger = 0.0
 	newt.warned = false
 	sim.sfx("extract")
-	return _said(sim, "The cinder newt ate. Hunger is back to nothing. She has %.0fs." % float(rules.newt.hunger_seconds))
+	return _said(sim, _fed_line("cinder newt", was, float(rules.newt.hunger_seconds)))
 
 
 static func stake_ward(sim) -> String:
@@ -427,10 +429,11 @@ static func feed_animal(sim) -> String:
 	if int(sim.player.cargo.get(feed_id, 0)) < 1:
 		return _said(sim, "She wants ember kale, and the hold has none.")
 	_take(sim, feed_id, 1)
+	var was := float(animal.hunger)
 	animal.hunger = 0.0
 	animal.warned = false
 	sim.sfx("extract")
-	return _said(sim, "The ash hen ate. Hunger is back to nothing. She has %.0fs." % float(rules.animal.hunger_seconds))
+	return _said(sim, _fed_line("ash hen", was, float(rules.animal.hunger_seconds)))
 
 
 static func stake_turret(sim) -> String:
@@ -749,6 +752,13 @@ static func _newt_line(sim, rules: Dictionary) -> String:
 		return "Cinder newt: dead of hunger. Stock another if the dome is live."
 	var left := float(rules.newt.hunger_seconds) - float(newt.hunger)
 	return "Cinder newt: alive. Hunger %.0f / %.0fs. %.0fs until she starves. Feed her glasswheat." % [float(newt.hunger), float(rules.newt.hunger_seconds), left]
+
+
+static func _fed_line(noun: String, hunger: float, span: float) -> String:
+	var note := ""
+	if hunger < 8.0:
+		note = " She was not hungry yet."
+	return "The %s ate. Hunger is back to nothing. She has %.0fs.%s" % [noun, span, note]
 
 
 static func _live(claim: Dictionary) -> bool:

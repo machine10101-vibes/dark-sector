@@ -31,6 +31,9 @@ static func lines(sim, defs: Dictionary) -> Array:
 		var faction: Dictionary = defs.factions[faction_id]
 		var heat := float(sim.heat.get(faction_id, 0.0))
 		var memory: Array = sim.memory.get(faction_id, [])
+		var zone := str(sim.zone_at(sim.player.pos))
+		var cool := _cool_rate(faction_id, zone)
+		var until := heat / cool if cool > 0.01 and heat > 0.5 else 0.0
 		out.append({
 			"name": faction.name,
 			"kind": faction.kind,
@@ -39,5 +42,15 @@ static func lines(sim, defs: Dictionary) -> Array:
 			"heat": heat,
 			"word": word(heat),
 			"memory": memory,
+			"cool": cool,
+			"until": until,
 		})
 	return out
+
+
+static func _cool_rate(faction_id: String, zone: String) -> float:
+	if faction_id == "vellum_compact" and zone == "green":
+		return 0.0
+	if faction_id == "red_keel" and zone == "amber":
+		return 0.0
+	return 3.0 if zone == "dark" else 2.0

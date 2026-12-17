@@ -89,8 +89,11 @@ func read(sim) -> void:
 		var hull := ""
 		if bool(solved.has_hull) and int(solved.max_hp) > 0:
 			hull = "  hull %d/%d" % [int(solved.hp), int(solved.max_hp)]
-		lock_line = "%s  %d m  %s  gun %d%s" % [
-			str(solved.name), int(solved.distance), arc, int(solved.damage), hull,
+		var shots := ""
+		if int(solved.get("shots", 0)) > 0:
+			shots = "  %d shots" % int(solved.shots)
+		lock_line = "%s  %d m  %s  gun %d%s%s" % [
+			str(solved.name), int(solved.distance), arc, int(solved.damage), hull, shots,
 		]
 	queue_redraw()
 

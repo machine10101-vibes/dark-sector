@@ -824,7 +824,10 @@ func _refresh_market() -> void:
 			for mat_id in sim.market.keys():
 				quotes.append("%s %d" % [sim.resource_name(str(mat_id)), PlasmaHarvest.price_of(sim, str(mat_id))])
 			moved = " Board: %s." % ", ".join(quotes)
-		chandlery_note.text = "%s  Purse %d scrip. Rack %d free.%s" % [where, int(sim.player.get("scrip", 0)), PlasmaHarvest.hangar_free(sim), moved]
+		var ease := ""
+		if in_pocket and not sim.market.is_empty():
+			ease = " Quotes ease one point every 8s at the Latch."
+		chandlery_note.text = "%s  Purse %d scrip. Rack %d free.%s%s" % [where, int(sim.player.get("scrip", 0)), PlasmaHarvest.hangar_free(sim), moved, ease]
 	for button in sell_buttons:
 		if not is_instance_valid(button):
 			continue
@@ -1034,8 +1037,13 @@ func _heat_text() -> String:
 	for row in HeatWords.lines(sim, sim.defs):
 		var mem: Array = row.memory
 		var memory := "Memory clear." if mem.is_empty() else "Memory: " + ", ".join(mem)
-		blocks.append("%s  (%s, %s)\nHeat %.0f — %s\n%s\n%s" % [
-			row.name, row.kind, row.temper, row.heat, row.word, row.blurb, memory
+		var pace := "This lane holds the slate."
+		if float(row.get("cool", 0.0)) > 0.01 and float(row.heat) > 0.5:
+			pace = "Cooling %.0f a second. Clean in %.0fs." % [float(row.cool), float(row.until)]
+		elif float(row.get("cool", 0.0)) > 0.01:
+			pace = "Cooling %.0f a second out here." % float(row.cool)
+		blocks.append("%s  (%s, %s)\nHeat %.0f — %s\n%s\n%s\n%s" % [
+			row.name, row.kind, row.temper, row.heat, row.word, pace, row.blurb, memory
 		])
 	blocks.append("Inside Hollow Latch, a pardon costs 3 scrip for each point of heat. Memory stays on the slate.")
 	blocks.append("Rule layers share one slate for a human agent or an NPC. Controller is a field, not a second health bar.")

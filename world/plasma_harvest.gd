@@ -213,6 +213,24 @@ static func sell(sim, mat_id: String) -> String:
 	return ""
 
 
+static func settle_market(sim, dt: float) -> void:
+	if not _ready(sim) or not PocketRules.in_pocket(sim):
+		return
+	sim.market_clock = float(sim.market_clock) + dt
+	if float(sim.market_clock) < 8.0:
+		return
+	sim.market_clock = float(sim.market_clock) - 8.0
+	var eased := false
+	for key in sim.market.keys():
+		var shift := int(sim.market[key])
+		if shift == 0:
+			continue
+		sim.market[key] = shift - (1 if shift > 0 else -1)
+		eased = true
+	if eased:
+		sim.say("The chandlery eases one point toward the old quotes.")
+
+
 static func price_of(sim, mat_id: String) -> int:
 	if not _ready(sim):
 		return 0

@@ -36,6 +36,7 @@ var memory: Dictionary = {}
 var heat_log: Array = []
 var quest_flags: Dictionary = {}
 var market: Dictionary = {}
+var market_clock := 0.0
 var claim: Dictionary = {}
 var lines: Array = []
 var banner = ""
@@ -100,6 +101,7 @@ func new_game(class_id: String) -> void:
 	_spawn_factions()
 	quest_flags = {"origin_%s" % class_id: "dormant"}
 	market = {}
+	market_clock = 0.0
 	claim = PocketRules.blank()
 	say("You have the %s, callsign %s." % [hull.class_name, hull.callsign])
 	say("Hollow Latch is under the keel. Cinder is the near rust world. Red Keel hunts the Slat. Vellum Compact owns the pale world — the green lane remembers guns.")
@@ -130,10 +132,11 @@ func _cool_heat(dt: float) -> void:
 	if not bool(player.get("alive", false)):
 		return
 	var zone := zone_at(player.pos)
+	var rate := 3.0 if zone == "dark" else 2.0
 	if zone != "green":
-		heat["vellum_compact"] = maxf(0.0, float(heat.get("vellum_compact", 0.0)) - 2.0 * dt)
+		heat["vellum_compact"] = maxf(0.0, float(heat.get("vellum_compact", 0.0)) - rate * dt)
 	if zone != "amber":
-		heat["red_keel"] = maxf(0.0, float(heat.get("red_keel", 0.0)) - 2.0 * dt)
+		heat["red_keel"] = maxf(0.0, float(heat.get("red_keel", 0.0)) - rate * dt)
 
 
 func zone_at(pos: Vector2) -> String:
@@ -505,7 +508,13 @@ func try_extract(planet_id: String) -> String:
 	deposits[planet_id] = int(deposits[planet_id]) - 1
 	var res: Dictionary = body.resource
 	_add_cargo(str(res.id), 1)
-	say("%s aboard from %s. %d left in the seam." % [res.name, body.name, int(deposits[planet_id])])
+	var took := 1
+	if int(deposits[planet_id]) >= 4 and Fit.cargo_used(player) < int(stats.cargo_cap):
+		deposits[planet_id] = int(deposits[planet_id]) - 1
+		_add_cargo(str(res.id), 1)
+		took = 2
+	var crates: String = str(res.name) if took == 1 else "2 %s" % str(res.name)
+	say("%s aboard from %s. %d left in the seam." % [crates, body.name, int(deposits[planet_id])])
 	sfx("extract")
 	if bool(body.protected):
 		Ownership.add_heat(self, "vellum_compact", 28.0, "harvested_protected", player.agent_id)
@@ -596,7 +605,7 @@ func cycle_target() -> void:
 		return player.pos.distance_to(a.pos) < player.pos.distance_to(b.pos)
 	)
 	if ranked.is_empty():
-		say("No hostile inside sensor range.")
+		say("No contact inside sensor range.")
 		return
 	var index := 0
 	if str(focus.get("kind", "")) == "actor":
@@ -605,6 +614,7 @@ func cycle_target() -> void:
 				index = (i + 1) % ranked.size()
 				break
 	lock_actor(str(ranked[index].id))
+	say("Contact %d of %d." % [index + 1, ranked.size()])
 
 
 func lock_actor(id: String) -> void:
@@ -663,6 +673,7 @@ func solution() -> Dictionary:
 		"max_hp": max_hp,
 		"has_hull": str(focus.get("kind", "")) in ["actor", "keel"] or focus.has("hp"),
 		"closing": closing,
+		"shots": int(ceil(float(hp) / float(gun.damage))) if float(gun.damage) > 0.0 and hp > 0 else 0,
 	}
 
 
@@ -818,6 +829,7 @@ func to_dict() -> Dictionary:
 		"heat_log": heat_log.duplicate(true),
 		"quest_flags": quest_flags.duplicate(true),
 		"market": market.duplicate(true),
+		"market_clock": market_clock,
 		"claim": claim.duplicate(true),
 		"lines": lines.duplicate(true),
 		"banner": banner,
@@ -868,6 +880,7 @@ func from_dict(data: Dictionary) -> void:
 	market = data.get("market", {}).duplicate(true)
 	for key in market.keys():
 		market[key] = int(market[key])
+	market_clock = float(data.get("market_clock", 0.0))
 	claim = PocketRules.normalize(data.claim.duplicate(true))
 	lines = data.get("lines", []).duplicate(true)
 	banner = str(data.get("banner", ""))
@@ -945,6 +958,7 @@ func _step(dt: float, cmd: Dictionary) -> void:
 	_track_focus()
 	PlasmaHarvest.step(self, dt)
 	_cool_heat(dt)
+	PlasmaHarvest.settle_market(self, dt)
 	for line in lines:
 		line.age = float(line.age) + dt
 	var fresh: Array = []
@@ -972,12 +986,13 @@ func _step_player(dt: float, cmd: Dictionary) -> void:
 	var retro = float(cmd.get("retro", 0.0))
 	var strafe = float(cmd.get("strafe", 0.0))
 	player.thrusting = thrust > 0.0
+	var burden := 0.82 if bool(stats.keel_warn) else 1.0
 	if thrust > 0.0:
-		player.vel += forward * float(stats.accel) * dt
+		player.vel += forward * float(stats.accel) * burden * dt
 	if retro > 0.0:
-		player.vel -= forward * float(stats.accel) * 0.62 * dt
+		player.vel -= forward * float(stats.accel) * 0.62 * burden * dt
 	if absf(strafe) > 0.0:
-		player.vel += forward.orthogonal() * float(stats.strafe_accel) * strafe * dt
+		player.vel += forward.orthogonal() * float(stats.strafe_accel) * strafe * burden * dt
 	player.vel *= 1.0 - float(stats.damp) * dt
 	if player.vel.length() > float(stats.vmax):
 		player.vel = player.vel.limit_length(float(stats.vmax))
