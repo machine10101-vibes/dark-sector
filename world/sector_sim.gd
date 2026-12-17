@@ -126,6 +126,16 @@ func install(module_id: String) -> Dictionary:
 	return result
 
 
+func _cool_heat(dt: float) -> void:
+	if not bool(player.get("alive", false)):
+		return
+	var zone := zone_at(player.pos)
+	if zone != "green":
+		heat["vellum_compact"] = maxf(0.0, float(heat.get("vellum_compact", 0.0)) - 2.0 * dt)
+	if zone != "amber":
+		heat["red_keel"] = maxf(0.0, float(heat.get("red_keel", 0.0)) - 2.0 * dt)
+
+
 func zone_at(pos: Vector2) -> String:
 	var vellum = planet("vellum")
 	if vellum != null and pos.distance_to(vellum.pos) <= float(defs.system.zones.green.radius):
@@ -465,8 +475,22 @@ func reveal_layer(planet_id: String, layer_name: String) -> bool:
 		if not bool(dossier.layers[key].known):
 			done = false
 			break
+	var was_done := bool(dossier.complete)
 	dossier.complete = done
+	if done and not was_done:
+		_pay_stipend(planet_id)
 	return true
+
+
+func _pay_stipend(planet_id: String) -> void:
+	var key := "stipend_%s" % planet_id
+	if bool(quest_flags.get(key, false)):
+		return
+	quest_flags[key] = true
+	player.scrip = int(player.get("scrip", 0)) + 15
+	var body = planet(planet_id)
+	var name := planet_id if body == null else str(body.name)
+	say("%s dossier sealed. The Latch posts 15 scrip." % name)
 
 
 func try_extract(planet_id: String) -> String:
@@ -919,6 +943,7 @@ func _step(dt: float, cmd: Dictionary) -> void:
 	hover = point_at(aim)
 	_track_focus()
 	PlasmaHarvest.step(self, dt)
+	_cool_heat(dt)
 	for line in lines:
 		line.age = float(line.age) + dt
 	var fresh: Array = []

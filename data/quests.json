@@ -121,5 +121,41 @@
         "line": "A fed lamp moth. The lee of the dome keeps her."
       }
     }
+  },
+  "glass_tithe": {
+    "id": "glass_tithe",
+    "kind": "authored",
+    "ship": "",
+    "title": "The Glass Tithe",
+    "state": "dormant",
+    "summary": "The kiln under the dome will take glasswheat. The Latch buys the first cutting as a tithe.",
+    "steps": [
+      {
+        "text": "Plant a Claim Core inside Hollow Latch.",
+        "done": "The stake is live. The kiln can take glasswheat.",
+        "need": { "claim": "core" }
+      },
+      {
+        "text": "Sow glasswheat in the kiln.",
+        "done": "Glasswheat is in the kiln. Cut it and sell it at the Latch.",
+        "need": { "flag": "kiln_sown" }
+      },
+      {
+        "text": "Sell glasswheat to the Hollow Latch chandlery.",
+        "done": "The tithe is on the board.",
+        "need": { "flag": "tithe_sold" }
+      }
+    ],
+    "reward": {
+      "say": "The Glass Tithe is paid. Twenty-eight scrip, and a glass mark hangs off the Latch.",
+      "line": "Glass mark off the Latch. Purse paid 28 scrip.",
+      "scrip": 28,
+      "beacon": {
+        "name": "Glass mark",
+        "at": "pocket",
+        "offset": [-140, 90],
+        "line": "The first glasswheat tithe."
+      }
+    }
   }
 }

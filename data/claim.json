@@ -44,6 +44,25 @@
     "feed_id": "lamp_lichen",
     "hunger_seconds": 18
   },
+  "kiln": {
+    "id": "glasswheat",
+    "name": "Glasswheat",
+    "climate": "kiln-glass",
+    "grow_seconds": 12,
+    "yield_id": "glasswheat",
+    "yield_name": "Glasswheat"
+  },
+  "newt": {
+    "id": "cinder_newt",
+    "name": "Cinder newt",
+    "cost": { "cinder_ore": 1 },
+    "feed_id": "glasswheat",
+    "hunger_seconds": 16
+  },
+  "ward": {
+    "name": "Lamp ward",
+    "cost": { "lamp_lichen": 1 }
+  },
   "defense": {
     "name": "Stake turret",
     "cost": { "salvage_parts": 1 },
@@ -56,6 +75,7 @@
   "goods": {
     "claim_core": "Claim Core",
     "ember_kale": "Ember kale",
-    "lamp_lichen": "Lamp lichen"
+    "lamp_lichen": "Lamp lichen",
+    "glasswheat": "Glasswheat"
   }
 }

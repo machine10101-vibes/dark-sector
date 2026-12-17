@@ -18,6 +18,8 @@ var station: MeshInstance3D
 var soot := StandardMaterial3D.new()
 var signal_lamp := StandardMaterial3D.new()
 var lichen_glow := StandardMaterial3D.new()
+var kiln_glow := StandardMaterial3D.new()
+var newt_glow := StandardMaterial3D.new()
 var plume := CylinderMesh.new()
 var flames := {}
 
@@ -121,7 +123,14 @@ func build(sim) -> void:
 	docks.hen = _instance(docks.dome, model("ash_hen"), Vector3(1.8, 4.2, 1), 0.52)
 	docks.lichen = _instance(docks.dome, model("ember_kale"), Vector3(-1.1, 4.2, -1.5), 0.34)
 	docks.moth = _instance(docks.dome, model("ash_hen"), Vector3(0.2, 5.6, -0.4), 0.22)
+	docks.kiln = _instance(docks.dome, model("ember_kale"), Vector3(0.2, 4.2, -1.6), 0.34)
+	docks.newt = _instance(docks.dome, model("ash_hen"), Vector3(1.4, 5.5, -0.2), 0.2)
+	var ward_mesh := SphereMesh.new()
+	docks.ward = _instance(docks.dome, ward_mesh, Vector3(0, 6.4, 0), 0.28)
 	lichen_glow.albedo_color = Color("d7b4ff")
+	kiln_glow.albedo_color = Color("ffb060")
+	newt_glow.albedo_color = Color("e07a3a")
+	ward_mesh.material = lichen_glow
 	var beacon := SphereMesh.new()
 	beacon.material = signal_lamp
 	_instance(station, beacon, Vector3(0, 25, 0), 0.75)
@@ -171,11 +180,21 @@ func _homestead(sim) -> void:
 	docks.lichen.scale = Vector3.ONE * (0.46 if shade.get("ready", false) else 0.24)
 	var moth: Dictionary = claim.get("moth", {})
 	docks.moth.visible = moth.get("id", "") != ""
+	var kiln: Dictionary = claim.get("kiln", {})
+	docks.kiln.visible = kiln.get("id", "") != ""
+	docks.kiln.scale = Vector3.ONE * (0.46 if kiln.get("ready", false) else 0.24)
+	var newt: Dictionary = claim.get("newt", {})
+	docks.newt.visible = newt.get("id", "") != ""
+	docks.ward.visible = bool(claim.get("defense", {}).get("ward", false))
 	for key in docks:
-		var cold: bool = claim.get("frozen", false) or (key == "hen" and not animal.get("alive", false)) or (key == "moth" and not moth.get("alive", false))
+		var cold: bool = claim.get("frozen", false) or (key == "hen" and not animal.get("alive", false)) or (key == "moth" and not moth.get("alive", false)) or (key == "newt" and not newt.get("alive", false))
 		docks[key].material_override = soot if cold else null
 	if docks.lichen.visible and not claim.get("frozen", false):
 		docks.lichen.material_override = lichen_glow
+	if docks.kiln.visible and not claim.get("frozen", false):
+		docks.kiln.material_override = kiln_glow
+	if docks.newt.visible and bool(newt.get("alive", false)) and not claim.get("frozen", false):
+		docks.newt.material_override = newt_glow
 	signal_lamp.albedo_color = Color("ff3c21") if sin(sim.time * 4) > 0.4 else Color("672018")
 
 
