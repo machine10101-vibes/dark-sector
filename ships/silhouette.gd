@@ -8,6 +8,13 @@ const TRAFFIC := {
 	"cutter": ["cutter", "cutter_53"],
 	"skiff": ["skiff", "skiff_18", "skiff_19"],
 }
+# Forward deck shoes: local X, height, starboard offset and uniform scale.
+const SPINES := {
+	"vesper": Vector4(22, 4.6, 6.2, 0.96),
+	"anvil": Vector4(15, 6.6, 12, 0.76),
+	"kestrel": Vector4(24, 6.0, 6.2, 0.94),
+}
+const UNDER_DECK := ["plate", "composite", "sponson"]
 static var catalog: Dictionary = Serde.load_json(ART + "fleet.json")
 static var _textures: Dictionary = {}
 
@@ -47,20 +54,52 @@ static func _rect(id: String) -> Rect2:
 	return Rect2(b[0], b[1], b[2], b[3])
 
 
-static func _mount(id: String, shape: String) -> Vector2:
+static func fitting_id(id: String, shape: String) -> String:
+	# The belt lengths, plate counts and liveries differ, not just the beam.
+	var variant := id + "_" + shape
+	return variant if catalog.has(variant) else shape
+
+
+static func mount(id: String, shape: String) -> Transform3D:
+	if shape in ["coil", "lance"] and SPINES.has(id):
+		var seat: Vector4 = SPINES[id]
+		return Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * seat.w), Vector3(seat.x, seat.y, seat.z))
 	if shape == "booster":
-		return Vector2(catalog[id].jets[0][0], 0)
-	return Vector2.ZERO
+		# Align the pair with the outboard bells, not the longest engine.
+		var outer: Array = catalog[id].jets[0]
+		for jet in catalog[id].jets:
+			if absf(jet[1]) > absf(outer[1]):
+				outer = jet
+		var scale := absf(outer[1]) / absf(catalog.booster.jets[0][1])
+		return Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * scale), Vector3(outer[0], 0, 0))
+	return Transform3D.IDENTITY
+
+
+static func exhaust_seats(id: String, shapes: Array) -> Array:
+	if not shapes.has("booster"):
+		return catalog[id].jets
+	var transform := mount(id, "booster")
+	var scale := transform.basis.get_scale().x
+	var seats := []
+	for jet in catalog.booster.jets:
+		seats.append([transform.origin.x + jet[0] * scale, jet[1] * scale, jet[2] * scale])
+	# The Needle and Barn still have working inboard drives.
+	for jet in catalog[id].jets:
+		if absf(jet[1]) < absf(seats[0][1]):
+			seats.append(jet)
+	return seats
+
+
+static func warm_jet(id: String, jet: Array) -> bool:
+	return id.begins_with("skiff") or (id == "anvil" and jet in catalog[id].jets)
 
 
 static func _fitting(id: String, shape: String) -> Rect2:
-	var rect := _rect(shape)
-	# The wide hauler carries its belt outboard of the container racks.
-	if id == "anvil" and shape in ["plate", "composite"]:
-		rect.position.y *= 1.35
-		rect.size.y *= 1.35
-	rect.position += _mount(id, shape)
-	return rect
+	var rect := _rect(fitting_id(id, shape))
+	var transform := mount(id, shape)
+	var scale := transform.basis.get_scale().x
+	var offset := Vector2(transform.origin.x, transform.origin.z)
+	return Rect2(rect.position * scale + offset, rect.size * scale)
 
 
 static func bounds(id: String, shapes: Array = []) -> Rect2:
@@ -85,16 +124,15 @@ static func draw(ci: CanvasItem, origin: Vector2, rot: float, id: String, shapes
 	var wear := clampf(1.0 - hp_ratio, 0, 1)
 	var paint := Color.WHITE.lerp(Color("956859"), wear * wear) * tint
 	if thrusting:
-		var drive := "booster" if shapes.has("booster") else id
-		_exhaust(ci, drive, _mount(id, drive))
+		_exhaust(ci, id, shapes)
 	# Keep the deck, yard fittings and engines visible regardless of build order.
 	for shape in shapes:
-		if shape in ["plate", "composite"]:
-			ci.draw_texture_rect(texture(shape), _fitting(id, shape), false, paint)
+		if shape in UNDER_DECK:
+			ci.draw_texture_rect(texture(fitting_id(id, shape)), _fitting(id, shape), false, paint)
 	ci.draw_texture_rect(texture(id), _rect(id), false, paint)
 	for shape in shapes:
-		if shape not in ["plate", "composite"]:
-			ci.draw_texture_rect(texture(shape), _fitting(id, shape), false, paint)
+		if shape not in UNDER_DECK:
+			ci.draw_texture_rect(texture(fitting_id(id, shape)), _fitting(id, shape), false, paint)
 	if hp_ratio < 0.72:
 		var size := _rect(id).size
 		var crack := PackedVector2Array()
@@ -105,11 +143,11 @@ static func draw(ci: CanvasItem, origin: Vector2, rot: float, id: String, shapes
 	ci.draw_set_transform(Vector2.ZERO)
 
 
-static func _exhaust(ci: CanvasItem, id: String, offset: Vector2) -> void:
+static func _exhaust(ci: CanvasItem, id: String, shapes: Array) -> void:
 	var pulse := 1.0 + sin(Time.get_ticks_msec() * 0.035) * 0.09
-	var color := Color("ff813e") if id.begins_with("skiff") or id == "anvil" else Color("52cfff")
-	for jet in catalog[id].jets:
-		var center := Vector2(jet[0], jet[1]) + offset
+	for jet in exhaust_seats(id, shapes):
+		var color := Color("ff813e") if warm_jet(id, jet) else Color("52cfff")
+		var center := Vector2(jet[0], jet[1])
 		var r := float(jet[2])
 		var tail := Vector2.LEFT * r * pulse * 6.0
 		for layer in 3:

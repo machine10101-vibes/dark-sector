@@ -19,6 +19,7 @@ var font: Font
 
 func _ready() -> void:
 	font = ThemeDB.fallback_font
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	mouse_filter = Control.MOUSE_FILTER_STOP
 
 
@@ -35,11 +36,14 @@ func read(sim) -> void:
 	modules = []
 	for module_id in sim.player.get("modules", []):
 		var spec: Dictionary = sim.defs.modules.get(module_id, {})
+		var shape := str(spec.get("shape", ""))
+		var art := Silhouette.fitting_id(sim.player.class_id, shape)
 		modules.append({
 			"id": str(module_id),
 			"name": str(spec.get("name", module_id)),
 			"value": _module_value(spec),
-			"texture": _art(str(module_id)),
+			"shape": shape,
+			"texture": Silhouette.texture(art) if Silhouette.catalog.has(art) else null,
 		})
 	cargo = []
 	for goods_id in sim.player.cargo.keys():
@@ -180,6 +184,27 @@ func _chip(rect: Rect2, text: String, action: String, id: String) -> void:
 	slots.append({"rect": rect, "action": action, "id": id})
 
 
+func _module_icon(center: Vector2, shape: String, image: Texture2D) -> void:
+	# Show one pod or a section of a long spine rather than squeezing both
+	# flanks and the empty space between them into a square.
+	var source := Rect2(Vector2.ZERO, image.get_size())
+	match shape:
+		"mast", "coil", "lance":
+			source.size.x = source.size.y * 2.7
+		"plate", "composite":
+			source.position.x = source.size.x * 0.32
+			source.size.x *= 0.38
+			source.size.y = source.size.x * 0.65
+		"booster":
+			source.size.y *= 0.33
+		"sponson":
+			source.size.y *= 0.4
+		"blister":
+			source.size.y = source.size.x * 0.87
+	var extent := source.size * minf(36.0 / source.size.x, 27.0 / source.size.y)
+	draw_texture_rect_region(image, Rect2(center - extent * 0.5, extent), source)
+
+
 func _modules(origin: Vector2) -> void:
 	for i in 8:
 		var col := i % 4
@@ -193,7 +218,7 @@ func _modules(origin: Vector2) -> void:
 			var spec: Dictionary = modules[i]
 			var image: Texture2D = spec.texture
 			if image != null:
-				draw_texture_rect(image, Rect2(center - Vector2(16, 16), Vector2(32, 32)), false)
+				_module_icon(center, spec.shape, image)
 			var value := str(spec.value)
 			if value != "":
 				draw_string(font, rect.position + Vector2(4, rect.size.y - 2), value, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("e6d7bf"))
