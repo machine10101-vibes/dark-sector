@@ -12,6 +12,8 @@ var note: Label
 var who: Label
 var search: LineEdit
 var name_edit: LineEdit
+var x_edit: LineEdit
+var y_edit: LineEdit
 var radius_edit: LineEdit
 var size_edit: LineEdit
 var units_edit: LineEdit
@@ -31,6 +33,12 @@ var apply_button: Button
 var remove_button: Button
 var restore_button: Button
 var account_button: Button
+var copy_button: Button
+var undo_button: Button
+var rocks_button: Button
+var tally: Label
+var undo_doc: Dictionary = {}
+var has_undo := false
 var mode_buttons := {}
 var field_boxes := {}
 var mode := "environments"
@@ -151,6 +159,20 @@ func _build_work() -> void:
 	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	back.pressed.connect(func(): closed.emit())
 	header.add_child(back)
+	var tools := HBoxContainer.new()
+	tools.add_theme_constant_override("separation", 6)
+	work.add_child(tools)
+	for pair in [["Latch", "latch"], ["Nest", "nest"], ["Whole Reach", "reach"], ["Zoom in", "in"], ["Zoom out", "out"], ["Hide rocks", "rocks"], ["Undo", "undo"]]:
+		var tool := ThemeKit.button(pair[0])
+		tool.custom_minimum_size = Vector2(96, 32)
+		tool.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		tool.pressed.connect(_map_tool.bind(pair[1]))
+		tools.add_child(tool)
+		if pair[1] == "rocks":
+			rocks_button = tool
+		elif pair[1] == "undo":
+			undo_button = tool
+			undo_button.disabled = true
 	var body := HBoxContainer.new()
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_theme_constant_override("separation", 12)
@@ -158,22 +180,18 @@ func _build_work() -> void:
 	map = MapTiles.new()
 	map.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	map.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	map.clip_contents = true
 	map.picked.connect(_select)
 	map.placed.connect(_place)
 	body.add_child(map)
-	var tools := VBoxContainer.new()
-	tools.position = Vector2(12, 12)
-	tools.custom_minimum_size = Vector2(168, 0)
-	map.add_child(tools)
-	for pair in [["Latch", "latch"], ["Nest", "nest"], ["Whole Reach", "reach"], ["Zoom in", "in"], ["Zoom out", "out"], ["Rocks", "rocks"]]:
-		var button := ThemeKit.button(pair[0])
-		button.custom_minimum_size = Vector2(148, 32)
-		button.pressed.connect(_map_tool.bind(pair[1]))
-		tools.add_child(button)
+	var side_panel := PanelContainer.new()
+	side_panel.custom_minimum_size = Vector2(400, 0)
+	side_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_child(side_panel)
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(400, 0)
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body.add_child(scroll)
+	side_panel.add_child(scroll)
 	var side := VBoxContainer.new()
 	side.custom_minimum_size = Vector2(376, 0)
 	side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -182,6 +200,8 @@ func _build_work() -> void:
 	search = _line("Search this list", false)
 	search.text_changed.connect(func(_t): _fill())
 	side.add_child(search)
+	tally = ThemeKit.label("", 13, Color("b7ab96"))
+	side.add_child(tally)
 	list = ItemList.new()
 	list.custom_minimum_size = Vector2(0, 120)
 	list.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -189,6 +209,10 @@ func _build_work() -> void:
 	side.add_child(list)
 	side.add_child(ThemeKit.label("Inspector", 16, Color("f4ecdf")))
 	name_edit = _line("Name", false)
+	x_edit = _line("X", false)
+	y_edit = _line("Y", false)
+	x_edit.text = "0"
+	y_edit.text = "0"
 	radius_edit = _line("Radius in metres", false)
 	radius_edit.text = "90"
 	size_edit = _line("Size in metres", false)
@@ -224,6 +248,11 @@ func _build_work() -> void:
 	ring_box.text = "Rings"
 	kind_pick.item_selected.connect(func(_i): _sync_form())
 	_stack(side, "Name", name_edit, "name")
+	var coords := HBoxContainer.new()
+	coords.add_theme_constant_override("separation", 6)
+	coords.add_child(x_edit)
+	coords.add_child(y_edit)
+	_stack(side, "Position", coords, "position")
 	_stack(side, "Kind", kind_pick, "kind")
 	_stack(side, "Radius", radius_edit, "radius")
 	_stack(side, "Surface", style_pick, "style")
@@ -248,9 +277,12 @@ func _build_work() -> void:
 	side.add_child(second)
 	remove_button = ThemeKit.button("Remove")
 	remove_button.pressed.connect(_remove)
+	copy_button = ThemeKit.button("Duplicate")
+	copy_button.pressed.connect(_duplicate)
 	restore_button = ThemeKit.button("Restore")
 	restore_button.pressed.connect(_restore)
 	second.add_child(remove_button)
+	second.add_child(copy_button)
 	second.add_child(restore_button)
 	email_edit = _line("Email", false)
 	current_edit = _line("Current password", true)
@@ -263,7 +295,7 @@ func _build_work() -> void:
 	account_button = ThemeKit.button("Save account")
 	account_button.pressed.connect(_save_account)
 	side.add_child(account_button)
-	note = ThemeKit.label("Click empty dark to drop a mark. Click a dot to inspect it. Drag to pan. Wheel to zoom.", 13, Color("cbb892"))
+	note = ThemeKit.label("Click a dot to inspect it. Click empty dark, or type X and Y, then Add or Save. Drag pans. The wheel zooms.", 13, Color("cbb892"))
 	side.add_child(note)
 	side.move_child(add_button.get_parent(), 2)
 	side.move_child(remove_button.get_parent(), 3)
@@ -310,6 +342,7 @@ func _sync_form() -> void:
 	var deposit := mode == "resources"
 	var hulk := deposit and kind_pick.selected == 2
 	_show("name", editing)
+	_show("position", editing)
 	_show("kind", mode == "environments" or deposit)
 	_show("radius", world or region)
 	_show("style", world)
@@ -355,26 +388,26 @@ func _fill() -> void:
 	map.nest = view.nest
 	map.slat = float(view.slat)
 	map.selected = selected
-	var query := search.text.strip_edges().to_lower()
+	var pool: Array = view[mode] if view.has(mode) else []
 	for group in ["environments", "resources", "npcs"]:
 		for row in view[group]:
 			map.marks.append(row)
-			if group != mode:
-				continue
-			var blob := ("%s %s %s" % [row.name, row.id, row.detail]).to_lower()
-			if query != "" and blob.find(query) < 0:
-				continue
-			var title := str(row.name)
-			if row.removed:
-				title = "removed · " + title
-			elif row.edited:
-				title = "edited · " + title
-			elif row.chart:
-				title = "chart · " + title
-			list.add_item("%s  %s" % [title, row.detail])
-			list.set_item_metadata(list.item_count - 1, row.id)
-			if str(row.id) == selected:
-				list.select(list.item_count - 1)
+	var picked: Dictionary = ReachLedger.pick_list(pool, search.text, 28)
+	tally.text = "Showing %d of %d." % [picked.rows.size(), int(picked.total)]
+	if picked.rows.size() < int(picked.total):
+		tally.text += " Search finds the rest."
+	for row in picked.rows:
+		var title := str(row.name)
+		if row.removed:
+			title = "removed · " + title
+		elif row.edited:
+			title = "edited · " + title
+		elif row.chart:
+			title = "chart · " + title
+		list.add_item("%s  %s" % [title, row.detail])
+		list.set_item_metadata(list.item_count - 1, row.id)
+		if str(row.id) == selected:
+			list.select(list.item_count - 1)
 	map.queue_redraw()
 	filling = false
 	_sync_buttons()
@@ -404,10 +437,8 @@ func _select(id: String) -> void:
 
 
 func _place(pos: Vector2) -> void:
-	selected = ""
-	map.selected = ""
-	if list != null:
-		list.deselect_all()
+	x_edit.text = str(int(pos.x))
+	y_edit.text = str(int(pos.y))
 	note.text = "Mark at %d, %d. Add here writes a new mark. Save changes moves the selected one." % [int(pos.x), int(pos.y)]
 	_sync_buttons()
 
@@ -415,10 +446,12 @@ func _place(pos: Vector2) -> void:
 func _sync_buttons() -> void:
 	if add_button == null:
 		return
-	add_button.disabled = not map.has_place or mode == "account"
+	add_button.disabled = mode == "account" or not _coords_typed()
 	var row := _selected_row()
 	var live := not row.is_empty() and not bool(row.get("removed", false))
 	apply_button.disabled = not live
+	copy_button.disabled = not live
+	undo_button.disabled = not has_undo
 	kind_pick.disabled = live
 	remove_button.disabled = row.is_empty() or bool(row.get("removed", false))
 	restore_button.disabled = row.is_empty() or not bool(row.get("removed", false))
@@ -435,15 +468,15 @@ func _selected_row() -> Dictionary:
 
 
 func _add() -> void:
-	if not map.has_place:
-		_say("Click a tile first.")
-		return
 	var called := name_edit.text.strip_edges()
 	if called == "":
 		_say("Name the mark first.")
 		return
+	if not _coords_typed():
+		_say("Type an X and a Y, or click the map.")
+		return
 	var doc := ReachLedger.chart(Game.defs)
-	var entry := _entry(called, map.place)
+	var entry := _entry(called, _aim(map.place))
 	entry.id = _fresh()
 	if mode == "environments":
 		entry.kind = "region" if kind_pick.selected == 1 else "world"
@@ -463,7 +496,7 @@ func _apply_edit() -> void:
 	if called == "":
 		_say("The mark needs a name.")
 		return
-	var at: Vector2 = map.place if map.has_place else row.pos
+	var at := _aim(row.pos)
 	var doc := ReachLedger.chart(Game.defs)
 	var entry := _entry(called, at)
 	entry.id = selected
@@ -514,11 +547,46 @@ func _restore() -> void:
 	_commit(doc, "Restored %s." % row.name)
 
 
+func _duplicate() -> void:
+	var row := _selected_row()
+	if row.is_empty() or bool(row.removed):
+		_say("Select a live mark first.")
+		return
+	var called := name_edit.text.strip_edges()
+	if called == "":
+		called = str(row.name)
+	var doc := ReachLedger.chart(Game.defs)
+	var entry := _entry("%s copy" % called, _aim(row.pos) + Vector2(180, 140))
+	entry.id = _fresh()
+	if mode == "environments" or mode == "resources":
+		entry.kind = str(row.kind)
+	doc[mode].add.append(entry)
+	_commit(doc, "Duplicated %s." % called)
+
+
+func _undo() -> void:
+	if not has_undo:
+		return
+	var err := ReachLedger.commit(Game.defs, undo_doc)
+	has_undo = false
+	undo_button.disabled = true
+	if err != "":
+		_say(err)
+		return
+	_say("Undid the last chart edit.")
+	_fill()
+	changed.emit()
+
+
 func _commit(doc: Dictionary, done: String) -> void:
+	var prior: Dictionary = ReachLedger.chart(Game.defs).duplicate(true)
 	var err := ReachLedger.commit(Game.defs, doc)
 	if err != "":
 		_say(err)
 		return
+	undo_doc = prior
+	has_undo = true
+	undo_button.disabled = false
 	_say(done)
 	_fill()
 	changed.emit()
@@ -538,6 +606,16 @@ func _save_account() -> void:
 	who.text = ReachLedger.session
 	email_edit.text = ReachLedger.session
 	_say("Account saved on this machine.")
+
+
+func _coords_typed() -> bool:
+	return x_edit.text.is_valid_float() and y_edit.text.is_valid_float()
+
+
+func _aim(fallback: Vector2) -> Vector2:
+	if not _coords_typed():
+		return fallback
+	return Vector2(clampf(float(x_edit.text), -12000.0, 12000.0), clampf(float(y_edit.text), -12000.0, 12000.0))
 
 
 func _entry(called: String, at: Vector2) -> Dictionary:
@@ -560,6 +638,8 @@ func _entry(called: String, at: Vector2) -> Dictionary:
 
 func _load_row(row: Dictionary) -> void:
 	name_edit.text = str(row.name)
+	x_edit.text = str(int(row.pos.x))
+	y_edit.text = str(int(row.pos.y))
 	if mode == "environments":
 		kind_pick.select(1 if str(row.kind) == "region" else 0)
 		radius_edit.text = str(int(row.radius))
@@ -598,8 +678,11 @@ func _map_tool(which: String) -> void:
 		map.zoom_about(1.25)
 	elif which == "rocks":
 		map.show_resources = not map.show_resources
+		rocks_button.text = "Show rocks" if not map.show_resources else "Hide rocks"
 		map.queue_redraw()
 		_say("Rocks are on the map." if map.show_resources else "Rocks are hidden. Worlds and ships stay.")
+	elif which == "undo":
+		_undo()
 
 
 func _stack(side: Node, title: String, field: Control, key: String) -> void:
@@ -764,9 +847,13 @@ class MapTiles extends Control:
 		draw_rect(Rect2(_screen(pocket) - Vector2(4, 4), Vector2(8, 8)), Color("d7e6c8"))
 		draw_circle(_screen(nest), 4.0, Color("ff8770"))
 		for row in marks:
-			if str(row.group) == "resources" and (not show_resources or (span > 2000.0 and str(row.id) != selected)):
+			var keep := str(row.id) == selected or bool(row.get("chart", false)) or bool(row.get("edited", false))
+			if str(row.group) == "resources" and (not show_resources or (span > 2600.0 and not keep)):
 				continue
 			var at: Vector2 = _screen(row.pos)
+			if str(row.group) == "environments" and (str(row.kind) == "region" or str(row.id) == selected):
+				var ring := Color("8aa896") if str(row.kind) == "region" else Color("f0c27a")
+				draw_arc(at, maxf(6.0, _pixels(float(row.radius))), 0, TAU, 48, ring, 1.3, true)
 			var col := Color("f0c27a")
 			if str(row.group) == "resources":
 				col = Color("d2652e")
@@ -778,14 +865,19 @@ class MapTiles extends Control:
 				col.a = 0.35
 			var radius := 11.0 if str(row.id) == selected or str(row.group) == "environments" else 5.0
 			draw_circle(at, radius, col)
-			if str(row.id) == selected or span < 2800.0:
+			var label_it := str(row.id) == selected
+			if str(row.group) == "resources":
+				label_it = label_it or (span < 1100.0 and keep)
+			elif span < 2800.0:
+				label_it = true
+			if label_it:
 				draw_string(ThemeDB.fallback_font, at + Vector2(8, -8), str(row.name), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("e6d7bf"))
 		if has_place:
 			var at := _screen(place)
 			draw_line(at - Vector2(8, 0), at + Vector2(8, 0), Color("f4ecdf"), 1.4)
 			draw_line(at - Vector2(0, 8), at + Vector2(0, 8), Color("f4ecdf"), 1.4)
-		var legend := "Gold world   Rust deposit   Blue patrol   Green Latch   Red nest   Ring is the Slat"
-		draw_string(ThemeDB.fallback_font, Vector2(188, size.y - 18), legend, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("cbb892"))
+		var legend := "Gold world   Green ring is a region   Rust deposit   Blue patrol   Green square is the Latch"
+		draw_string(ThemeDB.fallback_font, Vector2(12, size.y - 16), legend, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("cbb892"))
 
 	func jump(at: Vector2, next_span: float) -> void:
 		center = at

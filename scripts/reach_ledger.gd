@@ -146,6 +146,33 @@ static func rows(defs: Dictionary) -> Dictionary:
 	}
 
 
+static func pick_list(rows: Array, query: String, limit: int) -> Dictionary:
+	var lead: Array = []
+	var rest: Array = []
+	var needle := query.strip_edges().to_lower()
+	var total := 0
+	for row in rows:
+		var blob := ("%s %s %s" % [row.get("name", ""), row.get("id", ""), row.get("detail", "")]).to_lower()
+		if needle != "" and blob.find(needle) < 0:
+			continue
+		total += 1
+		if bool(row.get("edited", false)) or bool(row.get("chart", false)) or bool(row.get("removed", false)):
+			lead.append(row)
+		else:
+			rest.append(row)
+	var cap := 80 if needle != "" else maxi(limit, lead.size())
+	var shown: Array = []
+	for row in lead:
+		if shown.size() >= cap:
+			break
+		shown.append(row)
+	for row in rest:
+		if shown.size() >= cap:
+			break
+		shown.append(row)
+	return {"rows": shown, "total": total}
+
+
 static func base(defs: Dictionary) -> Dictionary:
 	if not _base.is_empty() and _base.seed == int(defs.system.seed):
 		return _base

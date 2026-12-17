@@ -167,6 +167,15 @@ func _chart() -> void:
 			skiff = actor
 	check(str(skiff.name) == "Posted skiff" and str(skiff.team) == "red_keel", "an NPC edit sets the name and the faction")
 	check(skiff.pos.distance_to(Vector2(50, 60)) < 1.0, "an NPC edit moves the ship")
+	var pile: Array = []
+	for i in 30:
+		pile.append({"name": "Rock %d" % i, "id": "n%d" % i, "detail": "meteor", "edited": false, "chart": false, "removed": false})
+	pile.append({"name": "Guild gold", "id": "chart_node_cc", "detail": "meteor", "edited": false, "chart": true, "removed": false})
+	var short: Dictionary = ReachLedger.pick_list(pile, "", 8)
+	check(int(short.total) == 31 and short.rows.size() == 8, "a long list keeps a short page")
+	check(str(short.rows[0].id) == "chart_node_cc", "chart marks lead the page")
+	var found: Dictionary = ReachLedger.pick_list(pile, "rock 29", 8)
+	check(int(found.total) == 1 and str(found.rows[0].id) == "n29", "search finds a mark past the first page")
 
 
 func _ids(rows: Array) -> Dictionary:
