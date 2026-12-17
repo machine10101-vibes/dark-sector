@@ -540,7 +540,8 @@ func try_salvage(wreck_id: String) -> String:
 		break
 	if not moved:
 		extra = ""
-	say("Tender brought keel salvage%s off %s." % [extra, wreck.name])
+	player.scrip = int(player.get("scrip", 0)) + 6
+	say("Tender brought keel salvage%s off %s. The purse posts 6 scrip." % [extra, wreck.name])
 	sfx("extract")
 	return "ok"
 
@@ -1134,6 +1135,9 @@ func _kill(unit: Dictionary, attacker: String) -> void:
 	sfx("destroyed")
 	if str(unit.team) == "red_keel":
 		Ownership.add_heat(self, "red_keel", 10.0, "killed_a_skiff", attacker)
+		if attacker == str(player.agent_id):
+			player.scrip = int(player.get("scrip", 0)) + 4
+			say("The purse posts 4 scrip for %s." % unit.name)
 		for actor in actors:
 			if str(actor.team) == "red_keel" and bool(actor.alive):
 				actor.ai.enraged = true

@@ -31,6 +31,7 @@ var refine_buttons: Array = []
 var craft_buttons: Array = []
 var sell_buttons: Array = []
 var chandlery_note: Label
+var pardon_row: HBoxContainer
 var options_box: PanelContainer
 var classic_button: Button
 var free_button: Button
@@ -284,6 +285,16 @@ func _build_panel() -> void:
 	panel_body = ThemeKit.label("", 14)
 	panel_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	inner.add_child(panel_body)
+	pardon_row = HBoxContainer.new()
+	pardon_row.visible = false
+	pardon_row.add_theme_constant_override("separation", 6)
+	inner.add_child(pardon_row)
+	var compact := ThemeKit.button("Pardon the Compact")
+	compact.pressed.connect(_pardon.bind("vellum_compact"))
+	pardon_row.add_child(compact)
+	var keel := ThemeKit.button("Pardon Red Keel")
+	keel.pressed.connect(_pardon.bind("red_keel"))
+	pardon_row.add_child(keel)
 	bay_box = VBoxContainer.new()
 	bay_box.visible = false
 	inner.add_child(bay_box)
@@ -593,6 +604,8 @@ func _toggle(kind: String) -> void:
 	panel_kind = kind
 	panel.show()
 	panel_body.visible = kind in ["heat", "quest"]
+	if pardon_row != null:
+		pardon_row.visible = kind == "heat"
 	bay_box.visible = kind == "bay"
 	hangar_box.visible = kind == "hangar"
 	dossier_box.visible = kind == "dossier"
@@ -1024,12 +1037,23 @@ func _heat_text() -> String:
 		blocks.append("%s  (%s, %s)\nHeat %.0f — %s\n%s\n%s" % [
 			row.name, row.kind, row.temper, row.heat, row.word, row.blurb, memory
 		])
+	blocks.append("Inside Hollow Latch, a pardon costs 3 scrip for each point of heat. Memory stays on the slate.")
 	blocks.append("Rule layers share one slate for a human agent or an NPC. Controller is a field, not a second health bar.")
 	return "\n\n".join(blocks)
 
 
+func _pardon(faction_id: String) -> void:
+	if Game.sim == null:
+		return
+	Game.sim.say(HeatWords.pardon(Game.sim, faction_id))
+	panel_body.text = _heat_text()
+
+
 func _quest_text() -> String:
 	var blocks: Array = []
+	var kept := QuestLog.purse(Game.sim)
+	if kept > 0:
+		blocks.append("Kept from finished charters: %d scrip." % kept)
 	for entry in QuestLog.entries(Game.sim.defs, Game.sim):
 		var objective := str(entry.get("objective", ""))
 		var next_line := "\nNow: %s" % objective if objective != "" else ""
@@ -1069,6 +1093,9 @@ func _build_claim_box(parent: Node) -> void:
 		["feed_newt", "Feed the newt", "cinder"],
 		["ward", "Light a lamp ward", "ash_lamp"],
 		["turret", "Stake a turret", "sentinel"],
+		["patch", "Patch the core", "claim_core"],
+		["store_seed", "Vault a kale", "ember_kale"],
+		["take_seed", "Take kale from the vault", "ember_kale"],
 	]:
 		var button := _goods_button(spec[1], spec[2])
 		button.pressed.connect(_claim_act.bind(str(spec[0])))

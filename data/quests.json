@@ -157,5 +157,46 @@
         "line": "The first glasswheat tithe."
       }
     }
+  },
+  "ash_bond": {
+    "id": "ash_bond",
+    "kind": "authored",
+    "ship": "",
+    "title": "The Ash Bond",
+    "state": "dormant",
+    "summary": "A live stake that can shoot, shade itself, and be patched is a bond. The Latch pays for that.",
+    "steps": [
+      {
+        "text": "Plant a Claim Core inside Hollow Latch.",
+        "done": "The stake is live. Light a ward, stake a turret, and patch the core once.",
+        "need": { "claim": "core" }
+      },
+      {
+        "text": "Light the lamp ward.",
+        "done": "The ward is lit. The turret is next.",
+        "need": { "flag": "ward_lit" }
+      },
+      {
+        "text": "Stake the turret.",
+        "done": "The turret is up. Patch the core once.",
+        "need": { "flag": "turret_up" }
+      },
+      {
+        "text": "Patch the core with an alloy billet.",
+        "done": "The core took a patch. The bond is ready to pay.",
+        "need": { "flag": "core_patched" }
+      }
+    ],
+    "reward": {
+      "say": "The Ash Bond is kept. Thirty-six scrip, and a bond mark hangs off the Latch.",
+      "line": "Bond mark off the Latch. Purse paid 36 scrip.",
+      "scrip": 36,
+      "beacon": {
+        "name": "Bond mark",
+        "at": "pocket",
+        "offset": [160, -80],
+        "line": "A patched stake with a ward and a turret."
+      }
+    }
   }
 }

@@ -63,6 +63,11 @@
     "name": "Lamp ward",
     "cost": { "lamp_lichen": 1 }
   },
+  "patch": {
+    "name": "Core patch",
+    "cost": { "alloy_billet": 1 },
+    "restore": 30
+  },
   "defense": {
     "name": "Stake turret",
     "cost": { "salvage_parts": 1 },

@@ -44,6 +44,15 @@ static func entries(defs: Dictionary, sim) -> Array:
 	return out
 
 
+static func purse(sim) -> int:
+	var total := 0
+	for quest_id in sim.defs.quests.keys():
+		if str(sim.quest_flags.get(quest_id, "")) != "done":
+			continue
+		total += int(sim.defs.quests[quest_id].get("reward", {}).get("scrip", 0))
+	return total
+
+
 static func advance(sim) -> void:
 	if sim.player == null or not bool(sim.player.get("alive", false)):
 		return
