@@ -114,8 +114,10 @@ static func send(sim, def_id: String, target_id: String) -> String:
 static func recall(sim, uid: String) -> void:
 	for craft in sim.craft:
 		if str(craft.uid) == uid and str(craft.state) != "docked" and str(craft.state) != "lost":
+			var errand := _errand(str(craft.def_id))
+			var finished := " The job is already done." if bool(craft.did_job) else " It had not finished."
 			craft.state = "returning"
-			sim.say("%s recalled." % craft.name)
+			sim.say("%s recalled off %s.%s" % [craft.name, errand, finished])
 			return
 
 
@@ -271,14 +273,17 @@ static func _step_pathfinder(sim, craft, dt: float) -> void:
 	if str(craft.state) == "outbound":
 		var dist := _fly_toward(craft, node.pos, dt, float(craft.speed))
 		if dist < 34.0:
+			var seen := PlasmaHarvest.load_line(sim, node)
 			if str(sim.beacon.get("source", "")) != "quest":
 				sim.beacon = {
 					"pos": node.pos,
 					"name": str(node.name),
-					"line": PlasmaHarvest.load_line(sim, node),
+					"line": seen,
 				}
-				sim.say("Pathfinder marks %s. %s." % [node.name, sim.beacon.line])
+				sim.say("Pathfinder marks %s. %s." % [node.name, seen])
 				sim.sfx("scan_done")
+			else:
+				sim.say("Pathfinder sees %s. %s. The charter mark stays on the chart." % [node.name, seen])
 			craft.state = "returning"
 	else:
 		_return_home(sim, craft, dt)
@@ -302,11 +307,14 @@ static func _step_prospector(sim, craft, dt: float) -> void:
 			craft.did_job = true
 			var rich := PlasmaHarvest.remaining(node) >= 4
 			var result := PlasmaHarvest.siphon(sim, str(node.id))
+			var second := ""
 			if rich and result == "":
-				result = PlasmaHarvest.siphon(sim, str(node.id))
+				second = PlasmaHarvest.siphon(sim, str(node.id))
 			if result == "full":
 				sim.say("Hold is full. The prospector is coming home empty.")
 				craft.did_job = false
+			elif second == "full":
+				sim.say("The hold took one cut. The second stays in the seam.")
 			craft.state = "returning"
 	else:
 		_return_home(sim, craft, dt)
@@ -524,6 +532,25 @@ static func _boat_targeted(sim, node_id: String) -> bool:
 		if str(craft.target) == node_id:
 			return true
 	return false
+
+
+static func _errand(def_id: String) -> String:
+	match def_id:
+		"survey_probe":
+			return "the survey"
+		"harvest_drone":
+			return "the seam"
+		"salvage_tender":
+			return "the wreck"
+		"away_shuttle":
+			return "the walk"
+		"fighter":
+			return "the fight"
+		"pathfinder":
+			return "the mark"
+		"prospector":
+			return "the cut"
+	return "the job"
 
 
 static func _pretty(def_id: String) -> String:

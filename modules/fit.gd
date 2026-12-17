@@ -115,8 +115,18 @@ static func try_install(defs: Dictionary, ship: Dictionary, module_id: String) -
 	ship.modules.append(module_id)
 	var keel_line := ""
 	if after.keel_warn:
-		keel_line = " The keel complains under the new mass."
-	var reason := "%s bolted. Yaw %.0f°/s → %.0f°/s. Signature %s → %s.%s" % [
-		mod.name, before.yaw_deg, after.yaw_deg, before.signature_word, after.signature_word, keel_line
+		keel_line = " The keel complains under the new mass. Thrust is slower until the frame is lighter."
+	var changed: Array = []
+	if int(after.hp_max) != int(before.hp_max):
+		changed.append("Hull %d → %d" % [int(before.hp_max), int(after.hp_max)])
+	if int(after.cargo_cap) != int(before.cargo_cap):
+		changed.append("Cargo %d → %d" % [int(before.cargo_cap), int(after.cargo_cap)])
+	if not is_equal_approx(float(after.sensor), float(before.sensor)):
+		changed.append("Sensor %.0f → %.0f" % [float(before.sensor), float(after.sensor)])
+	var changed_line := ""
+	if not changed.is_empty():
+		changed_line = " " + ". ".join(changed) + "."
+	var reason := "%s bolted. Yaw %.0f°/s → %.0f°/s. Signature %s → %s.%s%s" % [
+		mod.name, before.yaw_deg, after.yaw_deg, before.signature_word, after.signature_word, changed_line, keel_line
 	]
 	return {"ok": true, "reason": reason}
