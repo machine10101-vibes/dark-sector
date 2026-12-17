@@ -123,6 +123,14 @@ func _draw() -> void:
 		_ring(sim.nest_pos, sim.defs.system.zones.amber.radius, Color("c4923a92"))
 	for shot in sim.projectiles:
 		var speed := float(shot.vel.length())
+		if shot.team == "mothership":
+			var at := Eye.world(shot.pos)
+			if not cam.is_position_behind(at):
+				var pixel := cam.unproject_position(at)
+				var r := clampf(_pixels(at, shot.size), 3, 42)
+				draw_circle(pixel, r + 2, Color("ff354a88"))
+				draw_circle(pixel, r, Color("ff934e"))
+				draw_circle(pixel, r * 0.55, Color("fff3bd"))
 		var span := 10.0
 		if speed > 1.0:
 			span = clampf(speed * 0.02, 10.0, 28.0)
@@ -140,7 +148,14 @@ func _draw() -> void:
 		if sim.player.vel.length() > 8:
 			_line(Eye.world(sim.player.pos), Eye.world(sim.player.pos + sim.player.vel * 0.35), Color("f7eed659"), 1.0)
 		_gather(sim)
+	var encounter := {}
 	for actor in sim.actors:
+		if actor.alive and actor.has("boss_rank"):
+			var range_m: float = actor.pos.distance_to(sim.player.pos)
+			if range_m < 1500 or (encounter.is_empty() and actor.id == sim.focus.get("id")):
+				encounter = actor
+			_boss_contact(actor, range_m)
+			continue
 		if actor.alive and cam.global_position.distance_to(Eye.world(actor.pos)) < 2200:
 			_health(actor)
 			_label(Eye.world(actor.pos), actor.name, 28, Color("ffb68e") if actor.team == "red_keel" else Color("c5dbff"))
@@ -150,6 +165,12 @@ func _draw() -> void:
 			if item.def_id in ["survey_probe", "pathfinder"] and item.state == "working":
 				_progress(Eye.world(item.pos), 18, float(item.layers_done) / 7.0)
 	for wreck in sim.wrecks:
+		if wreck.has("boss_rank"):
+			if not wreck.stripped:
+				_label(Eye.world(wreck.pos), "%02d • %s  /  Loot" % [wreck.boss_rank, wreck.name], wreck.radius, Color("79ffcb"))
+				if wreck.id == sim.focus.get("id") and encounter.is_empty():
+					encounter = wreck
+			continue
 		_label(Eye.world(wreck.pos), wreck.name + ("  stripped" if wreck.stripped else "  wreck rights"), 22, Color("d29b83"))
 	var base := Eye.world(sim.pocket_pos, Stage.LATCH_Y)
 	var frozen: bool = sim.claim.get("frozen", false)
@@ -176,6 +197,57 @@ func _draw() -> void:
 		_pointer(sim.hover, Color("cbb892"))
 	_pointer(sim.focus, Color("ffca7e"))
 	_scale_bar(sim.player.pos)
+	if not encounter.is_empty():
+		_boss_status(sim, encounter)
+
+
+func _boss_contact(boss: Dictionary, distance: float) -> void:
+	var center := Eye.world(boss.pos)
+	if boss.ai.charge > 0:
+		for velocity in SectorSim.Motherships.salvo(boss):
+			var start := center + Eye.world(velocity.normalized() * boss.radius)
+			var end := center + Eye.world(velocity * 2.5)
+			_line(start, end, Color("ff705685"), 1.6)
+	if cam.is_position_behind(center):
+		return
+	var pos := cam.unproject_position(center)
+	if distance > 3600 or Game.zoom < 0.08:
+		if get_viewport_rect().has_point(pos):
+			draw_circle(pos, 9, Color("210f19"))
+			draw_arc(pos, 10, 0, TAU, 16, Color("ff8265"), 1.5, true)
+			draw_string(font, pos + Vector2(-10, 4), str(int(boss.boss_rank)), HORIZONTAL_ALIGNMENT_CENTER, 20, 11, Color("ffd6ad"))
+	else:
+		_label(center, "%02d • %s" % [boss.boss_rank, boss.name], boss.radius, Color("ff977c"))
+
+
+func _boss_status(sim, target: Dictionary) -> void:
+	var rank := int(target.boss_rank)
+	var spec: Dictionary = sim.defs.system.bosses[rank - 1]
+	var offset: Vector2 = target.pos - sim.player.pos
+	var degrees := rad_to_deg(wrapf(offset.angle() - sim.player.rot, -PI, PI))
+	var steer := "Ahead" if absf(degrees) < 3 else "%s  %.0f°" % ["A" if degrees < 0 else "D", absf(degrees)]
+	var pos := Vector2(get_viewport_rect().size.x * 0.5 - 146, 12)
+	var color := Color(spec.color)
+	var detail := "%d m    •    %s" % [offset.length(), steer]
+	var fraction := 1.0
+	if target.has("stripped"):
+		color = Color("79ffcb")
+		detail += "    •    Right-click within %d m" % SectorSim.Motherships.LOOT_RANGE
+	else:
+		fraction = float(target.hp) / float(target.max_hp)
+		if target.ai.charge > 0:
+			detail = "%s   /   %.1f s   •   Dodge" % [spec.special, target.ai.charge]
+			color = Color("ff795e")
+		elif fraction <= 0.5:
+			detail += "    •    Enraged"
+	draw_rect(Rect2(pos, Vector2(372, 66)), Color("080c17eb"))
+	draw_rect(Rect2(pos, Vector2(3, 66)), color)
+	_text(pos + Vector2(14, 21), "%02d  /  %s" % [rank, spec.name], color)
+	if target.has("hp"):
+		_text(pos + Vector2(256, 21), "%d / %d" % [ceilf(target.hp), target.max_hp], Color("f6e4d2"))
+	draw_rect(Rect2(pos + Vector2(14, 30), Vector2(344, 5)), Color("3c3742"))
+	draw_rect(Rect2(pos + Vector2(14, 30), Vector2(344 * fraction, 5)), color)
+	_text(pos + Vector2(14, 55), detail, Color("f6e4d2"))
 
 
 func _pixels(center: Vector3, radius: float) -> float:

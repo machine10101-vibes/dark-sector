@@ -27,6 +27,16 @@ Godot 4.7, windowed, GL Compatibility. One pass is enough if each line is actual
 22. **Flight and the gun.** Hold A or D with W: the keel rolls into the strafe, and the plume grows instead of popping on. Hold S while sliding sideways: the drift dies and the nose still backs up. Space flashes the muzzle and kicks the hull back for a moment. Lock a moving ship: a pale cross sits ahead of it, and the lock line names the lead. Red Keel and Compact ships weave while they shoot. Tracers show a soft tail and a hard head.
 23. **Ten tighter tools.** Bolt the cargo blister: the yard names the new hold, and the overloaded keel thrusts slower. Open Heat in the dark: the card names a faster cool than the Latch. Tab a contact: the lock names how many shots drop that hull, and which contact this is. Sell iron, wait at the Latch, and watch the quote ease back. A fat planetary seam (five or more left) gives the drone two crates and one heat line. Fill the hold to one free slot and send a prospector at a rich rock: one cut comes home. Recall a probe: the line names the unfinished survey. Feed a hen who is still full: she eats, and the line says she was not hungry yet. Send a pathfinder while a charter mark is up: the mark stays, and she still names the rock.
 
+24. **World bosses.** Open **Bosses [M]** on the helm. Track rank 01, Rust Matron, and turn A/D as indicated until the bearing reads Ahead. Zoom out a few notches. At 1,500 m the boss engages. Strafe with Q/E when the red paths appear, fire with Space and watch for the faster second phase at half hull. Rank 10, Crown of Night, combines a spiral with a fast spread. All ten encounters are available in any order.
+25. **Boss salvage.** Approach within 340 m and right-click the fallen mothership. No tender is required. Check the fitted rare core on the boss board, plus keel salvage and metal in Inventory. With a full hold, empty some space, save and reload, then use Track wreck to collect the remainder. Check that the boss stays defeated and the core isn't awarded twice.
+
+Headless boss checks:
+
+```bash
+godot --headless --path . --script res://tests/motherships.gd
+godot --headless --path . --script res://tests/mothership_views.gd
+```
+
 Headless fleet register and selector check (run `godot --headless --path . --import` first on a fresh checkout):
 
 ```bash

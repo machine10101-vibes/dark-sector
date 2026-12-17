@@ -115,5 +115,61 @@
     "distance": 3600,
     "radius": 640
   },
-  "pirates": { "count": 3 }
+  "pirates": { "count": 3 },
+  "mothership": {
+    "mass": 640, "thrust": 310, "strafe": 120, "turn": 0.8, "power": 380, "power_draw": 220,
+    "cargo": 80, "signature": 1.0, "sensor": 1500, "radius": 72, "hp": 180, "gun": {"damage": 5}
+  },
+  "bosses": [
+    {
+      "name": "Rust Matron", "home": [5700, 5200], "hp": 180, "color": "ff9759",
+      "special": "Cinder fork", "hint": "Closes head-on. Slip between the three embers.",
+      "core": "rust_heart", "ore": "iron"
+    },
+    {
+      "name": "Wake Weaver", "home": [900, 6100], "hp": 260, "color": "59e6ce",
+      "special": "Twin wakes", "hint": "Circles clockwise. Dodge the fast pair, then the slow pair.",
+      "core": "wake_vanes", "ore": "aluminum"
+    },
+    {
+      "name": "Gilt Needle", "home": [8400, -2000], "hp": 360, "color": "ffda63",
+      "special": "Sunspikes", "hint": "Keeps its distance. Reverse course as it leads your flight.",
+      "core": "gilt_lens", "ore": "copper"
+    },
+    {
+      "name": "Pale Ferryman", "home": [-4300, 8300], "hp": 480, "color": "82dfff",
+      "special": "Toll gate", "hint": "Switches flanks after each volley. Pass through the middle gap.",
+      "core": "ferry_ribs", "ore": "iron"
+    },
+    {
+      "name": "Salt Cathedral", "home": [-12600, 1500], "hp": 620, "color": "e6bfff",
+      "special": "Glass halo", "hint": "Holds its ground. Back off to widen the gaps in the ring.",
+      "core": "salt_vault", "ore": "gold"
+    },
+    {
+      "name": "Violet Engine", "home": [-1100, -10700], "hp": 780, "color": "aa85ff",
+      "special": "Vesper spiral", "hint": "Cuts across your bow. Move against the rotating spiral.",
+      "core": "violet_drive", "ore": "aluminum"
+    },
+    {
+      "name": "Thorn Regent", "home": [-12200, 10200], "hp": 960, "color": "a6ec74",
+      "special": "Briar field", "hint": "Retreats behind a slow mine fan. Do not chase in a straight line.",
+      "core": "thorn_mesh", "ore": "copper"
+    },
+    {
+      "name": "Red Meridian", "home": [11800, 12100], "hp": 1180, "color": "ff6451",
+      "special": "Blood tide", "hint": "Rushes between salvos. Dodge two overlapping waves at different speeds.",
+      "core": "meridian_coil", "ore": "iron"
+    },
+    {
+      "name": "Eclipse Choir", "home": [-16500, -13200], "hp": 1440, "color": "ff73bc",
+      "special": "Antiphon", "hint": "Flanks your projected path. Cut back through the alternating rings.",
+      "core": "choir_lattice", "ore": "gold"
+    },
+    {
+      "name": "Crown of Night", "home": [16500, -16000], "hp": 1800, "color": "ffbe56",
+      "special": "Event horizon", "hint": "Alternates pursuit and orbit. Watch for fast spikes inside the spiral.",
+      "core": "night_crown", "ore": "gold"
+    }
+  ]
 }

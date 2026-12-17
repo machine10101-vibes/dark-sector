@@ -22,6 +22,8 @@ static var _textures: Dictionary = {}
 
 static func hull_of(unit: Dictionary) -> String:
 	# Saved agent IDs keep individual liveries on both living ships and wrecks.
+	if unit.has("boss_rank"):
+		return "mothership_%02d" % int(unit.boss_rank)
 	var id := str(unit.get("class_id", "skiff"))
 	if TRAFFIC.has(id):
 		var index := str(unit.get("agent_id", "")).get_slice(":", 2)
