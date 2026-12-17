@@ -94,6 +94,39 @@
       "patina": "2f6a48",
       "gloss": 0.84
     },
+    "steel": {
+      "name": "Steel",
+      "synthetic": true,
+      "hardness": 1.7,
+      "albedo": "9aa0a6",
+      "deep": "2a3036",
+      "vein": "d7dde2",
+      "spec": "f4f7f8",
+      "patina": "6a5848",
+      "gloss": 0.8
+    },
+    "platinum": {
+      "name": "Platinum",
+      "synthetic": true,
+      "hardness": 1.8,
+      "albedo": "e4e6ea",
+      "deep": "6a6e78",
+      "vein": "ffffff",
+      "spec": "ffffff",
+      "patina": "8a9098",
+      "gloss": 1.0
+    },
+    "titanium": {
+      "name": "Titanium",
+      "synthetic": true,
+      "hardness": 1.9,
+      "albedo": "6a7a88",
+      "deep": "1c242c",
+      "vein": "c5d4e0",
+      "spec": "f0f6fa",
+      "patina": "4a5a68",
+      "gloss": 0.72
+    },
     "hull_resin": {
       "name": "Hull resin",
       "synthetic": true,
@@ -120,6 +153,9 @@
     "alloy_billet": 34,
     "circuit_lace": 84,
     "hull_resin": 44,
+    "steel": 42,
+    "platinum": 70,
+    "titanium": 54,
     "ember_kale": 18,
     "lamp_lichen": 26,
     "glasswheat": 22
@@ -145,8 +181,8 @@
     {
       "id": "rust_arc",
       "name": "Rust Arc",
-      "radius": 2140,
-      "width": 320,
+      "radius": 8560,
+      "width": 1280,
       "angle": 1.02,
       "arc": 1.38,
       "count": 38,
@@ -155,8 +191,8 @@
     {
       "id": "pale_shelf",
       "name": "Pale Shelf",
-      "radius": 2920,
-      "width": 300,
+      "radius": 11680,
+      "width": 1200,
       "angle": 3.2,
       "arc": 1.22,
       "count": 34,
@@ -165,8 +201,8 @@
     {
       "id": "copper_vein",
       "name": "Copper Vein",
-      "radius": 3980,
-      "width": 340,
+      "radius": 15920,
+      "width": 1360,
       "angle": 1.92,
       "arc": 1.18,
       "count": 32,
@@ -175,8 +211,8 @@
     {
       "id": "kings_drift",
       "name": "King's Drift",
-      "radius": 5520,
-      "width": 360,
+      "radius": 22080,
+      "width": 1440,
       "angle": 5.45,
       "arc": 0.98,
       "count": 18,
@@ -188,16 +224,16 @@
       "id": "keel_grave",
       "name": "Keel Grave",
       "angle": 1.42,
-      "distance": 3360,
-      "spread": 280,
+      "distance": 13440,
+      "spread": 900,
       "count": 14
     },
     {
       "id": "quiet_debris",
       "name": "Quiet Debris",
       "angle": 4.85,
-      "distance": 2480,
-      "spread": 220,
+      "distance": 9920,
+      "spread": 720,
       "count": 10
     }
   ],
@@ -210,7 +246,8 @@
     "drift_count": 760,
     "drift_giants": 12,
     "drift_plates": 120,
-    "outer": 7200
+    "outer": 16000,
+    "lamp_count": 28
   },
   "recipes": [
     {
@@ -254,6 +291,45 @@
       "module": "composite_belt",
       "seconds": 8.0,
       "cost": { "hull_resin": 1, "alloy_billet": 1 }
+    }
+  ],
+  "forge": [
+    {
+      "id": "iron_plate",
+      "out": "iron",
+      "seconds": 4.0,
+      "cost": { "wreck_plate": 2 }
+    },
+    {
+      "id": "iron_scrap",
+      "out": "iron",
+      "seconds": 4.0,
+      "cost": { "scrap": 3 }
+    },
+    {
+      "id": "steel",
+      "out": "steel",
+      "seconds": 6.0,
+      "cost": { "iron": 2, "copper": 1 }
+    },
+    {
+      "id": "aluminum_draw",
+      "out": "aluminum",
+      "seconds": 5.0,
+      "yield": 2,
+      "cost": { "scrap": 2, "copper": 1 }
+    },
+    {
+      "id": "platinum",
+      "out": "platinum",
+      "seconds": 7.5,
+      "cost": { "gold": 2, "copper": 1 }
+    },
+    {
+      "id": "titanium",
+      "out": "titanium",
+      "seconds": 8.0,
+      "cost": { "iron": 2, "aluminum": 1, "wreck_plate": 1 }
     }
   ],
   "craft_recipes": [

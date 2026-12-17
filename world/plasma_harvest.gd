@@ -188,6 +188,79 @@ static func start_craft(sim, craft_id: String) -> String:
 	return start_works(sim, "craft", str(recipe.craft), float(recipe.get("seconds", 8.0)), recipe.cost)
 
 
+static func start_forge(sim, recipe_id: String) -> String:
+	if not _ready(sim) or not bool(sim.player.get("alive", false)):
+		return "dead"
+	if not sim.in_city():
+		sim.say("The forge is in the Spindle. Bring the keel inside the city.")
+		return "far"
+	var held := _refuse_busy(sim)
+	if held != "":
+		return held
+	var recipe := _forge_recipe(sim, recipe_id)
+	if recipe.is_empty():
+		sim.say("The forge has no drawing by that name.")
+		return "missing"
+	var blocked := _stock_gate(sim, recipe.get("cost", {}), int(recipe.get("yield", 1)))
+	if blocked != "":
+		return blocked
+	return start_works(sim, "forge", recipe_id, float(recipe.get("seconds", 5.0)), recipe.cost)
+
+
+static func city_buy(sim, mat_id: String) -> String:
+	if not _ready(sim) or not bool(sim.player.get("alive", false)):
+		return "dead"
+	if not sim.in_city():
+		sim.say("The Spindle market will not sell into the dark. Dock the city.")
+		return "far"
+	var price := price_of(sim, mat_id) * 3
+	if price <= 0:
+		sim.say("The Spindle does not stock %s." % sim.resource_name(mat_id))
+		return "unsold"
+	if int(sim.player.get("scrip", 0)) < price:
+		sim.say("The quote is %d scrip. The purse is short." % price)
+		return "scrip"
+	var stats := Fit.stats(sim.defs, sim.player)
+	if Fit.cargo_used(sim.player) >= int(stats.cargo_cap):
+		sim.say("Hold is full.")
+		return "full"
+	sim.player.scrip = int(sim.player.scrip) - price
+	sim._add_cargo(mat_id, 1)
+	sim.say("Bought 1 %s for %d scrip. Purse is %d." % [sim.resource_name(mat_id), price, int(sim.player.scrip)])
+	sim.sfx("dock")
+	return ""
+
+
+static func city_sell(sim, mat_id: String) -> String:
+	if not _ready(sim) or not bool(sim.player.get("alive", false)):
+		return "dead"
+	if not sim.in_city():
+		sim.say("The Spindle market buys on the deck. Bring the keel inside the city.")
+		return "far"
+	var price := price_of(sim, mat_id)
+	if price <= 0:
+		sim.say("The Spindle will not buy %s." % sim.resource_name(mat_id))
+		return "unsold"
+	var have := int(sim.player.cargo.get(mat_id, 0))
+	if have <= 0:
+		return "empty"
+	_take(sim, mat_id, have)
+	sim.player.scrip = int(sim.player.get("scrip", 0)) + price * have
+	_nudge_market(sim, mat_id, have)
+	sim.say("The Spindle paid %d scrip for %d %s. Purse is %d." % [
+		price * have, have, sim.resource_name(mat_id), int(sim.player.scrip)
+	])
+	sim.sfx("dock")
+	return ""
+
+
+static func _forge_recipe(sim, recipe_id: String) -> Dictionary:
+	for row in sim.defs.harvest.get("forge", []):
+		if str(row.id) == recipe_id:
+			return row
+	return {}
+
+
 static func sell(sim, mat_id: String) -> String:
 	if not _ready(sim) or not bool(sim.player.get("alive", false)):
 		return "dead"
@@ -739,6 +812,19 @@ static func _drift_field(sim, rng: RandomNumberGenerator, clutter: Dictionary, m
 			continue
 		_drop_plate(sim, rng, "drift_plate_%d" % i, "drift", pos, i, size)
 		_bin_add(bins, pos, size)
+	var lamp := int(clutter.get("lamp_count", 0))
+	var star_r := float(sim.defs.system.star.radius)
+	for i in lamp:
+		var mat_id := _roll_mix(rng, mix)
+		var loads := _loads_for(rng, mix, mat_id, "common")
+		var size := _size_for(rng, mat_id, _sum_loads(loads), "common")
+		var pos := _seek(sim, rng, bins, Vector2.ZERO, star_r + 80.0, 1750.0, size, false, [], false)
+		if pos == Vector2.INF:
+			continue
+		var node := _make(sim, "lamp_%d" % i, "meteor", _rock_name(sim, mat_id, "common"), mat_id, loads, pos, rng, size)
+		node.belt = "drift"
+		sim.nodes.append(node)
+		_bin_add(bins, pos, size)
 
 
 static func _drop_plate(sim, rng: RandomNumberGenerator, id: String, belt: String, pos: Vector2, index: int, size: float) -> void:
@@ -781,6 +867,8 @@ static func _clear_sky(sim, pos: Vector2, reach: float) -> bool:
 		if pos.distance_to(body.pos) < float(body.radius) + reach * 0.55 + 28.0:
 			return false
 	if pos.distance_to(sim.nest_pos) < 200.0 + reach * 0.3:
+		return false
+	if _on_city(sim, pos, reach):
 		return false
 	return true
 
@@ -884,7 +972,16 @@ static func _clear(sim, pos: Vector2, pad: float) -> bool:
 		return false
 	if pos.distance_to(sim.nest_pos) < 260.0:
 		return false
+	if _on_city(sim, pos, pad):
+		return false
 	return true
+
+
+static func _on_city(sim, pos: Vector2, pad: float) -> bool:
+	var city: Dictionary = sim.defs.system.get("city", {})
+	if city.is_empty():
+		return false
+	return pos.distance_to(sim.city_pos) < float(city.get("radius", 640.0)) + pad
 
 
 static func _near_nodes(sim, pos: Vector2, gap: float) -> bool:
@@ -1039,6 +1136,9 @@ static func start_works(sim, kind: String, id: String, seconds: float, cost: Dic
 		"craft":
 			var boat := str(sim.defs.craft[id].name)
 			sim.say("The bay is laying a %s." % boat)
+		"forge":
+			var drawing := _forge_recipe(sim, id)
+			sim.say("The Spindle forge is drawing %s." % sim.resource_name(str(drawing.get("out", id))))
 		_:
 			var recipe := _recipe(sim, id)
 			var mod: Dictionary = sim.defs.modules.get(str(recipe.get("module", "")), {})
@@ -1052,13 +1152,16 @@ static func _step_works(sim, dt: float) -> void:
 	var w: Dictionary = sim.works
 	if not bool(w.active):
 		return
-	if str(w.kind) == "refine":
+	if str(w.kind) == "refine" or str(w.kind) == "forge":
 		var stats := Fit.stats(sim.defs, sim.player)
-		if Fit.cargo_used(sim.player) >= int(stats.cargo_cap):
+		var extra := 1
+		if str(w.kind) == "forge":
+			extra = int(_forge_recipe(sim, str(w.id)).get("yield", 1))
+		if Fit.cargo_used(sim.player) + extra > int(stats.cargo_cap):
 			w.progress = minf(float(w.progress), float(w.seconds) - 0.05)
 			if not bool(w.waiting):
 				w.waiting = true
-				sim.say("Hold is full. The refinery holds the pour.")
+				sim.say("Hold is full. The job waits for rack space.")
 			return
 	w.waiting = false
 	w.progress = float(w.progress) + dt
@@ -1079,6 +1182,14 @@ static func _finish_works(sim, kind: String, id: String) -> String:
 	if kind == "refine":
 		sim._add_cargo(id, 1)
 		sim.say("%s is cool enough to rack." % sim.resource_name(id))
+		sim.sfx("extract")
+		return ""
+	if kind == "forge":
+		var drawing := _forge_recipe(sim, id)
+		var out_id := str(drawing.get("out", id))
+		var count := maxi(1, int(drawing.get("yield", 1)))
+		sim._add_cargo(out_id, count)
+		sim.say("The forge racks %d %s." % [count, sim.resource_name(out_id)])
 		sim.sfx("extract")
 		return ""
 	if kind == "craft":

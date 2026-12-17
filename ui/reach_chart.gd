@@ -783,7 +783,7 @@ func _map_tool(which: String) -> void:
 	elif which == "nest":
 		map.jump(map.nest, 1600.0)
 	elif which == "reach":
-		map.jump(Vector2.ZERO, 10400.0)
+		map.jump(Vector2.ZERO, 52000.0)
 	elif which == "in":
 		map.zoom_about(0.8)
 	elif which == "out":
@@ -873,10 +873,10 @@ class MapTiles extends Control:
 	var marks: Array = []
 	var pocket := Vector2.ZERO
 	var nest := Vector2.ZERO
-	var slat := 3680.0
+	var slat := 14720.0
 	var selected := ""
 	var center := Vector2.ZERO
-	var span := 10400.0
+	var span := 52000.0
 	var place := Vector2.ZERO
 	var has_place := false
 	var show_resources := true
@@ -962,7 +962,7 @@ class MapTiles extends Control:
 
 	func _zoom(screen: Vector2, factor: float) -> void:
 		var before := _world(screen)
-		span = clampf(span * factor, 700.0, 16000.0)
+		span = clampf(span * factor, 700.0, 96000.0)
 		var after := _world(screen)
 		center += before - after
 		queue_redraw()
@@ -1039,11 +1039,11 @@ class MapTiles extends Control:
 
 	func jump(at: Vector2, next_span: float) -> void:
 		center = at
-		span = clampf(next_span, 700.0, 16000.0)
+		span = clampf(next_span, 700.0, 96000.0)
 		queue_redraw()
 
 	func zoom_about(factor: float) -> void:
-		span = clampf(span * factor, 700.0, 16000.0)
+		span = clampf(span * factor, 700.0, 96000.0)
 		queue_redraw()
 
 	func _screen(world: Vector2) -> Vector2:

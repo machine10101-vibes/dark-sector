@@ -22,6 +22,7 @@ func _init() -> void:
 	_roundtrip()
 	_industry()
 	_clutter()
+	_spindle()
 	if fails == 0:
 		print("HARVEST PASS")
 	else:
@@ -506,6 +507,29 @@ func _clutter() -> void:
 	sim.gather.active = false
 	sim.interact(hulk_pos, "use")
 	check(not bool(sim.gather.active), "a battle wreck does not take the beam without a tender")
+
+
+func _spindle() -> void:
+	var sim := make()
+	var cinder = sim.planet("cinder")
+	check(float(cinder.radius) >= 700.0, "Cinder is a large world (%s)" % str(cinder.radius))
+	check(float(cinder.pos.length()) >= 5000.0, "the Reach stretches out from the Lamp (%s)" % str(cinder.pos.length()))
+	check(sim.city_pos.length() > 2000.0 and sim.city_pos.distance_to(cinder.pos) > float(cinder.radius) + 400.0, "the Spindle hangs in open space sunward of Cinder")
+	sim.player.cargo = {"iron": 4, "copper": 2, "wreck_plate": 2}
+	check(PlasmaHarvest.start_forge(sim, "steel") == "far", "the forge refuses a keel outside the city")
+	sim.player.pos = sim.city_pos
+	check(sim.in_city(), "a keel on the deck is inside the Spindle")
+	check(PlasmaHarvest.start_forge(sim, "steel") == "", "the forge accepts iron and copper")
+	sim.works.progress = float(sim.works.seconds)
+	PlasmaHarvest._step_works(sim, 0.05)
+	check(int(sim.player.cargo.get("steel", 0)) == 1, "the forge racks a steel billet")
+	check(int(sim.player.cargo.get("iron", 0)) == 2, "the drawing spent two iron")
+	sim.player.cargo.erase("wreck_plate")
+	sim.player.scrip = 200
+	check(PlasmaHarvest.city_buy(sim, "titanium") == "", "the market sells titanium for scrip")
+	check(int(sim.player.cargo.get("titanium", 0)) == 1, "titanium is in the hold")
+	sim.player.pos = sim.pocket_pos
+	check(PlasmaHarvest.city_sell(sim, "titanium") == "far", "the market will not buy outside the city")
 
 
 func _count_belt(sim: SectorSim, belt_id: String) -> int:
