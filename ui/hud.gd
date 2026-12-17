@@ -805,7 +805,12 @@ func _refresh_market() -> void:
 	var in_pocket := PocketRules.in_pocket(sim)
 	if chandlery_note != null and is_instance_valid(chandlery_note):
 		var where := "Keel is inside Hollow Latch." if in_pocket else "Bring the keel inside Hollow Latch. The chandlery will not buy in the dark."
-		var moved := " The board has moved." if not sim.market.is_empty() else ""
+		var moved := ""
+		if not sim.market.is_empty():
+			var quotes: Array = []
+			for mat_id in sim.market.keys():
+				quotes.append("%s %d" % [sim.resource_name(str(mat_id)), PlasmaHarvest.price_of(sim, str(mat_id))])
+			moved = " Board: %s." % ", ".join(quotes)
 		chandlery_note.text = "%s  Purse %d scrip. Rack %d free.%s" % [where, int(sim.player.get("scrip", 0)), PlasmaHarvest.hangar_free(sim), moved]
 	for button in sell_buttons:
 		if not is_instance_valid(button):
@@ -1058,6 +1063,11 @@ func _build_claim_box(parent: Node) -> void:
 		["harvest_shade", "Take the lichen aboard", "ash_lamp"],
 		["stock_moth", "Stock a lamp moth", "moon"],
 		["feed_moth", "Feed the moth", "moon"],
+		["sow_kiln", "Sow glasswheat", "cinder"],
+		["harvest_kiln", "Take the wheat aboard", "cinder"],
+		["stock_newt", "Stock a cinder newt", "cinder"],
+		["feed_newt", "Feed the newt", "cinder"],
+		["ward", "Light a lamp ward", "ash_lamp"],
 		["turret", "Stake a turret", "sentinel"],
 	]:
 		var button := _goods_button(spec[1], spec[2])

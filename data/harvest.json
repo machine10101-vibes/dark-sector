@@ -32,6 +32,16 @@
       "patina": "3d6e52",
       "gloss": 0.72
     },
+    "glasswheat": {
+      "name": "Glasswheat",
+      "hardness": 0.55,
+      "albedo": "e6d2a8",
+      "deep": "6a5430",
+      "vein": "ffe2a8",
+      "spec": "fff6d8",
+      "patina": "c48a48",
+      "gloss": 0.3
+    },
     "lamp_lichen": {
       "name": "Lamp lichen",
       "hardness": 0.4,
@@ -111,7 +121,8 @@
     "circuit_lace": 84,
     "hull_resin": 44,
     "ember_kale": 18,
-    "lamp_lichen": 26
+    "lamp_lichen": 26,
+    "glasswheat": 22
   },
   "synthetics": [
     {
@@ -202,6 +213,11 @@
     "outer": 7200
   },
   "recipes": [
+    {
+      "id": "hold_net",
+      "module": "hold_net",
+      "cost": { "iron": 2 }
+    },
     {
       "id": "signal_vane",
       "module": "signal_vane",

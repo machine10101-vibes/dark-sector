@@ -333,7 +333,8 @@ func _industry() -> void:
 		yard.tick(0.2, {})
 		guard += 1
 	check(Fit.cargo_used(yard.player) >= 1, "prospector brings ore home")
-	check(int(rock.loads.get("iron", 0)) == iron_before - 1, "prospector cuts the meteor")
+	var took := iron_before - int(rock.loads.get("iron", 0))
+	check(took >= 1 and took <= 2, "prospector cuts the meteor")
 	for planet in yard.planets:
 		yard.scans[str(planet.id)] = {"complete": true}
 	var rich := _richest(yard)

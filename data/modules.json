@@ -1,4 +1,18 @@
 {
+  "hold_net": {
+    "id": "hold_net",
+    "name": "Hold Net",
+    "family": "hull",
+    "slot": "Utility",
+    "shape": "",
+    "blurb": "A web across the spare utility hardpoint. She carries a little more and does not grow a blister.",
+    "effects": {
+      "mass": 6,
+      "power_draw": 1,
+      "cargo": 6,
+      "signature": 0.05
+    }
+  },
   "signal_vane": {
     "id": "signal_vane",
     "name": "Signal Vane",

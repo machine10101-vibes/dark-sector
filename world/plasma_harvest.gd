@@ -203,6 +203,8 @@ static func sell(sim, mat_id: String) -> String:
 		return "empty"
 	_take(sim, mat_id, have)
 	sim.player.scrip = int(sim.player.get("scrip", 0)) + price * have
+	if mat_id == "glasswheat":
+		sim.quest_flags["tithe_sold"] = true
 	_nudge_market(sim, mat_id, have)
 	sim.say("Latch paid %d scrip for %d %s. Purse is %d. %s is now %d." % [
 		price * have, have, sim.resource_name(mat_id), int(sim.player.scrip), sim.resource_name(mat_id), price_of(sim, mat_id)

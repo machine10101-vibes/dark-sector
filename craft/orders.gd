@@ -300,7 +300,10 @@ static func _step_prospector(sim, craft, dt: float) -> void:
 		craft.work = float(craft.work) + dt
 		if float(craft.work) >= float(craft.work_step) and not bool(craft.did_job):
 			craft.did_job = true
+			var rich := PlasmaHarvest.remaining(node) >= 4
 			var result := PlasmaHarvest.siphon(sim, str(node.id))
+			if rich and result == "":
+				result = PlasmaHarvest.siphon(sim, str(node.id))
 			if result == "full":
 				sim.say("Hold is full. The prospector is coming home empty.")
 				craft.did_job = false
