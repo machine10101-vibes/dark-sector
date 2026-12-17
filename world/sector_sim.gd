@@ -12,6 +12,8 @@ var stars: Array = []
 var pocket_pos = Vector2.ZERO
 var nest_pos = Vector2.ZERO
 var player: Dictionary = {}
+var berths: Array = []
+var active_berth := ""
 var actors: Array = []
 var craft: Array = []
 var projectiles: Array = []
@@ -83,6 +85,8 @@ func new_game(class_id: String) -> void:
 	fresh.crew = hull.crew.duplicate(true)
 	_ensure_fab_slots(fresh)
 	player = fresh
+	active_berth = class_id
+	berths = [{"class_id": class_id, "ship": player.duplicate(true)}]
 	craft = []
 	var running = {}
 	for entry in hull.starting_craft:
@@ -702,7 +706,55 @@ func sfx(name: String) -> void:
 		sfx_queue.pop_front()
 
 
+func stash() -> void:
+	if player.is_empty():
+		return
+	var class_id := str(player.class_id)
+	var snap: Dictionary = player.duplicate(true)
+	for row in berths:
+		if str(row.class_id) == class_id:
+			row.ship = snap
+			active_berth = class_id
+			return
+	berths.append({"class_id": class_id, "ship": snap})
+	active_berth = class_id
+
+
+func adopt(class_id: String) -> bool:
+	stash()
+	for row in berths:
+		if str(row.class_id) != class_id:
+			continue
+		player = (row.ship as Dictionary).duplicate(true)
+		active_berth = class_id
+		_ensure_fab_slots(player)
+		return true
+	return false
+
+
+func commission(class_id: String) -> bool:
+	if not defs.ships.has(class_id):
+		return false
+	if adopt(class_id):
+		return true
+	stash()
+	var hull: Dictionary = defs.ships[class_id]
+	var fresh: Dictionary = _blank_ship(class_id, str(hull.callsign), "agent:captain", "human", "captain")
+	fresh.pos = pocket_pos + Vector2(70, 150)
+	fresh.rot = (planet("cinder").pos - fresh.pos).angle()
+	fresh.yard = hull.yard.duplicate()
+	fresh.slots = hull.slots.duplicate()
+	fresh.crew = hull.crew.duplicate(true)
+	_ensure_fab_slots(fresh)
+	player = fresh
+	active_berth = class_id
+	berths.append({"class_id": class_id, "ship": fresh.duplicate(true)})
+	say("The %s is on the hook." % hull.callsign)
+	return true
+
+
 func to_dict() -> Dictionary:
+	stash()
 	var actor_rows: Array = []
 	for actor in actors:
 		actor_rows.append(_ship_out(actor))
@@ -745,6 +797,8 @@ func to_dict() -> Dictionary:
 		"runtime_nodes": PlasmaHarvest.runtime_out(self),
 		"works": PlasmaHarvest.works_out(self),
 		"beacon": _beacon_out(),
+		"berths": _berths_out(),
+		"active_berth": active_berth,
 	}
 
 
@@ -805,6 +859,28 @@ func from_dict(data: Dictionary) -> void:
 	if float(player.hp) > float(player.max_hp):
 		player.hp = float(player.max_hp)
 	ReachLedger.apply(self)
+	_berths_in(data)
+
+
+func _berths_out() -> Array:
+	var rows: Array = []
+	for row in berths:
+		rows.append({"class_id": str(row.class_id), "ship": _ship_out(row.ship)})
+	return rows
+
+
+func _berths_in(data: Dictionary) -> void:
+	berths = []
+	for row in data.get("berths", []):
+		if typeof(row) != TYPE_DICTIONARY or not row.has("ship"):
+			continue
+		berths.append({"class_id": str(row.class_id), "ship": _ship_in(row.ship)})
+	if berths.is_empty():
+		berths.append({"class_id": str(player.class_id), "ship": player.duplicate(true)})
+	active_berth = str(data.get("active_berth", player.class_id))
+	for row in berths:
+		if str(row.class_id) == str(player.class_id):
+			row.ship = player.duplicate(true)
 
 
 func _step(dt: float, cmd: Dictionary) -> void:

@@ -1,6 +1,7 @@
 extends Node
 
 var menu: CanvasLayer
+var hangar: CanvasLayer
 var sector: Node2D
 var hud: CanvasLayer
 var tones: Node
@@ -39,7 +40,37 @@ func _on_continue() -> void:
 	var message := Game.try_load()
 	if message != "":
 		return
+	_open_hangar()
+
+
+func _open_hangar() -> void:
+	menu.hide()
+	if sector != null:
+		sector.hide()
+	if hud != null:
+		hud.hide()
+	if hangar == null:
+		hangar = preload("res://ui/keel_hangar.gd").new()
+		hangar.name = "Hangar"
+		hangar.launch.connect(_on_launch)
+		hangar.back.connect(_on_hangar_back)
+		add_child(hangar)
+	hangar.open()
+
+
+func _on_launch() -> void:
+	Game.sim.stash()
+	Game.mode = "sector"
+	Game.write_save()
+	hangar.hide()
 	_enter_sector()
+
+
+func _on_hangar_back() -> void:
+	Game.write_save()
+	hangar.hide()
+	Game.mode = "menu"
+	show_menu()
 
 
 func _enter_sector() -> void:

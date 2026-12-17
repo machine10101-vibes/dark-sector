@@ -75,7 +75,7 @@ func try_load() -> String:
 	zoom = clampf(float(data.get("camera_zoom", 0.9)), MIN_ZOOM, MAX_ZOOM)
 	view = "free" if str(data.get("camera_view", "classic")) == "free" else "classic"
 	paused = false
-	mode = "sector"
+	mode = "berth"
 	return ""
 
 
