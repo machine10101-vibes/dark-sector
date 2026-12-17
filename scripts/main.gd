@@ -14,6 +14,7 @@ func _ready() -> void:
 	menu.start_game.connect(_on_start)
 	menu.continue_game.connect(_on_continue)
 	menu.quit_game.connect(_on_quit)
+	menu.chart_changed.connect(_on_chart)
 
 
 func _process(_delta: float) -> void:
@@ -55,6 +56,14 @@ func _enter_sector() -> void:
 	if hud.has_method("reset_overlays"):
 		hud.reset_overlays()
 	if sector.has_method("snap"):
+		sector.snap()
+
+
+func _on_chart() -> void:
+	if Game.sim == null:
+		return
+	ReachLedger.apply(Game.sim)
+	if sector != null and sector.has_method("snap"):
 		sector.snap()
 
 

@@ -40,6 +40,7 @@ var pdo_alert = false
 var hailed = false
 var sfx_queue: Array = []
 var hold_npc = false
+var chart_regions: Array = []
 
 
 func _init(defs_in: Dictionary = {}) -> void:
@@ -97,6 +98,7 @@ func new_game(class_id: String) -> void:
 	if defs.has("harvest"):
 		say("Plasma gatherer is live. Left-click anything to look. Right-click ore, torn plate, a world, a ship, or the Latch. Rocks clutter the dark around the keel.")
 		say("Hollow Latch buys ore and synthetics. The bay can pour alloy, circuit lace, and hull resin, then lay a weapon, a belt, or a boat.")
+	ReachLedger.apply(self)
 
 
 func tick(dt: float, cmd: Dictionary) -> void:
@@ -696,6 +698,7 @@ func from_dict(data: Dictionary) -> void:
 	player.max_hp = int(fitted.hp_max)
 	if float(player.hp) > float(player.max_hp):
 		player.hp = float(player.max_hp)
+	ReachLedger.apply(self)
 
 
 func _step(dt: float, cmd: Dictionary) -> void:
@@ -781,7 +784,8 @@ func _step_npc(actor: Dictionary, dt: float) -> void:
 		var blooded = memory.get("vellum_compact", []).has("killed_patrol")
 		if engage and player.alive:
 			var leash = 1700.0 if blooded else 1200.0
-			var near_lane = player.pos.distance_to(planet("vellum").pos) < float(defs.system.zones.green.radius) + 280.0
+			var lane = planet("vellum")
+			var near_lane = lane != null and player.pos.distance_to(lane.pos) < float(defs.system.zones.green.radius) + 280.0
 			if near_lane or player.pos.distance_to(actor.pos) < leash:
 				target = player
 		if target == null:
@@ -941,6 +945,7 @@ func _build_static() -> void:
 	var rng = RandomNumberGenerator.new()
 	rng.seed = seed_value
 	planets = []
+	chart_regions = []
 	for source in defs.system.planets:
 		var body: Dictionary = source.duplicate(true)
 		body.pos = Vector2.from_angle(float(body.angle)) * float(body.distance)
