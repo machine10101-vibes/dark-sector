@@ -271,13 +271,14 @@ static func _step_pathfinder(sim, craft, dt: float) -> void:
 	if str(craft.state) == "outbound":
 		var dist := _fly_toward(craft, node.pos, dt, float(craft.speed))
 		if dist < 34.0:
-			sim.beacon = {
-				"pos": node.pos,
-				"name": str(node.name),
-				"line": PlasmaHarvest.load_line(sim, node),
-			}
-			sim.say("Pathfinder marks %s. %s." % [node.name, sim.beacon.line])
-			sim.sfx("scan_done")
+			if str(sim.beacon.get("source", "")) != "quest":
+				sim.beacon = {
+					"pos": node.pos,
+					"name": str(node.name),
+					"line": PlasmaHarvest.load_line(sim, node),
+				}
+				sim.say("Pathfinder marks %s. %s." % [node.name, sim.beacon.line])
+				sim.sfx("scan_done")
 			craft.state = "returning"
 	else:
 		_return_home(sim, craft, dt)

@@ -5,7 +5,30 @@
     "ship": "vesper",
     "title": "The Long Errand",
     "state": "dormant",
-    "summary": "Someone in the Reach still pays for maps that are not drawn. The letter stays sealed until the mast is longer and a dossier exists for every world here."
+    "summary": "Someone in the Reach still pays for maps that are not drawn. The letter opens when the mast is on the keel.",
+    "steps": [
+      {
+        "text": "Bolt the survey mast. The letter will not open on a short nose.",
+        "done": "Survey mast is on. The letter names Cinder, Mire, and Vellum.",
+        "need": { "module": "sensor_mast" }
+      },
+      {
+        "text": "Seal a dossier for Cinder, Mire, and Vellum.",
+        "done": "Three worlds are on the page. The Compact has a wider lane to read them.",
+        "need": { "dossiers": ["cinder", "mire", "vellum"] }
+      }
+    ],
+    "reward": {
+      "say": "The Long Errand is paid. An errand mark hangs off Cinder, and the Compact patrol swings wider to read it.",
+      "line": "Errand mark off Cinder. Compact patrol radius widened.",
+      "beacon": {
+        "name": "Errand mark",
+        "at": "cinder",
+        "offset": [220, 80],
+        "line": "Paid maps. The Compact reads this mark."
+      },
+      "patrol": { "team": "vellum_compact", "radius_mul": 1.45 }
+    }
   },
   "origin_anvil": {
     "id": "origin_anvil",
@@ -13,7 +36,30 @@
     "ship": "anvil",
     "title": "A Hold Worth Landing",
     "state": "dormant",
-    "summary": "The Barn was promised a garden. Hollow Latch will take a core. The charter is not written, and the keel is not yet fat enough to haul a dome."
+    "summary": "The Barn was promised a garden. Hollow Latch will take a core once the hold is fat enough to haul a dome.",
+    "steps": [
+      {
+        "text": "Bolt the cargo blister.",
+        "done": "The hold is fat. Hollow Latch will take a Claim Core.",
+        "need": { "module": "cargo_blister" }
+      },
+      {
+        "text": "Plant a Claim Core inside Hollow Latch.",
+        "done": "The stake is planted. One Compact cutter leaves the pale lane to watch it.",
+        "need": { "claim": "core" }
+      }
+    ],
+    "reward": {
+      "say": "A Hold Worth Landing is chartered. A Compact cutter now circles Hollow Latch, and a buoy names the stake.",
+      "line": "Charter buoy on the Latch. One Compact cutter posted to the pocket.",
+      "beacon": {
+        "name": "Charter buoy",
+        "at": "pocket",
+        "offset": [0, 0],
+        "line": "Hollow Latch stake, written down."
+      },
+      "patrol": { "team": "vellum_compact", "post": "pocket", "count": 1, "radius": 260 }
+    }
   },
   "origin_kestrel": {
     "id": "origin_kestrel",
@@ -21,6 +67,23 @@
     "ship": "kestrel",
     "title": "Beak and Charter",
     "state": "dormant",
-    "summary": "The Compact still has your old squadron on a list. Walking Hollow Latch and surviving the Slat will open that argument. It is not open yet."
+    "summary": "The Compact still has the old squadron on a list. Walk Hollow Latch, then cross the Slat and come back alive.",
+    "steps": [
+      {
+        "text": "Walk Hollow Latch with the away shuttle.",
+        "done": "Boots on the Latch. The list still wants proof you can cross the Slat.",
+        "need": { "flag": "hollow_latch_surveyed" }
+      },
+      {
+        "text": "Cross the Slat and live.",
+        "done": "You came back. The Compact closed the pale lane.",
+        "need": { "flag": "crossed_the_slat" }
+      }
+    ],
+    "reward": {
+      "say": "Beak and Charter is on the slate. The Compact pulled both cutters into a tighter cordon.",
+      "line": "Compact patrol cordon tightened.",
+      "patrol": { "team": "vellum_compact", "radius_mul": 0.62 }
+    }
   }
 }
