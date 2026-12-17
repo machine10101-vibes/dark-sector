@@ -237,7 +237,7 @@ func _impact(hit: Dictionary, age: float) -> void:
 	var life := 1.0 - t
 	var expansion := 1.0 - life * life * life
 	var energy: bool = hit.style == "energy" and not hit.destroyed
-	var color := _tint("energy", hit.team != "captain") if energy else FIRE
+	var color := _tint("energy", hit.source_team == "captain") if energy else FIRE
 	if blast or energy:
 		var r := size * expansion * (1.8 if hit.destroyed or hit.style == "bomb" else 1.25)
 		draw_arc(p, r, 0, TAU, 72, Color(color, life * life * 0.65), 1 + size * 0.027 * life, true)

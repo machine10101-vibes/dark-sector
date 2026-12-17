@@ -811,6 +811,8 @@ func _note_impact(unit: Dictionary, amount: float, shot: Dictionary) -> void:
 		contact = side - dir * sqrt(maxf(0.0, radius * radius - side.length_squared()))
 	unit.hit_time = time
 	unit.hit_angle = contact.angle()
+	# Keep angles small enough to preserve particle offsets in single precision.
+	var seed_value_ms := int(time * 1000) + str(unit.get("uid", unit.get("id", ""))).hash()
 	impacts.append({
 		"pos": unit.pos + contact,
 		"center": unit.pos,
@@ -818,7 +820,8 @@ func _note_impact(unit: Dictionary, amount: float, shot: Dictionary) -> void:
 		"radius": radius,
 		"destroyed": unit.hp <= 0.0,
 		"style": shot.get("style", "burst"),
-		"seed": int(time * 1000) + str(unit.get("uid", unit.get("id", ""))).hash(),
+		"seed": seed_value_ms % 65536,
+		"source_team": shot.get("team", ""),
 		"amount": amount,
 		"age": 0.0,
 		"team": str(unit.get("team", "")),

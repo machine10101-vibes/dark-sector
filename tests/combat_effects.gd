@@ -39,6 +39,8 @@ func _run() -> void:
 	check(Style.for_ship(sim.actors.front()) == "energy", "Compact cutter")
 	var fighter: Dictionary = sim.craft.front()
 	check(Style.for_ship(fighter) == "burst", "Fighter uses tracers")
+	check(Style.for_ship({"modules": ["gun_sponson", "coil_cannon"]}) == "burst", "Coil overrides sponson")
+	check(Style.for_ship({"modules": ["shard_lance", "gun_sponson"]}) == "energy", "Lance overrides sponson")
 	for boss in sim.actors.filter(func(a): return a.has("boss_rank")):
 		for velocity in SectorSim.Motherships.salvo(boss):
 			SectorSim.Motherships._launch(sim, boss, velocity, true)
@@ -68,7 +70,8 @@ func _run() -> void:
 			sim.tick(0.02, {})
 		check(target.hp == hp - gun.damage and sim.impacts.size() == 1, "One hit per shot")
 		var hit: Dictionary = sim.impacts.front()
-		check(hit.style == profile[2] and hit.pos.x < target.pos.x, "Impact on the facing side")
+		check(hit.style == profile[2] and hit.source_team == "captain", "Impact retains incoming style and color")
+		check(hit.pos.x < target.pos.x and hit.seed < 65536, "Impact on the facing side with bounded particle angles")
 		await _frame()
 		check(stage.fleet[target.id].obj.material_overlay != null, "Local hull flash")
 		check(stage.fleet[sim.player.id].obj.material_overlay == null, "Flash does not affect shooter")
@@ -98,6 +101,9 @@ func _run() -> void:
 	sim.damage_unit(sim.player, 1e4, boss.id)
 	await _frame()
 	check(main.sector.effects.death_time > 0 and sim.impacts.back().age == 0, "Loss animation runs with simulation frozen")
+	main.sector.effects.death_time = 1.0
+	await _frame()
+	check(main.hud.dead_box.visible and game.paused, "Loss card follows breakup")
 	if not failures:
 		print("COMBAT EFFECTS PASS")
 	quit(failures)
