@@ -39,6 +39,8 @@ var rocks_button: Button
 var tally: Label
 var undo_doc: Dictionary = {}
 var has_undo := false
+var list_focus := "all"
+var focus_buttons := {}
 var mode_buttons := {}
 var field_boxes := {}
 var mode := "environments"
@@ -202,9 +204,19 @@ func _build_work() -> void:
 	side.add_child(search)
 	tally = ThemeKit.label("", 13, Color("b7ab96"))
 	side.add_child(tally)
+	var focus_row := HBoxContainer.new()
+	focus_row.add_theme_constant_override("separation", 6)
+	side.add_child(focus_row)
+	for pair in [["all", "All"], ["chart", "Chart"], ["removed", "Removed"]]:
+		var focus := ThemeKit.button(pair[1])
+		focus.custom_minimum_size = Vector2(0, 30)
+		focus.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		focus.pressed.connect(_set_focus.bind(pair[0]))
+		focus_buttons[pair[0]] = focus
+		focus_row.add_child(focus)
 	list = ItemList.new()
-	list.custom_minimum_size = Vector2(0, 120)
-	list.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	list.custom_minimum_size = Vector2(0, 96)
+	list.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	list.item_selected.connect(_on_list)
 	side.add_child(list)
 	side.add_child(ThemeKit.label("Inspector", 16, Color("f4ecdf")))
@@ -256,8 +268,11 @@ func _build_work() -> void:
 	_stack(side, "Kind", kind_pick, "kind")
 	_stack(side, "Radius", radius_edit, "radius")
 	_stack(side, "Surface", style_pick, "style")
-	_stack(side, "Moon", moon_box, "moon")
-	_stack(side, "Rings", ring_box, "ring")
+	var body_row := HBoxContainer.new()
+	body_row.add_theme_constant_override("separation", 8)
+	body_row.add_child(moon_box)
+	body_row.add_child(ring_box)
+	_stack(side, "Body", body_row, "body")
 	_stack(side, "Cargo", material_pick, "material")
 	_stack(side, "Size", size_edit, "size")
 	_stack(side, "Units", units_edit, "units")
@@ -295,10 +310,15 @@ func _build_work() -> void:
 	account_button = ThemeKit.button("Save account")
 	account_button.pressed.connect(_save_account)
 	side.add_child(account_button)
-	note = ThemeKit.label("Click a dot to inspect it. Click empty dark, or type X and Y, then Add or Save. Drag pans. The wheel zooms.", 13, Color("cbb892"))
+	note = ThemeKit.label("Drag a selected dot to set X and Y. The pale ring is the unsaved edit. Save writes it. Drag empty dark to pan.", 13, Color("cbb892"))
 	side.add_child(note)
 	side.move_child(add_button.get_parent(), 2)
 	side.move_child(remove_button.get_parent(), 3)
+	x_edit.text_changed.connect(func(_t): _preview())
+	y_edit.text_changed.connect(func(_t): _preview())
+	radius_edit.text_changed.connect(func(_t): _preview())
+	size_edit.text_changed.connect(func(_t): _preview())
+	map.moved.connect(_on_drag)
 	_set_mode("environments")
 
 
@@ -346,8 +366,7 @@ func _sync_form() -> void:
 	_show("kind", mode == "environments" or deposit)
 	_show("radius", world or region)
 	_show("style", world)
-	_show("moon", world)
-	_show("ring", world)
+	_show("body", world)
 	_show("material", deposit)
 	_show("size", deposit)
 	_show("units", deposit)
@@ -355,6 +374,8 @@ func _sync_form() -> void:
 	_show("team", mode == "npcs")
 	search.visible = editing
 	list.visible = editing
+	if focus_buttons.has("all"):
+		focus_buttons["all"].get_parent().visible = editing
 	add_button.get_parent().visible = editing
 	remove_button.get_parent().visible = editing
 	_show("email", not editing)
@@ -392,7 +413,9 @@ func _fill() -> void:
 	for group in ["environments", "resources", "npcs"]:
 		for row in view[group]:
 			map.marks.append(row)
-	var picked: Dictionary = ReachLedger.pick_list(pool, search.text, 28)
+	var picked: Dictionary = ReachLedger.pick_list(pool, search.text, 28, list_focus)
+	for key in focus_buttons:
+		focus_buttons[key].modulate = Color("f4ecdf") if key == list_focus else Color("8d8474")
 	tally.text = "Showing %d of %d." % [picked.rows.size(), int(picked.total)]
 	if picked.rows.size() < int(picked.total):
 		tally.text += " Search finds the rest."
@@ -434,6 +457,27 @@ func _select(id: String) -> void:
 			list.select(i)
 			filling = false
 	_sync_buttons()
+
+
+func _set_focus(next: String) -> void:
+	list_focus = next
+	_fill()
+
+
+func _preview() -> void:
+	if map == null or not _coords_typed():
+		return
+	map.preview = _aim(Vector2.ZERO)
+	map.preview_on = true
+	var metres := radius_edit.text if mode == "environments" else size_edit.text
+	map.preview_radius = _typed(metres, 90.0 if mode == "environments" else 28.0)
+	map.queue_redraw()
+
+
+func _on_drag(pos: Vector2) -> void:
+	x_edit.text = str(int(pos.x))
+	y_edit.text = str(int(pos.y))
+	_preview()
 
 
 func _place(pos: Vector2) -> void:
@@ -752,6 +796,7 @@ func _labeled(title: String, field: Control) -> VBoxContainer:
 class MapTiles extends Control:
 	signal picked(id: String)
 	signal placed(pos: Vector2)
+	signal moved(pos: Vector2)
 	var marks: Array = []
 	var pocket := Vector2.ZERO
 	var nest := Vector2.ZERO
@@ -762,7 +807,11 @@ class MapTiles extends Control:
 	var place := Vector2.ZERO
 	var has_place := false
 	var show_resources := true
+	var preview := Vector2.ZERO
+	var preview_radius := 90.0
+	var preview_on := false
 	var _drag := false
+	var _moving := false
 	var _press := Vector2.ZERO
 
 	func _ready() -> void:
@@ -775,12 +824,24 @@ class MapTiles extends Control:
 			elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 				_zoom(event.position, 1.18)
 			elif event.button_index == MOUSE_BUTTON_LEFT:
-				_drag = true
 				_press = event.position
+				if _hit(event.position) == selected and selected != "":
+					_moving = true
+				else:
+					_drag = true
 		elif event is InputEventMouseButton and not event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			var dragged: bool = _moving
 			_drag = false
-			if event.position.distance_to(_press) <= 5.0:
+			_moving = false
+			if dragged:
+				moved.emit(_world(event.position))
+			elif event.position.distance_to(_press) <= 5.0:
 				_click(event.position)
+		elif event is InputEventMouseMotion and _moving and event.button_mask & MOUSE_BUTTON_MASK_LEFT:
+			preview = _world(event.position)
+			preview_on = true
+			moved.emit(preview)
+			queue_redraw()
 		elif event is InputEventMouseMotion and _drag and event.button_mask & MOUSE_BUTTON_MASK_LEFT:
 			var scale := span / maxf(1.0, minf(size.x, size.y))
 			center -= event.relative * scale
@@ -789,7 +850,7 @@ class MapTiles extends Control:
 			return
 		accept_event()
 
-	func _click(screen: Vector2) -> void:
+	func _hit(screen: Vector2) -> String:
 		var best := ""
 		var score := 16.0
 		for row in marks:
@@ -799,6 +860,10 @@ class MapTiles extends Control:
 			if dist < score:
 				score = dist
 				best = str(row.id)
+		return best
+
+	func _click(screen: Vector2) -> void:
+		var best := _hit(screen)
 		if best != "":
 			picked.emit(best)
 			return
@@ -872,6 +937,11 @@ class MapTiles extends Control:
 				label_it = true
 			if label_it:
 				draw_string(ThemeDB.fallback_font, at + Vector2(8, -8), str(row.name), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("e6d7bf"))
+		if preview_on:
+			var ghost := _screen(preview)
+			draw_arc(ghost, maxf(8.0, _pixels(preview_radius)), 0, TAU, 48, Color("f4ecdf"), 1.6, true)
+			draw_line(ghost - Vector2(8, 0), ghost + Vector2(8, 0), Color("f4ecdf"), 1.4)
+			draw_line(ghost - Vector2(0, 8), ghost + Vector2(0, 8), Color("f4ecdf"), 1.4)
 		if has_place:
 			var at := _screen(place)
 			draw_line(at - Vector2(8, 0), at + Vector2(8, 0), Color("f4ecdf"), 1.4)

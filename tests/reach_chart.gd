@@ -176,6 +176,10 @@ func _chart() -> void:
 	check(str(short.rows[0].id) == "chart_node_cc", "chart marks lead the page")
 	var found: Dictionary = ReachLedger.pick_list(pile, "rock 29", 8)
 	check(int(found.total) == 1 and str(found.rows[0].id) == "n29", "search finds a mark past the first page")
+	var chart_only: Dictionary = ReachLedger.pick_list(pile, "", 8, "chart")
+	check(int(chart_only.total) == 1 and str(chart_only.rows[0].id) == "chart_node_cc", "the chart filter keeps chart marks")
+	var gone: Dictionary = ReachLedger.pick_list(pile, "", 8, "removed")
+	check(int(gone.total) == 0, "the removed filter is empty when nothing is removed")
 
 
 func _ids(rows: Array) -> Dictionary:

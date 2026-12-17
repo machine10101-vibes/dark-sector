@@ -146,12 +146,16 @@ static func rows(defs: Dictionary) -> Dictionary:
 	}
 
 
-static func pick_list(rows: Array, query: String, limit: int) -> Dictionary:
+static func pick_list(rows: Array, query: String, limit: int, focus: String = "all") -> Dictionary:
 	var lead: Array = []
 	var rest: Array = []
 	var needle := query.strip_edges().to_lower()
 	var total := 0
 	for row in rows:
+		if focus == "chart" and not (bool(row.get("edited", false)) or bool(row.get("chart", false))):
+			continue
+		if focus == "removed" and not bool(row.get("removed", false)):
+			continue
 		var blob := ("%s %s %s" % [row.get("name", ""), row.get("id", ""), row.get("detail", "")]).to_lower()
 		if needle != "" and blob.find(needle) < 0:
 			continue
