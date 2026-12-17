@@ -24,7 +24,12 @@ godot --headless --path . --script res://tests/reach_more.gd
 godot --headless --path . --script res://tests/reach_end.gd
 godot --headless --path . --script res://tests/reach_tune.gd
 godot --headless --path . --script res://tests/flight_feel.gd
+godot --headless --path . --script res://tests/combat_effects.gd
 ```
+
+Hold **Space** to fire. The stock Kestrel fires tracer bursts, the Vesper fires energy bolts, and the Anvil fires bombs. Fitting the Keel Sponson gives missiles; the Coil Cannon and Shard Lance override it with tracers and energy respectively. These visuals follow the existing gun stats: a burst still deals one hit and blast rings do not cause extra damage. Hulls start venting at half health.
+
+To inspect the rendered effects, run `godot --path . --script res://tests/combat_effects.gd -- --capture` for `/tmp/combat_*.png` or use `tests/mothership_views.gd` with the same flags for a boss salvo.
 
 The log is `user://dark_sector_save.json` (on Linux, under the Godot app-userdata folder for “Dark Sector”). In the browser build that same path is the origin’s IndexedDB, so Continue log stays on this machine.
 
