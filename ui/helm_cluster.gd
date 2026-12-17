@@ -92,6 +92,8 @@ func read(sim) -> void:
 		var shots := ""
 		if int(solved.get("shots", 0)) > 0:
 			shots = "  %d shots" % int(solved.shots)
+		if float(solved.get("lead_m", 0.0)) > 12.0:
+			shots += "  lead %d" % int(solved.lead_m)
 		lock_line = "%s  %d m  %s  gun %d%s%s" % [
 			str(solved.name), int(solved.distance), arc, int(solved.damage), hull, shots,
 		]

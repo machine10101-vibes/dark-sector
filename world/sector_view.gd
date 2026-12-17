@@ -122,9 +122,15 @@ func _draw() -> void:
 		_ring(sim.planet("vellum").pos, sim.defs.system.zones.green.radius, Color("8aa89692"))
 		_ring(sim.nest_pos, sim.defs.system.zones.amber.radius, Color("c4923a92"))
 	for shot in sim.projectiles:
-		var tail: Vector2 = shot.pos - shot.vel.normalized() * 14.0
+		var speed := float(shot.vel.length())
+		var span := 10.0
+		if speed > 1.0:
+			span = clampf(speed * 0.02, 10.0, 28.0)
+		var dir: Vector2 = shot.vel / speed if speed > 1.0 else Vector2.RIGHT
+		var tail: Vector2 = shot.pos - dir * span
 		var col := Color("e7b15a") if shot.team == "captain" else Color("ff8770")
-		_line(Eye.world(tail), Eye.world(shot.pos), col, 2.0)
+		_line(Eye.world(tail), Eye.world(shot.pos), Color(col, 0.35), 3.2)
+		_line(Eye.world(shot.pos - dir * 4.0), Eye.world(shot.pos), col, 2.2)
 	if sim.player.alive:
 		_health(sim.player)
 		_gun_lane(sim)
@@ -228,6 +234,15 @@ func _gun_lane(sim) -> void:
 		_ring(sim.player.pos, reach, Color(0.91, 0.75, 0.42, 0.28))
 	var nose: Vector2 = sim.player.pos + Vector2.from_angle(sim.player.rot) * 36.0
 	_line(Eye.world(sim.player.pos), Eye.world(nose), Color("e7b15a88"), 1.4)
+	var solved: Dictionary = sim.solution()
+	if float(solved.get("lead_m", 0.0)) > 12.0 and sim.focus.has("pos"):
+		var lead: Vector2 = solved.lead
+		var mark := Eye.world(lead)
+		if not cam.is_position_behind(mark):
+			var at := cam.unproject_position(mark)
+			draw_line(at + Vector2(-7, 0), at + Vector2(7, 0), Color("ffe2a4cc"), 1.4, true)
+			draw_line(at + Vector2(0, -7), at + Vector2(0, 7), Color("ffe2a4cc"), 1.4, true)
+			_line(Eye.world(sim.focus.pos), mark, Color("ffe2a444"), 1.0)
 
 
 func _brackets(mark: Dictionary) -> void:

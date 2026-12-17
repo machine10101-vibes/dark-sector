@@ -21,6 +21,8 @@ var lichen_glow := StandardMaterial3D.new()
 var kiln_glow := StandardMaterial3D.new()
 var newt_glow := StandardMaterial3D.new()
 var plume := CylinderMesh.new()
+var muzzle := SphereMesh.new()
+var muzzle_mat := StandardMaterial3D.new()
 var flames := {}
 
 
@@ -46,6 +48,14 @@ func _ready() -> void:
 	plume.top_radius = 0.0
 	plume.bottom_radius = 1.0
 	plume.radial_segments = 12
+	muzzle.radius = 1.15
+	muzzle.height = 2.3
+	muzzle.radial_segments = 10
+	muzzle_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	muzzle_mat.albedo_color = Color("ffe2a4")
+	muzzle_mat.emission_enabled = true
+	muzzle_mat.emission = Color("ffb15a")
+	muzzle_mat.emission_energy_multiplier = 2.4
 	for warm in [true, false]:
 		var flame := ShaderMaterial.new()
 		flame.shader = preload("res://world/exhaust.gdshader")
@@ -218,20 +228,38 @@ func _ship(key: String, hull: String, unit: Dictionary, shapes: Array, wreck := 
 			tail.rotation.z = PI / 2
 			tail.scale = Vector3(1, 3, 1) * float(jet[2])
 			tail.material_override = flames[Silhouette.warm_jet(hull, jet)]
-		fleet[key] = {"obj": ship, "hull": hull, "shapes": shapes, "jets": jets}
+			tail.set_meta("rest", tail.scale)
+		var flash := _instance(ship, muzzle, Vector3(30, 1.2, 0), 0.85)
+		flash.material_override = muzzle_mat
+		flash.visible = false
+		fleet[key] = {"obj": ship, "hull": hull, "shapes": shapes, "jets": jets, "flash": flash}
 	var entry: Dictionary = fleet[key]
 	var obj: MeshInstance3D = entry.obj
 	obj.visible = true
-	obj.position = Eye.world(unit.pos)
-	obj.rotation.y = -float(unit.get("rot", deg_to_rad(key.hash() % 360)))
-	entry.jets.visible = unit.get("thrusting", false)
+	var facing := float(unit.get("rot", deg_to_rad(key.hash() % 360)))
+	var kick := float(unit.get("recoil", 0.0)) * 2.4
+	obj.position = Eye.world(unit.pos - Vector2.from_angle(facing) * kick)
+	obj.rotation.y = -facing
+	var spool := float(unit.get("spool", 1.0 if unit.get("thrusting", false) else 0.0))
+	entry.jets.visible = spool > 0.05
 	if entry.jets.visible:
 		for seat in entry.jets.get_children():
 			seat.scale.x = 1.0 + 0.045 * sin(Game.sim.time * 32)
+			var tail := seat.get_child(0) as MeshInstance3D
+			if tail != null and tail.has_meta("rest"):
+				tail.scale = tail.get_meta("rest") * clampf(spool, 0.2, 1.0)
+	var flash: MeshInstance3D = entry.flash
+	var flare := float(unit.get("flash", 0.0))
+	flash.visible = flare > 0.05 and not wreck
+	flash.scale = Vector3.ONE * (0.45 + flare * 1.35)
 	if wreck:
 		obj.rotation.z = 0.48
 		obj.scale = Vector3.ONE * 0.7
 		obj.material_override = soot
+	else:
+		obj.rotation.z = float(unit.get("bank", 0.0))
+		obj.scale = Vector3.ONE
+		obj.material_override = null
 	var size := obj.mesh.get_aabb().size * obj.scale
 	_target(unit.pos, obj.position, maxf(size.x, size.z) * 0.44, maxf(4, size.y * 0.55))
 

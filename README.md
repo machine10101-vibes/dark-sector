@@ -23,6 +23,7 @@ godot --headless --path . --script res://tests/reach_content.gd
 godot --headless --path . --script res://tests/reach_more.gd
 godot --headless --path . --script res://tests/reach_end.gd
 godot --headless --path . --script res://tests/reach_tune.gd
+godot --headless --path . --script res://tests/flight_feel.gd
 ```
 
 The log is `user://dark_sector_save.json` (on Linux, under the Godot app-userdata folder for “Dark Sector”). In the browser build that same path is the origin’s IndexedDB, so Continue log stays on this machine.

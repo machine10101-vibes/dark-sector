@@ -144,6 +144,9 @@ static func step(sim, craft, dt: float) -> void:
 			_step_pathfinder(sim, craft, dt)
 		"prospector":
 			_step_prospector(sim, craft, dt)
+	var moving := float(craft.vel.length()) > 18.0 and str(craft.state) != "docked"
+	craft.thrusting = moving
+	sim._pose(craft, dt, 0.0, 0.0, moving, false)
 	if float(craft.hp) <= 0.0 and str(craft.state) != "lost":
 		craft.state = "lost"
 		craft.hp = 0.0
