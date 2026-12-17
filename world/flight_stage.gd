@@ -2,6 +2,7 @@ extends Node3D
 
 ## Real geometry in metres. The simulation still owns motion, inventory and damage.
 const Eye := preload("res://world/flight_camera.gd")
+const MothershipModel := preload("res://world/mothership_model.gd")
 const LATCH_SCALE := 3.25
 const LATCH_Y := -36.0
 const DOCK_ANGLES := {"sentinel": 140, "claim_core": 3, "dome": 252}
@@ -267,6 +268,23 @@ func _homestead(sim) -> void:
 
 
 func _ship(key: String, hull: String, unit: Dictionary, shapes: Array, wreck := false) -> void:
+	if unit.has("boss_rank"):
+		var center := Eye.world(unit.pos)
+		var radius := float(unit.radius)
+		_target(unit.pos, center, radius, radius * 0.32)
+		# At chart scale the numbered contact replaces dozens of small parts.
+		if Game.sim.player.pos.distance_to(unit.pos) > 3600.0 or Game.zoom < 0.08:
+			return
+		if not fleet.has(key):
+			var ship := MothershipModel.new()
+			var rank := int(unit.boss_rank)
+			ship.build(self, rank, Color(Game.sim.defs.system.bosses[rank - 1].color), wreck)
+			add_child(ship)
+			fleet[key] = {"obj": ship}
+		var capital: MothershipModel = fleet[key].obj
+		capital.show()
+		capital.sync(unit, Game.sim.time, wreck)
+		return
 	if not fleet.has(key) or fleet[key].hull != hull or fleet[key].shapes != shapes:
 		if fleet.has(key):
 			fleet[key].obj.hide()

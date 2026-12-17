@@ -131,10 +131,17 @@ func _fill() -> void:
 			var ship: Dictionary = owned[class_id]
 			var ratio := int(round(100.0 * float(ship.hp) / maxf(1.0, float(ship.max_hp))))
 			var fitted: Array = []
+			var relics: Array[String] = []
 			for module_id in ship.get("modules", []):
 				var mod: Dictionary = Game.sim.defs.modules.get(str(module_id), {})
-				if not mod.is_empty():
+				if mod.get("slot") == "Relic":
+					relics.append(mod.name)
+				elif not mod.is_empty():
 					fitted.append(str(mod.name))
+			if not relics.is_empty():
+				fitted.append("Rare cores: %d" % relics.size())
+				button.tooltip_text = "\n".join(relics)
+				button.clip_text = true
 			var fit := "bare" if fitted.is_empty() else ", ".join(fitted)
 			button.text = "  %s\n  %s    hull %d%%\n  %s" % [str(hull.callsign), str(hull.get("class_name", "")), ratio, fit]
 			button.pressed.connect(_show_keel.bind(class_id))

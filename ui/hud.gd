@@ -14,6 +14,7 @@ var panel_title: Label
 var panel_body: Label
 var hangar_box: VBoxContainer
 var bay_box: VBoxContainer
+var boss_board := preload("res://ui/boss_board.gd").new()
 var dossier_box: VBoxContainer
 var pause_box: PanelContainer
 var dead_box: PanelContainer
@@ -217,6 +218,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	match key:
 		KEY_B:
 			_toggle("bay")
+		KEY_M:
+			_toggle("bosses")
 		KEY_H:
 			_toggle("hangar")
 		KEY_D:
@@ -344,6 +347,9 @@ func _build_panel() -> void:
 	dossier_box.visible = false
 	inner.add_child(dossier_box)
 	_build_claim_box(inner)
+	boss_board.hide()
+	boss_board.tracked.connect(_close_panel)
+	inner.add_child(boss_board)
 	city_box = VBoxContainer.new()
 	city_box.visible = false
 	inner.add_child(city_box)
@@ -647,6 +653,8 @@ func _toggle(kind: String) -> void:
 		return
 	panel_kind = kind
 	panel.show()
+	panel_scroll.scroll_vertical = 0
+	boss_board.visible = kind == "bosses"
 	panel_body.visible = kind in ["heat", "quest"]
 	if pardon_row != null:
 		pardon_row.visible = kind == "heat"
@@ -657,6 +665,9 @@ func _toggle(kind: String) -> void:
 	if city_box != null:
 		city_box.visible = kind == "city"
 	match kind:
+		"bosses":
+			panel_title.text = "World bosses"
+			boss_board.open()
 		"bay":
 			panel_title.text = "Build"
 			_build_bay()

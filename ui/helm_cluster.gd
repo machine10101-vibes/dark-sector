@@ -36,6 +36,8 @@ func read(sim) -> void:
 	modules = []
 	for module_id in sim.player.get("modules", []):
 		var spec: Dictionary = sim.defs.modules.get(module_id, {})
+		if spec.get("slot") == "Relic":
+			continue # Passive cores are listed on the boss board, not in hardpoints.
 		var shape := str(spec.get("shape", ""))
 		var art := Silhouette.fitting_id(sim.player.class_id, shape)
 		modules.append({
@@ -148,10 +150,10 @@ func _draw() -> void:
 	var hold_at := Vector2(modules_at.x + 248, 28)
 	_caption(hold_at + Vector2(0, -20), "Inventory")
 	_inventory(hold_at)
-	var tools := hold_at + Vector2(124, 8)
-	var names := [["Dossier", "dossier"], ["Home", "claim"], ["Heat", "heat"], ["Quests", "quest"], ["Zoom out", "zoom_out"], ["Zoom in", "zoom_in"]]
+	var tools := hold_at + Vector2(124, -21)
+	var names := [["Bosses [M]", "bosses"], ["Dossier", "dossier"], ["Home", "claim"], ["Heat", "heat"], ["Quests", "quest"], ["Zoom out", "zoom_out"], ["Zoom in", "zoom_in"]]
 	for i in names.size():
-		_chip(Rect2(tools + Vector2(0, i * 24), Vector2(88, 20)), names[i][0], names[i][1], "")
+		_chip(Rect2(tools + Vector2(0, i * 23), Vector2(88, 20)), names[i][0], names[i][1], "")
 	var radar := Rect2(size.x - 168, 22, 150, 150)
 	_caption(Vector2(radar.position.x, 4), "Sensors")
 	_radar(radar)
@@ -277,7 +279,11 @@ func _radar(rect: Rect2) -> void:
 			color = Color("8eb7ff")
 		elif str(contact.team) == "craft":
 			color = Color("9fd0c8")
-		draw_circle(at, 4.0 if bool(contact.locked) else 3.0, color)
+		if contact.team == "mothership":
+			draw_colored_polygon(PackedVector2Array([at + Vector2.UP * 6, at + Vector2.RIGHT * 6,
+				at + Vector2.DOWN * 6, at + Vector2.LEFT * 6]), Color("ff805a"))
+		else:
+			draw_circle(at, 4.0 if bool(contact.locked) else 3.0, color)
 		if bool(contact.locked):
 			draw_arc(at, 7.0, 0, TAU, 16, Color("ffca7e"), 1.4, true)
 		if str(contact.team) != "craft":
