@@ -69,9 +69,9 @@ static func account() -> Dictionary:
 
 static func blank_chart() -> Dictionary:
 	return {
-		"environments": {"remove": [], "add": []},
-		"resources": {"remove": [], "add": []},
-		"npcs": {"remove": [], "add": []},
+		"environments": {"remove": [], "add": [], "edits": {}},
+		"resources": {"remove": [], "add": [], "edits": {}},
+		"npcs": {"remove": [], "add": [], "edits": {}},
 	}
 
 
@@ -109,17 +109,33 @@ static func rows(defs: Dictionary) -> Dictionary:
 			"team": "", "detail": "",
 		}
 		row.detail = "%s · %d m" % ["Region" if row.kind == "region" else "World", int(row.radius)]
+		row.edited = false
 		environments.append(row)
+	for id in doc.environments.edits:
+		for row in environments:
+			if str(row.id) != str(id):
+				continue
+			_paint_world(row, doc.environments.edits[id])
 	var resources: Array = []
 	for node in snap.nodes:
 		resources.append(_row("resources", node, str(node.kind), bool(removed.resources.has(node.id)), false))
 	for entry in doc.resources.add:
 		resources.append(_added_resource(entry))
+	for id in doc.resources.edits:
+		for row in resources:
+			if str(row.id) != str(id):
+				continue
+			_paint_resource(row, doc.resources.edits[id])
 	var npcs: Array = []
 	for actor in snap.actors:
 		npcs.append(_row("npcs", actor, str(actor.team), bool(removed.npcs.has(actor.id)), false))
 	for entry in doc.npcs.add:
 		npcs.append(_added_npc(entry))
+	for id in doc.npcs.edits:
+		for row in npcs:
+			if str(row.id) != str(id):
+				continue
+			_paint_npc(row, doc.npcs.edits[id])
 	return {
 		"environments": environments,
 		"resources": resources,
@@ -128,6 +144,37 @@ static func rows(defs: Dictionary) -> Dictionary:
 		"nest": snap.nest,
 		"slat": snap.slat,
 	}
+
+
+static func pick_list(rows: Array, query: String, limit: int, focus: String = "all") -> Dictionary:
+	var lead: Array = []
+	var rest: Array = []
+	var needle := query.strip_edges().to_lower()
+	var total := 0
+	for row in rows:
+		if focus == "chart" and not (bool(row.get("edited", false)) or bool(row.get("chart", false))):
+			continue
+		if focus == "removed" and not bool(row.get("removed", false)):
+			continue
+		var blob := ("%s %s %s" % [row.get("name", ""), row.get("id", ""), row.get("detail", "")]).to_lower()
+		if needle != "" and blob.find(needle) < 0:
+			continue
+		total += 1
+		if bool(row.get("edited", false)) or bool(row.get("chart", false)) or bool(row.get("removed", false)):
+			lead.append(row)
+		else:
+			rest.append(row)
+	var cap := 80 if needle != "" else maxi(limit, lead.size())
+	var shown: Array = []
+	for row in lead:
+		if shown.size() >= cap:
+			break
+		shown.append(row)
+	for row in rest:
+		if shown.size() >= cap:
+			break
+		shown.append(row)
+	return {"rows": shown, "total": total}
 
 
 static func base(defs: Dictionary) -> Dictionary:
@@ -141,12 +188,18 @@ static func base(defs: Dictionary) -> Dictionary:
 	for body in sim.planets:
 		planets.append({
 			"id": str(body.id), "name": str(body.name), "pos": body.pos, "radius": float(body.radius),
+			"style": str(body.get("style", "cinder")), "moon": bool(body.get("moon", false)),
+			"ring": bool(body.get("ring", false)),
 		})
 	var nodes: Array = []
 	for node in sim.nodes:
+		var units := 0
+		for key in node.get("loads", {}).keys():
+			units += int(node.loads[key])
 		nodes.append({
 			"id": str(node.id), "name": str(node.name), "kind": str(node.kind), "pos": node.pos,
-			"material": str(node.material), "size": float(node.size),
+			"material": str(node.material), "size": float(node.size), "units": maxi(units, 1),
+			"class_id": str(node.get("class_id", "skiff")),
 		})
 	var actors: Array = []
 	for actor in sim.actors:
@@ -201,6 +254,18 @@ static func sanitize(defs: Dictionary, raw: Dictionary) -> Dictionary:
 				continue
 			if not doc[group].remove.has(key):
 				doc[group].remove.append(key)
+		var edits: Dictionary = source.get("edits", {})
+		if typeof(edits) != TYPE_DICTIONARY:
+			continue
+		for id in edits:
+			var key := _id(id)
+			if key == "" or added.has(key) or not taken.has(key) or doc[group].remove.has(key):
+				continue
+			if typeof(edits[id]) != TYPE_DICTIONARY:
+				continue
+			var clean: Dictionary = _clean_edit(group, edits[id], materials)
+			if not clean.is_empty():
+				doc[group].edits[key] = clean
 	return doc
 
 
@@ -230,7 +295,31 @@ static func _apply_worlds(sim, doc: Dictionary) -> void:
 			found.style = str(entry.style)
 	if next.is_empty():
 		return
+	for body in next:
+		var edit: Dictionary = doc.environments.edits.get(str(body.id), {})
+		if edit.is_empty():
+			continue
+		if edit.has("name"):
+			body.name = str(edit.name)
+		if edit.has("x") and edit.has("y"):
+			body.pos = Vector2(float(edit.x), float(edit.y))
+			body.distance = body.pos.length()
+			body.angle = body.pos.angle()
+		if edit.has("radius"):
+			body.radius = float(edit.radius)
+		if edit.has("style"):
+			body.style = str(edit.style)
+		if edit.has("moon"):
+			body.moon = bool(edit.moon)
+		if edit.has("ring"):
+			body.ring = bool(edit.ring)
 	sim.planets = next
+	var anchor_id := str(sim.defs.system.pocket.anchor)
+	for body in sim.planets:
+		if str(body.id) != anchor_id:
+			continue
+		var pocket: Dictionary = sim.defs.system.pocket
+		sim.pocket_pos = body.pos + Vector2.from_angle(float(pocket.angle)) * float(pocket.distance)
 	var regions: Array = []
 	for entry in doc.environments.add:
 		if str(entry.kind) == "region":
@@ -281,6 +370,22 @@ static func _apply_nodes(sim, doc: Dictionary) -> void:
 	for node in sim.nodes:
 		if not remove.has(str(node.id)):
 			next.append(node)
+	for node in next:
+		var edit: Dictionary = doc.resources.edits.get(str(node.id), {})
+		if edit.is_empty():
+			continue
+		if edit.has("name"):
+			node.name = str(edit.name)
+		if edit.has("x") and edit.has("y"):
+			node.pos = Vector2(float(edit.x), float(edit.y))
+		if edit.has("size"):
+			node.size = float(edit.size)
+		if edit.has("material") or edit.has("units"):
+			var mat := str(edit.get("material", node.material))
+			var units := int(edit.get("units", int(node.get("loads", {}).get(node.material, 1))))
+			node.material = mat
+			node.loads = {mat: units}
+			BodyRender.bake(node)
 	sim.nodes = next
 	if sim.gather.has("target") and remove.has(str(sim.gather.target)):
 		sim.gather.active = false
@@ -292,6 +397,12 @@ static func _apply_nodes(sim, doc: Dictionary) -> void:
 		if not found.is_empty():
 			found.pos = pos
 			found.name = str(entry.name)
+			found.size = float(entry.size)
+			found.material = str(entry.material)
+			found.loads = {str(entry.material): int(entry.units)}
+			if str(entry.kind) == "derelict":
+				found.class_id = str(entry.class_id)
+			BodyRender.bake(found)
 			continue
 		rng.seed = str(entry.id).hash()
 		var loads := {str(entry.material): int(entry.units)}
@@ -312,6 +423,18 @@ static func _apply_npcs(sim, doc: Dictionary) -> void:
 	for actor in sim.actors:
 		if not remove.has(str(actor.id)):
 			next.append(actor)
+	for actor in next:
+		var edit: Dictionary = doc.npcs.edits.get(str(actor.id), {})
+		if edit.is_empty():
+			continue
+		if edit.has("name"):
+			actor.name = str(edit.name)
+		if edit.has("x") and edit.has("y"):
+			var pos := Vector2(float(edit.x), float(edit.y))
+			actor.pos = pos
+			actor.home = pos
+		if edit.has("team"):
+			actor.team = str(edit.team)
 	sim.actors = next
 	for entry in doc.npcs.add:
 		var pos := Vector2(float(entry.x), float(entry.y))
@@ -320,6 +443,7 @@ static func _apply_npcs(sim, doc: Dictionary) -> void:
 			found.pos = pos
 			found.home = pos
 			found.name = str(entry.name)
+			found.team = str(entry.team)
 			continue
 		if not sim.defs.ships.has(entry.class_id):
 			continue
@@ -377,6 +501,42 @@ static func _clean_add(group: String, entry: Dictionary, ships: Dictionary, mate
 	return {"id": id, "name": name, "x": x, "y": y, "class_id": class_id, "team": team}
 
 
+static func _clean_edit(group: String, entry: Dictionary, materials: Dictionary) -> Dictionary:
+	var clean := {}
+	var name := str(entry.get("name", "")).strip_edges().substr(0, 48)
+	if name != "":
+		clean.name = name
+	if entry.has("x") and entry.has("y"):
+		var x := _num(entry.x, NAN, -12000.0, 12000.0)
+		var y := _num(entry.y, NAN, -12000.0, 12000.0)
+		if not is_nan(x) and not is_nan(y):
+			clean.x = x
+			clean.y = y
+	if group == "environments":
+		if entry.has("radius"):
+			clean.radius = _num(entry.radius, 90.0, 40.0, 2400.0)
+		var style := str(entry.get("style", ""))
+		if style in STYLES:
+			clean.style = style
+		if entry.has("moon"):
+			clean.moon = bool(entry.moon)
+		if entry.has("ring"):
+			clean.ring = bool(entry.ring)
+	elif group == "resources":
+		var material := str(entry.get("material", ""))
+		if materials.has(material):
+			clean.material = material
+		if entry.has("size"):
+			clean.size = _num(entry.size, 28.0, 12.0, 80.0)
+		if entry.has("units"):
+			clean.units = int(clampf(_num(entry.units, 3.0, 1.0, 12.0), 1, 12))
+	else:
+		var team := str(entry.get("team", ""))
+		if team in TEAMS:
+			clean.team = team
+	return clean
+
+
 static func _worlds_left(defs: Dictionary, doc: Dictionary) -> int:
 	var remove := {}
 	for id in doc.environments.remove:
@@ -396,10 +556,65 @@ static func _row(group: String, source: Dictionary, kind: String, removed: bool,
 	return {
 		"id": str(source.id), "group": group, "name": str(source.name), "kind": kind,
 		"pos": source.pos, "radius": radius, "removed": removed, "chart": chart,
-		"style": str(source.get("style", "")), "moon": false, "ring": false,
+		"style": str(source.get("style", "")), "moon": bool(source.get("moon", false)),
+		"ring": bool(source.get("ring", false)),
 		"team": str(source.get("team", "")),
+		"material": str(source.get("material", "")),
+		"units": int(source.get("units", 0)),
+		"class_id": str(source.get("class_id", "")),
+		"size": float(source.get("size", radius)),
+		"edited": false,
 		"detail": "%s · %d m" % [kind, int(radius)],
 	}
+
+
+static func _paint_world(row: Dictionary, edit: Dictionary) -> void:
+	row.edited = true
+	if edit.has("name"):
+		row.name = str(edit.name)
+	if edit.has("x"):
+		row.pos = Vector2(float(edit.x), float(edit.y))
+	if edit.has("radius"):
+		row.radius = float(edit.radius)
+	if edit.has("style"):
+		row.style = str(edit.style)
+	if edit.has("moon"):
+		row.moon = bool(edit.moon)
+	if edit.has("ring"):
+		row.ring = bool(edit.ring)
+	row.detail = "%s · %d m" % [row.kind, int(row.radius)]
+
+
+static func _paint_resource(row: Dictionary, edit: Dictionary) -> void:
+	row.edited = true
+	if edit.has("name"):
+		row.name = str(edit.name)
+	if edit.has("x"):
+		row.pos = Vector2(float(edit.x), float(edit.y))
+	if edit.has("material"):
+		row.material = str(edit.material)
+		row.style = str(edit.material)
+	if edit.has("units"):
+		row.units = int(edit.units)
+	if edit.has("size"):
+		row.radius = float(edit.size)
+		row.size = float(edit.size)
+	row.detail = "%s · %s ×%d" % [row.kind, row.material if row.material != "" else row.style, int(row.units)]
+
+
+static func _paint_npc(row: Dictionary, edit: Dictionary) -> void:
+	row.edited = true
+	if edit.has("name"):
+		row.name = str(edit.name)
+	if edit.has("x"):
+		row.pos = Vector2(float(edit.x), float(edit.y))
+	if edit.has("team"):
+		row.team = str(edit.team)
+		row.kind = str(edit.team)
+	if edit.has("class_id"):
+		row.style = str(edit.class_id)
+		row.class_id = str(edit.class_id)
+	row.detail = "%s · %s" % [row.class_id if row.class_id != "" else row.style, row.kind]
 
 
 static func _added_resource(entry: Dictionary) -> Dictionary:
@@ -407,7 +622,9 @@ static func _added_resource(entry: Dictionary) -> Dictionary:
 		"id": str(entry.id), "group": "resources", "name": str(entry.name), "kind": str(entry.kind),
 		"pos": Vector2(float(entry.x), float(entry.y)), "radius": float(entry.size),
 		"removed": false, "chart": true, "style": str(entry.material), "moon": false, "ring": false,
-		"team": str(entry.class_id), "detail": "%s · %s ×%d" % [entry.kind, entry.material, int(entry.units)],
+		"team": str(entry.class_id), "material": str(entry.material), "units": int(entry.units),
+		"class_id": str(entry.class_id), "size": float(entry.size), "edited": false,
+		"detail": "%s · %s ×%d" % [entry.kind, entry.material, int(entry.units)],
 	}
 
 
@@ -416,7 +633,8 @@ static func _added_npc(entry: Dictionary) -> Dictionary:
 		"id": str(entry.id), "group": "npcs", "name": str(entry.name), "kind": str(entry.team),
 		"pos": Vector2(float(entry.x), float(entry.y)), "radius": 18.0,
 		"removed": false, "chart": true, "style": str(entry.class_id), "moon": false, "ring": false,
-		"team": str(entry.team), "detail": "%s · %s" % [entry.class_id, entry.team],
+		"team": str(entry.team), "material": "", "units": 0, "class_id": str(entry.class_id),
+		"size": 18.0, "edited": false, "detail": "%s · %s" % [entry.class_id, entry.team],
 	}
 
 

@@ -119,6 +119,67 @@ func _chart() -> void:
 	var loaded := SectorSim.new(defs)
 	loaded.from_dict(round)
 	check(loaded.planet("chart_world_aa") != null and not _ids(loaded.nodes).has(deposit), "a loaded log keeps the chart")
+	var kept := ""
+	for node in snap.nodes:
+		if str(node.id) != deposit:
+			kept = str(node.id)
+			break
+	var posted := ""
+	for actor in snap.actors:
+		if str(actor.id) != patrol:
+			posted = str(actor.id)
+			break
+	doc = ReachLedger.chart(defs)
+	for entry in doc.environments.add:
+		if str(entry.id) == "chart_world_aa":
+			entry.name = "Ember Crown"
+			entry.radius = 140
+	doc.environments.edits = {
+		"cinder": {"name": "Rust Crown", "x": 2400, "y": 100, "radius": 110, "style": "mire", "moon": true, "ring": false},
+		"mire": {"name": "Gone"},
+		"nope": {"name": "Nope"},
+	}
+	doc.resources.edits = {kept: {"name": "Counted seam", "units": 6, "material": "copper"}, deposit: {"name": "Removed seam"}}
+	doc.npcs.edits = {posted: {"name": "Posted skiff", "team": "red_keel", "x": 50, "y": 60, "class_id": "anvil"}}
+	check(ReachLedger.commit(defs, doc) == "", "an edit of a live mark is stored")
+	var stored: Dictionary = ReachLedger.chart(defs)
+	check(not stored.environments.edits.has("mire") and not stored.environments.edits.has("nope"), "a removed or unknown world cannot be edited")
+	check(not stored.resources.edits.has(deposit), "a removed deposit cannot be edited")
+	check(not stored.npcs.edits[posted].has("class_id"), "a built-in hull keeps its class")
+	var edited := SectorSim.new(defs)
+	edited.new_game("kestrel")
+	var crown: Dictionary = edited.planet("cinder")
+	check(str(crown.name) == "Rust Crown" and int(crown.radius) == 110, "a built-in world takes a new name and size")
+	check(crown.pos.distance_to(Vector2(2400, 100)) < 1.0 and str(crown.style) == "mire" and bool(crown.moon), "a built-in world moves and keeps its surface")
+	var pocket: Dictionary = defs.system.pocket
+	var expected: Vector2 = crown.pos + Vector2.from_angle(float(pocket.angle)) * float(pocket.distance)
+	check(edited.pocket_pos.distance_to(expected) < 1.0, "the Latch follows its anchor world")
+	var shelf: Dictionary = edited.planet("chart_world_aa")
+	check(str(shelf.name) == "Ember Crown" and int(shelf.radius) == 140, "a chart world can be revised")
+	var seam := {}
+	for node in edited.nodes:
+		if str(node.id) == kept:
+			seam = node
+	check(str(seam.name) == "Counted seam" and int(seam.loads.copper) == 6, "a deposit edit sets the cargo and the count")
+	var skiff := {}
+	for actor in edited.actors:
+		if str(actor.id) == posted:
+			skiff = actor
+	check(str(skiff.name) == "Posted skiff" and str(skiff.team) == "red_keel", "an NPC edit sets the name and the faction")
+	check(skiff.pos.distance_to(Vector2(50, 60)) < 1.0, "an NPC edit moves the ship")
+	var pile: Array = []
+	for i in 30:
+		pile.append({"name": "Rock %d" % i, "id": "n%d" % i, "detail": "meteor", "edited": false, "chart": false, "removed": false})
+	pile.append({"name": "Guild gold", "id": "chart_node_cc", "detail": "meteor", "edited": false, "chart": true, "removed": false})
+	var short: Dictionary = ReachLedger.pick_list(pile, "", 8)
+	check(int(short.total) == 31 and short.rows.size() == 8, "a long list keeps a short page")
+	check(str(short.rows[0].id) == "chart_node_cc", "chart marks lead the page")
+	var found: Dictionary = ReachLedger.pick_list(pile, "rock 29", 8)
+	check(int(found.total) == 1 and str(found.rows[0].id) == "n29", "search finds a mark past the first page")
+	var chart_only: Dictionary = ReachLedger.pick_list(pile, "", 8, "chart")
+	check(int(chart_only.total) == 1 and str(chart_only.rows[0].id) == "chart_node_cc", "the chart filter keeps chart marks")
+	var gone: Dictionary = ReachLedger.pick_list(pile, "", 8, "removed")
+	check(int(gone.total) == 0, "the removed filter is empty when nothing is removed")
 
 
 func _ids(rows: Array) -> Dictionary:
