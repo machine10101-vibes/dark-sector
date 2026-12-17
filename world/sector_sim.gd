@@ -428,7 +428,7 @@ func _inspect_line(hit: Dictionary) -> String:
 		"keel":
 			var purse := int(player.get("scrip", 0))
 			var cap := int(Fit.stats(defs, player).cargo_cap)
-			return "Your keel. Hold %d/%d. Purse %d scrip. Right-click to open the bay." % [Fit.cargo_used(player), cap, purse]
+			return "Your keel. Hold %d/%d. Purse %d scrip. Right-click to open Build." % [Fit.cargo_used(player), cap, purse]
 		"star":
 			return "Ash Lamp. Stay off the crust."
 		"latch":

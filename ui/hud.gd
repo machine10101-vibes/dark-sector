@@ -9,6 +9,7 @@ var helm_craft: Label
 var banner: Label
 var log_label: Label
 var panel: PanelContainer
+var panel_scroll: ScrollContainer
 var panel_title: Label
 var panel_body: Label
 var hangar_box: VBoxContainer
@@ -158,6 +159,35 @@ func _process(_delta: float) -> void:
 		_refresh_bay_text()
 
 
+func _input(event: InputEvent) -> void:
+	if Game.mode != "sector" or not (event is InputEventMouseButton) or not event.pressed:
+		return
+	var button := event as InputEventMouseButton
+	var up := button.button_index == MOUSE_BUTTON_WHEEL_UP
+	var down := button.button_index == MOUSE_BUTTON_WHEEL_DOWN
+	if not up and not down:
+		return
+	if menu_wheel(button.position, up):
+		get_viewport().set_input_as_handled()
+
+
+func menu_wheel(screen_pos: Vector2, up: bool) -> bool:
+	if _over(options_box, screen_pos) or _over(pause_box, screen_pos) or _over(dead_box, screen_pos):
+		return true
+	if not _over(panel, screen_pos):
+		return false
+	if panel_scroll != null:
+		var bar := panel_scroll.get_v_scroll_bar()
+		var step := 64
+		var next := int(panel_scroll.scroll_vertical) + (-step if up else step)
+		panel_scroll.scroll_vertical = clampi(next, 0, int(bar.max_value))
+	return true
+
+
+func _over(node: Control, screen_pos: Vector2) -> bool:
+	return node != null and node.visible and node.get_global_rect().has_point(screen_pos)
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if Game.mode != "sector" or not (event is InputEventKey) or not event.pressed or event.echo:
 		return
@@ -237,7 +267,7 @@ func _build_helm() -> void:
 	box.add_child(helm_zone)
 	box.add_child(helm_cargo)
 	box.add_child(helm_craft)
-	box.add_child(_action_row([["Bay", "bay"], ["Hangar", "hangar"], ["Dossier", "dossier"], ["Home", "claim"]]))
+	box.add_child(_action_row([["Build", "bay"], ["Hangar", "hangar"], ["Dossier", "dossier"], ["Home", "claim"]]))
 	box.add_child(_action_row([["Heat", "heat"], ["Quests", "quest"], ["Options", "options"]]))
 	zoom_out_button = ThemeKit.button("Zoom out")
 	zoom_out_button.pressed.connect(_press_zoom.bind(-1.0))
@@ -274,9 +304,11 @@ func _build_panel() -> void:
 	close.pressed.connect(_close_panel)
 	box.add_child(close)
 	var scroll := ScrollContainer.new()
+	panel_scroll = scroll
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.mouse_filter = Control.MOUSE_FILTER_STOP
 	box.add_child(scroll)
 	var inner := VBoxContainer.new()
 	inner.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -572,7 +604,7 @@ func _cursor_line(sim, hit: Dictionary) -> String:
 		"craft":
 			return "Cursor: %s — right-click to recall" % hit.name
 		"keel":
-			return "Cursor: your keel — right-click to open the bay"
+			return "Cursor: your keel — right-click to open Build"
 		"star":
 			return "Cursor: Ash Lamp"
 		"latch":
@@ -612,7 +644,7 @@ func _toggle(kind: String) -> void:
 	claim_box.visible = kind == "claim"
 	match kind:
 		"bay":
-			panel_title.text = "Ship bay"
+			panel_title.text = "Build"
 			_build_bay()
 		"hangar":
 			panel_title.text = "Hangar"
@@ -659,34 +691,15 @@ func _build_bay() -> void:
 	var sim = Game.sim
 	bay_preview = BayPreview.new()
 	bay_preview.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	bay_preview.custom_minimum_size = Vector2(360, 150)
-	bay_box.add_child(bay_preview)
+	bay_preview.custom_minimum_size = Vector2(360, 120)
 	bay_detail = ThemeKit.label("", 14)
-	bay_box.add_child(bay_detail)
-	var crew_lines: Array = []
-	for person in sim.player.crew:
-		crew_lines.append("%s — %s" % [person.name, person.skill])
-	bay_box.add_child(ThemeKit.label("Crew\n" + "\n".join(crew_lines), 14, Color("cbb892")))
-	install_button = ThemeKit.button("Bolt")
-	install_button.pressed.connect(_on_install)
-	bay_box.add_child(install_button)
-	bay_box.add_child(ThemeKit.label("Bolted means bolted. There is no crane aboard to pull a module off.", 13, Color("8d826c")))
-	bay_box.add_child(ThemeKit.label("The plasma gatherer is fitted. Left-click to look. Right-click a rock, torn plate, or abandoned hull. Fabricated parts stay on the keel.", 13, Color("8d826c")))
+	bay_box.add_child(ThemeKit.label("Spend what is in the hold here. Pour a synthetic, fabricate a part, or lay a boat.", 14, Color("e6d7bf")))
 	fab_buttons = []
 	refine_buttons = []
 	craft_buttons = []
 	sell_buttons = []
 	chandlery_note = null
 	if sim.defs.has("harvest"):
-		bay_box.add_child(ThemeKit.label("Chandlery", 16, Color("e6d7bf")))
-		chandlery_note = ThemeKit.label("", 13, Color("8d826c"))
-		bay_box.add_child(chandlery_note)
-		for mat_id in sim.defs.harvest.get("prices", {}).keys():
-			var sell := _goods_button("Sell", mat_id)
-			sell.set_meta("mat_id", str(mat_id))
-			sell.pressed.connect(_on_sell.bind(str(mat_id)))
-			bay_box.add_child(sell)
-			sell_buttons.append(sell)
 		bay_box.add_child(ThemeKit.label("Refinery", 16, Color("e6d7bf")))
 		bay_box.add_child(ThemeKit.label("Raw stock goes in. A synthetic comes out. One pour at a time.", 13, Color("8d826c")))
 		for recipe in sim.defs.harvest.get("synthetics", []):
@@ -710,6 +723,26 @@ func _build_bay() -> void:
 			lay.pressed.connect(_on_lay.bind(str(recipe.craft)))
 			bay_box.add_child(lay)
 			craft_buttons.append(lay)
+		bay_box.add_child(ThemeKit.label("Chandlery", 16, Color("e6d7bf")))
+		chandlery_note = ThemeKit.label("", 13, Color("8d826c"))
+		bay_box.add_child(chandlery_note)
+		for mat_id in sim.defs.harvest.get("prices", {}).keys():
+			var sell := _goods_button("Sell", mat_id)
+			sell.set_meta("mat_id", str(mat_id))
+			sell.pressed.connect(_on_sell.bind(str(mat_id)))
+			bay_box.add_child(sell)
+			sell_buttons.append(sell)
+	var crew_lines: Array = []
+	for person in sim.player.crew:
+		crew_lines.append("%s — %s" % [person.name, person.skill])
+	bay_box.add_child(ThemeKit.label("Crew\n" + "\n".join(crew_lines), 14, Color("cbb892")))
+	install_button = ThemeKit.button("Bolt")
+	install_button.pressed.connect(_on_install)
+	bay_box.add_child(install_button)
+	bay_box.add_child(ThemeKit.label("Bolted means bolted. There is no crane aboard to pull a module off.", 13, Color("8d826c")))
+	bay_box.add_child(ThemeKit.label("The plasma gatherer is fitted. Left-click to look. Right-click a rock, torn plate, or abandoned hull. Fabricated parts stay on the keel.", 13, Color("8d826c")))
+	bay_box.add_child(bay_preview)
+	bay_box.add_child(bay_detail)
 	# Long recipe costs must not widen the scroll area and crop the ship preview.
 	for button in fab_buttons + refine_buttons + craft_buttons + sell_buttons:
 		button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

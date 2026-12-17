@@ -140,7 +140,7 @@ func _draw() -> void:
 	_caption(Vector2(dial.position.x, 8), "Ship status")
 	_chip(Rect2(dial.position.x - 2, dial.position.y + 18, 22, 22), "‹", "cycle", "")
 	_chip(Rect2(dial.end.x - 20, dial.position.y + 8, 22, 22), "Opt", "options", "")
-	_chip(Rect2(dial.position.x + 18, dial.end.y - 8, 36, 20), "Bay", "bay", "")
+	_chip(Rect2(dial.position.x + 4, dial.end.y - 8, 52, 20), "Build", "bay", "")
 	_chip(Rect2(dial.end.x - 54, dial.end.y - 8, 52, 20), "Hangar", "hangar", "")
 	var modules_at := Vector2(dial.end.x + 28, 28)
 	_caption(modules_at + Vector2(0, -20), "Modules")
