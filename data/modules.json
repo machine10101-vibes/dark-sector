@@ -1,4 +1,18 @@
 {
+  "signal_vane": {
+    "id": "signal_vane",
+    "name": "Signal Vane",
+    "family": "hull",
+    "slot": "Utility",
+    "shape": "",
+    "blurb": "A short bus on the spare utility hardpoint. She hears farther and does not grow a second spine.",
+    "effects": {
+      "mass": 4,
+      "power_draw": 3,
+      "sensor": 240,
+      "signature": 0.04
+    }
+  },
   "sensor_mast": {
     "id": "sensor_mast",
     "name": "Survey Mast",

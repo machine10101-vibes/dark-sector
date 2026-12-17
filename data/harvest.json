@@ -32,6 +32,16 @@
       "patina": "3d6e52",
       "gloss": 0.72
     },
+    "lamp_lichen": {
+      "name": "Lamp lichen",
+      "hardness": 0.4,
+      "albedo": "6e5a8a",
+      "deep": "24182e",
+      "vein": "d7b4ff",
+      "spec": "f4e8ff",
+      "patina": "4a6848",
+      "gloss": 0.22
+    },
     "gold": {
       "name": "Gold",
       "hardness": 1.65,
@@ -99,7 +109,9 @@
     "scrap": 3,
     "alloy_billet": 34,
     "circuit_lace": 84,
-    "hull_resin": 44
+    "hull_resin": 44,
+    "ember_kale": 18,
+    "lamp_lichen": 26
   },
   "synthetics": [
     {
@@ -190,6 +202,11 @@
     "outer": 7200
   },
   "recipes": [
+    {
+      "id": "signal_vane",
+      "module": "signal_vane",
+      "cost": { "copper": 1, "aluminum": 1 }
+    },
     {
       "id": "coil_cannon",
       "module": "coil_cannon",

@@ -17,22 +17,24 @@ Player-visible what works now:
 - Every keel mounts a plasma gatherer. Left-click looks at almost anything: a rock, torn plate, a world, a ship, your keel, Ash Lamp, or the Latch mark. A gold ring sits on it. Right-click uses it. Ore, torn plate, and abandoned hulls inside beam range take the plasma column until the node is a husk, the hold is full, or the keel slips out of range. Right-click empty dark stows the beam. A world sends a probe, or a harvest drone once the dossier is sealed. A battle wreck sends a tender when the keel has one. Your keel opens the bay. The Latch mark opens the homestead. Guns stay on Space.
 - Ore is cluttered through the Reach, including around Hollow Latch, not only in the named belts. Rust Arc (iron), Pale Shelf (aluminum), Copper Vein, and King's Drift (gold) are still the dense arcs, and each holds large asteroids. Meteors are dark regolith; iron, aluminum, copper, and gold sit on the stone as nodules, seams, and exposed faces, and some rocks carry much more ore than others, sometimes two metals. The old barren Slat polygons are gone. Keel Grave and Quiet Debris are torn-plate fields, and more plate drifts with the rocks. Five abandoned hulls drift in the dark. A kill throws extra battle plate around the wreck; the tender's one keel-salvage is unchanged.
 - The bay fabricator spends that ore. Coil Cannon, Ion Booster, and Plated Armor bolt onto Weapon, Drive, and Plate hardpoints, change the silhouette, and stay on. Reactor spare can refuse a drawing. Depleted seams and battle debris survive the log.
-- Hollow Latch buys raw ore and synthetics for scrip. The purse is not cargo. Outside the pocket the chandlery will not deal.
+- Hollow Latch buys raw ore, synthetics, ember kale, and lamp lichen for scrip. The purse is not cargo. Outside the pocket the chandlery will not deal. A sale drops that good by up to 3 scrip and lifts the next good on the board by 1. The moved board survives the log.
+- A Signal Vane bolts to a free Utility hardpoint from 1 copper and 1 aluminum. It adds sensor range and does not change the gun or the silhouette.
+- The lee of the ash dome is ash-shade. Lamp lichen grows there while ember kale still wants cinder-heat. A lamp moth eats the lichen and dies if unfed. A freeze pauses her. The Shade Charter pays 40 scrip and a Moth roost once a live stake, a sowing, and a feeding are done. A Lamp cache of three lichen hangs off the Latch.
+- The quest card names the current step and the payoff. A cut names the units left, and a fat rock reads as a rich seam. The homestead names the seconds until a crop is ready and until a hen or a moth starves, and the hen warns once before she dies. The hangar row names the parts bolted to each keel.
 - The refinery pours alloy billet (iron and aluminum), circuit lace (copper and gold), and hull resin (wreck plate and aluminum). A pour takes time, one job runs at a time, and a half-finished pour survives the log.
 - Shard Lance and Composite Belt are the synthetic weapon and armor. They take the same hardpoints as the raw parts and do not come off.
 - The boat yard lays a Pathfinder (exploration ship) and a Prospector (belt drone). The pathfinder seals an open dossier or marks the richest rock. The prospector cuts one unit off a meteor in range and brings it home. A full rack refuses another hull. A lost boat can be rebuilt onto the same rack.
 What is next (ordered):
-1. A second module, and keel-shear that can disable a module in combat.
-2. Scrip prices that move after a haul is sold at the Latch.
-3. PDO hail choices: submit, pay the fine, or refuse.
-4. A second climate and a second species, still on this stake, before any new system.
+1. Keel-shear that can disable a module in combat.
+2. PDO hail choices: submit, pay the fine, or refuse.
+3. A third climate still on this stake, before any new system.
 Blocked by:
 - Nothing in this repo blocks the next slice. Multiplayer is not required; heat, wrecks, and claim ownership already use agent ids.
 Open design decisions (max 5):
 - Planets stay on fixed positions until a later slice adds orbits.
 - Wreck loot from the tender is still one keel-salvage plus at most one cargo unit. Plasma plate around a fresh wreck is extra, and it does not spend wreck rights.
 - Fabricated parts do not come off. The gatherer is on every playable keel, including the Beak, which still has no harvest drone. The chandlery buys only inside Hollow Latch. The bay runs one pour, weapon, or boat at a time.
-- Ember kale is the only crop that matches Hollow Latch cinder-heat. The ash hen eats that kale and dies of hunger; a freeze pauses her and does not kill her.
+- Ember kale matches Hollow Latch cinder-heat. Lamp lichen matches the ash-shade lee of the same dome. The ash hen eats kale and the lamp moth eats lichen. Hunger kills them. A freeze pauses them and does not kill them.
 - Core crack is a living Red Keel inside the stake radius while the turret is down, or sitting on the stake even if the turret is up. Replant uses a new core and the same dome.
 Files touched:
 - project.godot

@@ -85,5 +85,41 @@
       "line": "Compact patrol cordon tightened.",
       "patrol": { "team": "vellum_compact", "radius_mul": 0.62 }
     }
+  },
+  "shade_charter": {
+    "id": "shade_charter",
+    "kind": "authored",
+    "ship": "",
+    "title": "The Shade Charter",
+    "state": "dormant",
+    "summary": "The lee of a live dome will take a crop the cinder-heat would cook. A lamp moth will eat it, and the Latch will pay to see one fed.",
+    "steps": [
+      {
+        "text": "Plant a Claim Core inside Hollow Latch.",
+        "done": "The stake is live. The lee of the dome can take lamp lichen.",
+        "need": { "claim": "core" }
+      },
+      {
+        "text": "Sow lamp lichen in the ash-shade bed.",
+        "done": "Lichen is in the lee. A lamp moth will eat the first cutting.",
+        "need": { "flag": "shade_sown" }
+      },
+      {
+        "text": "Stock a lamp moth and feed her lichen.",
+        "done": "The moth ate. The Latch owes the charter.",
+        "need": { "flag": "moth_fed" }
+      }
+    ],
+    "reward": {
+      "say": "The Shade Charter is paid. Forty scrip, and a moth roost hangs off the Latch.",
+      "line": "Moth roost off the Latch. Purse paid 40 scrip.",
+      "scrip": 40,
+      "beacon": {
+        "name": "Moth roost",
+        "at": "pocket",
+        "offset": [180, -60],
+        "line": "A fed lamp moth. The lee of the dome keeps her."
+      }
+    }
   }
 }

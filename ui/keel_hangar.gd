@@ -125,12 +125,18 @@ func _fill() -> void:
 		var button := Button.new()
 		button.focus_mode = Control.FOCUS_NONE
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		button.custom_minimum_size = Vector2(280, 64)
+		button.custom_minimum_size = Vector2(280, 78)
 		button.add_theme_font_size_override("font_size", 15)
 		if owned.has(class_id):
 			var ship: Dictionary = owned[class_id]
 			var ratio := int(round(100.0 * float(ship.hp) / maxf(1.0, float(ship.max_hp))))
-			button.text = "  %s\n  %s    hull %d%%" % [str(hull.callsign), str(hull.get("class_name", "")), ratio]
+			var fitted: Array = []
+			for module_id in ship.get("modules", []):
+				var mod: Dictionary = Game.sim.defs.modules.get(str(module_id), {})
+				if not mod.is_empty():
+					fitted.append(str(mod.name))
+			var fit := "bare" if fitted.is_empty() else ", ".join(fitted)
+			button.text = "  %s\n  %s    hull %d%%\n  %s" % [str(hull.callsign), str(hull.get("class_name", "")), ratio, fit]
 			button.pressed.connect(_show_keel.bind(class_id))
 		else:
 			button.text = "  Commission\n  %s" % str(hull.callsign)
