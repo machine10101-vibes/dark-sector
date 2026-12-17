@@ -141,7 +141,8 @@ func _process(_delta: float) -> void:
 		if Game.sim.banner != "" and Game.sim.banner_t < 9.0:
 			text = Game.sim.banner
 		banner.text = text
-		banner.visible = text != ""
+		# Boss loot notices already appear in the wrapped combat log.
+		banner.visible = text != "" and not log_label.text.split("\n").has(text)
 	if not Game.sim.player.alive:
 		# Let the hull break up in view before covering it with the loss card.
 		var world := get_parent().get_node_or_null("Sector")

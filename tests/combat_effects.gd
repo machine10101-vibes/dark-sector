@@ -98,6 +98,7 @@ func _run() -> void:
 	sim.tick(0.2, {})
 	await _frame("destruction")
 	check(sim.impacts.back().destroyed and not stage.fleet[boss.id].obj.visible, "Capital breakup")
+	check(main.hud.log_label.text.contains(sim.banner) and not main.hud.banner.visible, "Loot notice appears once")
 	sim.damage_unit(sim.player, 1e4, boss.id)
 	await _frame()
 	check(main.sector.effects.death_time > 0 and sim.impacts.back().age == 0, "Loss animation runs with simulation frozen")

@@ -231,7 +231,7 @@ func _boss_status(sim, target: Dictionary) -> void:
 			color = Color("ff795e")
 		elif fraction <= 0.5:
 			detail += "    •    Enraged"
-	draw_rect(Rect2(pos, Vector2(372, 66)), Color("080c17eb"))
+	draw_rect(Rect2(pos, Vector2(372, 66)), Color("080c17"))
 	draw_rect(Rect2(pos, Vector2(3, 66)), color)
 	_text(pos + Vector2(14, 21), "%02d  /  %s" % [rank, spec.name], color)
 	if target.has("hp"):
