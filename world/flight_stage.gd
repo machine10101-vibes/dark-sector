@@ -24,7 +24,6 @@ var kiln_glow := StandardMaterial3D.new()
 var newt_glow := StandardMaterial3D.new()
 var plume := CylinderMesh.new()
 var muzzle := SphereMesh.new()
-var muzzle_mat := StandardMaterial3D.new()
 var flames := {}
 
 
@@ -53,11 +52,6 @@ func _ready() -> void:
 	muzzle.radius = 1.15
 	muzzle.height = 2.3
 	muzzle.radial_segments = 10
-	muzzle_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	muzzle_mat.albedo_color = Color("ffe2a4")
-	muzzle_mat.emission_enabled = true
-	muzzle_mat.emission = Color("ffb15a")
-	muzzle_mat.emission_energy_multiplier = 2.4
 	for warm in [true, false]:
 		var flame := ShaderMaterial.new()
 		flame.shader = preload("res://world/exhaust.gdshader")
@@ -267,6 +261,34 @@ func _homestead(sim) -> void:
 	signal_lamp.albedo_color = Color("ff3c21") if sin(sim.time * 4) > 0.4 else Color("672018")
 
 
+func _hit_wave(entry: Dictionary, unit: Dictionary, radius: float) -> void:
+	var age := float(Game.sim.time) - float(unit.get("hit_time", -1.0))
+	var obj: Node3D = entry.obj
+	if age >= 0.32:
+		if entry.has("wave"):
+			for part in entry.parts:
+				part.material_overlay = null
+			entry.erase("wave")
+		return
+	# A single world-space wave follows all sections, including modular boss hulls.
+	if not entry.has("wave"):
+		var wave := ShaderMaterial.new()
+		wave.shader = preload("res://world/hull_hit.gdshader")
+		entry.wave = wave
+		if not entry.has("parts"):
+			entry.parts = obj.find_children("*", "MeshInstance3D", true, false)
+			if obj is MeshInstance3D:
+				entry.parts.append(obj)
+		for part in entry.parts:
+			part.material_overlay = wave
+	var life := 1.0 - age / 0.32
+	var side := Vector2.from_angle(unit.hit_angle)
+	entry.wave.set_shader_parameter("impact", obj.position + Eye.world(side * radius))
+	entry.wave.set_shader_parameter("radius", radius)
+	entry.wave.set_shader_parameter("life", life)
+	obj.rotation.z += sin(unit.hit_angle - unit.rot) * sin(age * 22) * life * 0.16
+
+
 func _ship(key: String, hull: String, unit: Dictionary, shapes: Array, wreck := false) -> void:
 	if unit.has("boss_rank"):
 		var center := Eye.world(unit.pos)
@@ -284,6 +306,8 @@ func _ship(key: String, hull: String, unit: Dictionary, shapes: Array, wreck := 
 		var capital: MothershipModel = fleet[key].obj
 		capital.show()
 		capital.sync(unit, Game.sim.time, wreck)
+		if not wreck:
+			_hit_wave(fleet[key], unit, radius)
 		return
 	if not fleet.has(key) or fleet[key].hull != hull or fleet[key].shapes != shapes:
 		if fleet.has(key):
@@ -305,10 +329,7 @@ func _ship(key: String, hull: String, unit: Dictionary, shapes: Array, wreck := 
 			tail.scale = Vector3(1, 3, 1) * float(jet[2])
 			tail.material_override = flames[Silhouette.warm_jet(hull, jet)]
 			tail.set_meta("rest", tail.scale)
-		var flash := _instance(ship, muzzle, Vector3(30, 1.2, 0), 0.85)
-		flash.material_override = muzzle_mat
-		flash.visible = false
-		fleet[key] = {"obj": ship, "hull": hull, "shapes": shapes, "jets": jets, "flash": flash}
+		fleet[key] = {"obj": ship, "hull": hull, "shapes": shapes, "jets": jets}
 	var entry: Dictionary = fleet[key]
 	var obj: MeshInstance3D = entry.obj
 	obj.visible = true
@@ -324,10 +345,6 @@ func _ship(key: String, hull: String, unit: Dictionary, shapes: Array, wreck := 
 			var tail := seat.get_child(0) as MeshInstance3D
 			if tail != null and tail.has_meta("rest"):
 				tail.scale = tail.get_meta("rest") * clampf(spool, 0.2, 1.0)
-	var flash: MeshInstance3D = entry.flash
-	var flare := float(unit.get("flash", 0.0))
-	flash.visible = flare > 0.05 and not wreck
-	flash.scale = Vector3.ONE * (0.45 + flare * 1.35)
 	if wreck:
 		obj.rotation.z = 0.48
 		obj.scale = Vector3.ONE * 0.7
@@ -337,7 +354,10 @@ func _ship(key: String, hull: String, unit: Dictionary, shapes: Array, wreck := 
 		obj.scale = Vector3.ONE
 		obj.material_override = null
 	var size := obj.mesh.get_aabb().size * obj.scale
-	_target(unit.pos, obj.position, maxf(size.x, size.z) * 0.44, maxf(4, size.y * 0.55))
+	var radius := maxf(size.x, size.z) * 0.44
+	if not wreck:
+		_hit_wave(entry, unit, radius)
+	_target(unit.pos, obj.position, radius, maxf(4, size.y * 0.55))
 
 
 func sync(sim, cam: Eye) -> void:
@@ -371,7 +391,7 @@ func sync(sim, cam: Eye) -> void:
 		if actor.alive:
 			_ship(actor.id, Silhouette.hull_of(actor), actor, Silhouette.shapes_of(sim.defs, actor.modules))
 	for item in sim.craft:
-		if item.state != "docked":
+		if item.state not in ["docked", "lost"]:
 			_ship(item.uid, item.def_id, item, [])
 	for wreck in sim.wrecks:
 		_ship(wreck.id, Silhouette.hull_of(wreck), wreck, [], true)

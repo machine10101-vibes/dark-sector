@@ -143,7 +143,9 @@ func _process(_delta: float) -> void:
 		banner.text = text
 		banner.visible = text != ""
 	if not Game.sim.player.alive:
-		dead_box.show()
+		# Let the hull break up in view before covering it with the loss card.
+		var world := get_parent().get_node_or_null("Sector")
+		dead_box.visible = world == null or world.effects.death_time >= 0.85
 		pause_box.hide()
 		Game.paused = true
 	elif dead_box.visible and Game.sim.player.alive:

@@ -1,9 +1,11 @@
 extends Node2D
 
-## Only the instruments are drawn on canvas. All flight geometry lives in Stage.
+## Project the combat effects under the instruments and over the flight geometry.
 const Eye := preload("res://world/flight_camera.gd")
 const Stage := preload("res://world/flight_stage.gd")
+const CombatEffects := preload("res://world/combat_effects.gd")
 var cam := Eye.new()
+var effects := CombatEffects.new()
 var stage: Stage
 var pending_click: Array = []
 var font: Font
@@ -13,6 +15,8 @@ var labels: Array[Rect2] = []
 func _ready() -> void:
 	font = ThemeDB.fallback_font
 	add_child(cam)
+	effects.show_behind_parent = true
+	add_child(effects)
 	visibility_changed.connect(_visibility)
 
 
@@ -26,6 +30,7 @@ func snap() -> void:
 		remove_child(stage)
 		stage.queue_free()
 	pending_click.clear()
+	effects.death_time = 0.0
 	stage = Stage.new()
 	add_child(stage)
 	stage.build(Game.sim)
@@ -40,8 +45,12 @@ func _process(delta: float) -> void:
 		return
 	if not Game.paused:
 		Game.sim.tick(delta, _cmd())
+	elif not Game.sim.player.alive:
+		# The loss screen pauses the simulation immediately. Finish the explosion.
+		effects.death_time = minf(SectorSim.IMPACT_LIFETIME, effects.death_time + delta)
 	cam.follow(Game.sim.player, Game.zoom, delta)
 	stage.sync(Game.sim, cam)
+	effects.queue_redraw()
 	queue_redraw()
 
 
@@ -121,28 +130,10 @@ func _draw() -> void:
 		_ring(sim.pocket_pos, sim.defs.system.pocket.radius, Color("a9d3c479"))
 		_ring(sim.planet("vellum").pos, sim.defs.system.zones.green.radius, Color("8aa89692"))
 		_ring(sim.nest_pos, sim.defs.system.zones.amber.radius, Color("c4923a92"))
-	for shot in sim.projectiles:
-		var speed := float(shot.vel.length())
-		if shot.team == "mothership":
-			var at := Eye.world(shot.pos)
-			if not cam.is_position_behind(at):
-				var pixel := cam.unproject_position(at)
-				var r := clampf(_pixels(at, shot.size), 3, 42)
-				draw_circle(pixel, r + 2, Color("ff354a88"))
-				draw_circle(pixel, r, Color("ff934e"))
-				draw_circle(pixel, r * 0.55, Color("fff3bd"))
-		var span := 10.0
-		if speed > 1.0:
-			span = clampf(speed * 0.02, 10.0, 28.0)
-		var dir: Vector2 = shot.vel / speed if speed > 1.0 else Vector2.RIGHT
-		var tail: Vector2 = shot.pos - dir * span
-		var col := Color("e7b15a") if shot.team == "captain" else Color("ff8770")
-		_line(Eye.world(tail), Eye.world(shot.pos), Color(col, 0.35), 3.2)
-		_line(Eye.world(shot.pos - dir * 4.0), Eye.world(shot.pos), col, 2.2)
+	_impacts(sim)
 	if sim.player.alive:
 		_health(sim.player)
 		_gun_lane(sim)
-	_impacts(sim)
 	if not sim.focus.is_empty():
 		_brackets(sim.focus)
 		if sim.player.vel.length() > 8:
@@ -160,7 +151,7 @@ func _draw() -> void:
 			_health(actor)
 			_label(Eye.world(actor.pos), actor.name, 28, Color("ffb68e") if actor.team == "red_keel" else Color("c5dbff"))
 	for item in sim.craft:
-		if item.state != "docked":
+		if item.state not in ["docked", "lost"]:
 			_label(Eye.world(item.pos), "%s  %s" % [item.name, item.state], 14, Color("b7e7d5"))
 			if item.def_id in ["survey_probe", "pathfinder"] and item.state == "working":
 				_progress(Eye.world(item.pos), 18, float(item.layers_done) / 7.0)
@@ -339,11 +330,14 @@ func _brackets(mark: Dictionary) -> void:
 
 func _impacts(sim) -> void:
 	for hit in sim.impacts:
+		var age := float(hit.age) + effects.death_time
+		if age >= 1.15:
+			continue
 		var center := Eye.world(hit.pos)
 		if cam.is_position_behind(center):
 			continue
-		var pos := cam.unproject_position(center) + Vector2(8, -16.0 - float(hit.age) * 36.0)
-		var fade := 1.0 - float(hit.age) / 1.15
+		var pos := cam.unproject_position(center) + Vector2(8, -16.0 - age * 36.0)
+		var fade := 1.0 - age / 1.15
 		_text(pos, "-%d" % int(ceil(float(hit.amount))), Color(1.0, 0.45, 0.35, fade))
 
 
