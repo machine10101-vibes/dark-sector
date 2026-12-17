@@ -36,6 +36,7 @@ var chandlery_note: Label
 func _ready() -> void:
 	layer = 20
 	root = Control.new()
+	root.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.theme = ThemeKit.build()
 	add_child(root)
@@ -44,12 +45,15 @@ func _ready() -> void:
 	_build_pause()
 	_build_dead()
 	var hint := ThemeKit.label(
-		"W thrust   S retro   A/D yaw   Q/E strafe   SPACE gun   LMB look   RMB use   wheel zoom     1 probe   2 harvest   3 boat     B bay   H hangar   D dossier   F heat   J quests   K homestead     Hold / Esc pause   F5 save   F9 load",
+		"W/S thrust   A/D yaw   Q/E strafe   Space gun   LMB inspect   RMB use   MMB orbit   ` camera   Wheel zoom    1–3 craft    B bay   H hangar   D dossier   F heat   J quests   K home    Esc pause   F5/F9 save/load",
 		12,
-		Color("8d826c")
+		Color("c5cbd5")
 	)
-	hint.position = Vector2(16, 692)
-	hint.size = Vector2(1240, 22)
+	hint.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	hint.offset_top = -34
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	hint.add_theme_stylebox_override("normal", _scrim())
 	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(hint)
 	hold_button = ThemeKit.button("Hold")
@@ -76,10 +80,10 @@ func _fit() -> void:
 		hold_button.position = Vector2(screen.x - 188, 12)
 		hold_button.size = Vector2(172, 40)
 	if log_label != null:
-		log_label.position = Vector2(16, screen.y - 168)
-		log_label.size = Vector2(700, 120)
+		log_label.size = Vector2(700, 0)
+		log_label.position = Vector2(12, screen.y - 44 - log_label.size.y)
 	if banner != null:
-		banner.position = Vector2(16, 118)
+		banner.position = Vector2(18, 148)
 		banner.size = Vector2(860, 48)
 
 
@@ -161,13 +165,24 @@ func _unhandled_input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 
 
+func _scrim() -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color("050a16cc")
+	style.set_content_margin_all(7)
+	return style
+
+
 func _build_helm() -> void:
+	var readout := PanelContainer.new()
+	readout.position = Vector2(12, 10)
+	readout.add_theme_stylebox_override("panel", _scrim())
+	readout.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(readout)
 	var box := VBoxContainer.new()
-	box.position = Vector2(16, 12)
-	box.custom_minimum_size = Vector2(760, 0)
+	box.custom_minimum_size = Vector2(620, 0)
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(box)
-	helm_name = ThemeKit.label("DARK SECTOR", 13, Color("8a7344"))
+	readout.add_child(box)
+	helm_name = ThemeKit.label("DARK SECTOR", 13, Color("dfa859"))
 	helm_flight = ThemeKit.label("", 16, Color("e6d7bf"))
 	helm_zone = ThemeKit.label("", 14, Color("cbb892"))
 	helm_cargo = ThemeKit.label("", 14, Color("d7e6c8"))
@@ -180,7 +195,9 @@ func _build_helm() -> void:
 	banner = ThemeKit.label("", 16, Color("e7b15a"))
 	banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(banner)
-	log_label = ThemeKit.label("", 14, Color("b7ab96"))
+	log_label = ThemeKit.label("", 13, Color("c7c4bd"))
+	log_label.add_theme_stylebox_override("normal", _scrim())
+	log_label.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	log_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(log_label)
 
@@ -276,11 +293,9 @@ func _refresh_helm() -> void:
 	var hull: Dictionary = sim.defs.ships[sim.player.class_id]
 	var stats := Fit.stats(sim.defs, sim.player)
 	var zone: String = sim.zone_at(sim.player.pos)
-	var zoom_word := "Tactical"
+	var zoom_word := str(get_parent().sector.cam.mode).capitalize()
 	if Game.zoom < 0.28:
 		zoom_word = "Sector"
-	elif Game.zoom < 0.7:
-		zoom_word = "Local"
 	helm_name.text = "ASHEN REACH    %s    %s" % [hull.class_name, hull.callsign]
 	var keel := "Keel complaining." if stats.keel_warn else "Keel within tolerance."
 	helm_flight.text = "%d m/s    yaw %.0f°/s    %s    sig %s    %s    %s" % [
@@ -297,8 +312,16 @@ func _refresh_helm() -> void:
 	helm_craft.text = _craft_line(sim) + _gather_line(sim)
 	var bits: Array = []
 	for line in sim.lines:
-		bits.append(str(line.text))
-	log_label.text = "\n".join(bits)
+		if float(line.age) < 18.0:
+			bits.append(str(line.text))
+			if bits.size() == 3:
+				break
+	log_label.visible = not bits.is_empty()
+	var recent := "\n".join(bits)
+	if log_label.text != recent:
+		log_label.text = recent
+		log_label.size.y = 0
+		log_label.position.y = root.size.y - 44 - log_label.size.y
 
 
 func _mass_line(stats: Dictionary) -> String:
@@ -431,11 +454,20 @@ func _toggle_pause() -> void:
 		_close_panel()
 
 
+func _goods_button(caption: String, id: String) -> Button:
+	var button := ThemeKit.button(caption)
+	button.icon = SectorArt.texture(id)
+	button.add_theme_constant_override("icon_max_width", 42)
+	button.add_theme_constant_override("h_separation", 10)
+	return button
+
+
 func _build_bay() -> void:
 	for child in bay_box.get_children():
 		child.queue_free()
 	var sim = Game.sim
 	bay_preview = BayPreview.new()
+	bay_preview.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	bay_preview.custom_minimum_size = Vector2(360, 150)
 	bay_box.add_child(bay_preview)
 	bay_detail = ThemeKit.label("", 14)
@@ -459,7 +491,7 @@ func _build_bay() -> void:
 		chandlery_note = ThemeKit.label("", 13, Color("8d826c"))
 		bay_box.add_child(chandlery_note)
 		for mat_id in sim.defs.harvest.get("prices", {}).keys():
-			var sell := ThemeKit.button("Sell")
+			var sell := _goods_button("Sell", mat_id)
 			sell.set_meta("mat_id", str(mat_id))
 			sell.pressed.connect(_on_sell.bind(str(mat_id)))
 			bay_box.add_child(sell)
@@ -467,7 +499,7 @@ func _build_bay() -> void:
 		bay_box.add_child(ThemeKit.label("Refinery", 16, Color("e6d7bf")))
 		bay_box.add_child(ThemeKit.label("Raw stock goes in. A synthetic comes out. One pour at a time.", 13, Color("8d826c")))
 		for recipe in sim.defs.harvest.get("synthetics", []):
-			var pour := ThemeKit.button("Pour")
+			var pour := _goods_button("Pour", recipe.id)
 			pour.set_meta("recipe_id", str(recipe.id))
 			pour.pressed.connect(_on_refine.bind(str(recipe.id)))
 			bay_box.add_child(pour)
@@ -487,6 +519,9 @@ func _build_bay() -> void:
 			lay.pressed.connect(_on_lay.bind(str(recipe.craft)))
 			bay_box.add_child(lay)
 			craft_buttons.append(lay)
+	# Long recipe costs must not widen the scroll area and crop the ship preview.
+	for button in fab_buttons + refine_buttons + craft_buttons + sell_buttons:
+		button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_refresh_bay_text()
 
 
@@ -719,7 +754,18 @@ func _build_hangar() -> void:
 	for item in sim.craft:
 		var spec: Dictionary = sim.defs.craft[item.def_id]
 		var block := VBoxContainer.new()
-		block.add_child(ThemeKit.label("%s" % item.name, 16))
+		var heading := HBoxContainer.new()
+		var thumbnail := TextureRect.new()
+		thumbnail.texture = Silhouette.texture(str(item.def_id))
+		thumbnail.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		thumbnail.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		thumbnail.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		thumbnail.custom_minimum_size = Vector2(86, 48)
+		heading.add_child(thumbnail)
+		var title := ThemeKit.label("%s" % item.name, 16)
+		title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		heading.add_child(title)
+		block.add_child(heading)
 		block.add_child(ThemeKit.label(str(spec.job), 13, Color("8d826c")))
 		var state := ThemeKit.label("", 14, Color("d7e6c8"))
 		block.add_child(state)
@@ -755,7 +801,17 @@ func _fill_dossier() -> void:
 	var order := ["orbit", "atmosphere", "surface", "crust", "biosign", "ruins", "legal"]
 	for body in sim.planets:
 		var title := "%s    %d m" % [body.name, int(sim.player.pos.distance_to(body.pos))]
-		dossier_box.add_child(ThemeKit.label(title, 16))
+		var header := HBoxContainer.new()
+		var planet := TextureRect.new()
+		planet.texture = SectorArt.texture(body.id)
+		planet.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		planet.custom_minimum_size = Vector2(76, 76)
+		header.add_child(planet)
+		var heading := ThemeKit.label(title, 16)
+		heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		heading.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		header.add_child(heading)
+		dossier_box.add_child(header)
 		var dossier: Dictionary = sim.scans.get(body.id, {})
 		var layers: Dictionary = dossier.get("layers", {})
 		for key in order:
@@ -805,16 +861,16 @@ func _build_claim_box(parent: Node) -> void:
 	claim_status = ThemeKit.label("", 14)
 	claim_box.add_child(claim_status)
 	for spec in [
-		["print_core", "Print a Claim Core"],
-		["plant", "Plant the core"],
-		["dome", "Raise the ash dome"],
-		["sow", "Sow ember kale"],
-		["harvest", "Take the kale aboard"],
-		["stock", "Stock an ash hen"],
-		["feed", "Feed the hen"],
-		["turret", "Stake a turret"],
+		["print_core", "Print a Claim Core", "claim_core"],
+		["plant", "Plant the core", "claim_core"],
+		["dome", "Raise the ash dome", "dome"],
+		["sow", "Sow ember kale", "ember_kale"],
+		["harvest", "Take the kale aboard", "ember_kale"],
+		["stock", "Stock an ash hen", "ash_hen"],
+		["feed", "Feed the hen", "ash_hen"],
+		["turret", "Stake a turret", "sentinel"],
 	]:
-		var button := ThemeKit.button(str(spec[1]))
+		var button := _goods_button(spec[1], spec[2])
 		button.pressed.connect(_claim_act.bind(str(spec[0])))
 		claim_box.add_child(button)
 		claim_buttons[str(spec[0])] = button
@@ -904,17 +960,5 @@ class BayPreview extends Control:
 		if Game.sim == null:
 			return
 		var ship: Dictionary = Game.sim.player
-		var hull: Dictionary = Game.sim.defs.ships[ship.class_id]
 		var shapes: Array = Silhouette.shapes_of(Game.sim.defs, ship.modules)
-		Silhouette.draw(
-			self,
-			size * 0.5,
-			-PI * 0.5,
-			str(ship.class_id),
-			shapes,
-			1.35,
-			Color(str(hull.color)),
-			Color(str(hull.accent)),
-			clampf(float(ship.hp) / maxf(float(ship.max_hp), 1.0), 0.0, 1.0),
-			false
-		)
+		Silhouette.preview(self, str(ship.class_id), shapes, float(ship.hp) / maxf(float(ship.max_hp), 1.0))

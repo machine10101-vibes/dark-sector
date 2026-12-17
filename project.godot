@@ -1,12 +1,12 @@
 ; Engine configuration file.
-; Dark Sector — top-down working-captain sector sim.
+; Dark Sector — third-person spaceflight.
 
 config_version=5
 
 [application]
 
 config/name="Dark Sector"
-config/description="Top-down working-captain sector. One keel, detachable craft, claims, heat."
+config/description="Third-person 3D spaceflight. One keel, detachable craft, claims, heat."
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 config/icon="res://icon.svg"
@@ -28,5 +28,6 @@ window/title="Dark Sector — Ashen Reach"
 [rendering]
 
 renderer/rendering_method="gl_compatibility"
+anti_aliasing/quality/msaa_3d=2
 textures/canvas_textures/default_texture_filter=0
 2d/snap/snap_2d_transforms_to_pixel=false

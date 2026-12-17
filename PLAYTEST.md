@@ -2,12 +2,12 @@
 
 Godot 4.7, windowed, GL Compatibility. One pass is enough if each line is actually done in the window, not only in the headless script.
 
-1. **New keel.** Menu shows New keel, Continue log (disabled until a log exists), and Leave. Open the yard and confirm Needle, Barn, and Beak are different shapes, including the bolted preview. The hull has a dark steel edge, not a flat fill. Needle shows a raised spine, a framed canopy, and radiator fins. Barn shows recessed hatches, a crane, and rust. Beak shows sloped armor and a red lamp. A skiff is missing a plate so the ribs show. A cutter has a dome, a searchlight, and portholes.
-2. **Take the Needle.** The sector is Ashen Reach: Ash Lamp, Cinder, Mire, Vellum, the Slat belt, Hollow Latch, a Vellum Compact patrol, and a Red Keel pack. The ship is not a cursor: yaw is independent of the velocity vector.
-3. **Fly.** Thrust, retro, strafe, and coast. Zoom out until the planets read as a sector, then back in until the keel's steel plates, rivets, and nozzles are readable. A Red Keel skiff should look patched. A Compact cutter should look regulation-grey with a dome. Boats in the dark are small plated hulls, not flat wedges.
+1. **Fleet register and New keel.** Inspect the three keels, five local ships and seven hangar craft. Use Next hull to cycle through skiffs 17–19 and cutters 52–53. Switch between annotated three-quarter portraits and Top view without losing the selected variant. Back → New keel: compare the launched and fitted views at matching scale. The mast extends Needle, paired blisters widen Barn and sponsons flank Beak.
+2. **Take the Needle.** Right-click each of Hollow Latch's three docking rings to open the homestead. Zoom in on Ash Lamp, Cinder's lava fields and orbital debris, Mire's moon, and Vellum's ice rings. The far half of the rings should pass behind the globe. Check that the nebula fills the viewport while coasting and zooming.
+3. **Fly.** Start in perspective orbit above the keel. Press backtick for a lower chase view and yaw to check that the camera follows the bow. Press again for tactical, then again for orbit. Middle-drag to see the sides and stern; click a visible ore deposit to check picking after rotation. Thrust, retro, strafe, and coast. Zoom out until the planets read as a sector, then back in until the keel's plates and nozzles are readable. A Red Keel skiff should look patched. A Compact cutter should look regulation-grey with a dome.
 4. **Probe.** Press 1 near Cinder. The probe returns. Dossier (D) lists orbit, atmosphere, surface, crust, biosign, ruins, and legal status. Cinder reads unclaimed.
 5. **Harvest.** Press 2 on Cinder. The drone returns cinder ore into the hold, and the deposit ticks down.
-6. **Bolt.** Bay (B). Bolt on the survey mast. The top-down shape gets longer. Mass is up, spare power is down, yaw is worse. The bolt control is gone; there is no uninstall.
+6. **Bolt.** Bay (B). Bolt on the survey mast. Orbit around the keel to inspect the extension. Mass is up, spare power is down, yaw is worse. The bolt control is gone; there is no uninstall.
 7. **Fight or leave.** Space on a Red Keel skiff, or burn away. A kill leaves a wreck stamped with that skiff’s agent id. Shooting inside the green lane around Vellum raises heat. Harvesting Vellum raises more.
 8. **Log.** Hold (or Esc, if the window manager lets it through). Write the log. Leave the Reach. Continue log. The mast is still on the keel, the hold still has the ore, and the galaxy seed is still 48291.
 9. **Other keels, once.** Barn’s yard module is the cargo blister (wider, keel warning). Beak’s is the gun sponson. Beak has no harvest drone; her third craft is the away shuttle, and a walk of Hollow Latch sets the survey flag without planting a claim.
@@ -19,6 +19,14 @@ Godot 4.7, windowed, GL Compatibility. One pass is enough if each line is actual
 14. **Plate and hulks.** Kill a Red Keel or visit Keel Grave. Right-click a torn plate until wreck plate is aboard. An abandoned hull (Abandoned courier, Cold hauler, and the others) yields plate and metal the same way.
 15. **Fabricate.** Bay (B). With 2 copper, 2 iron, and 1 gold, fabricate the Coil Cannon. The nose gains the coil and the gun hits harder. Ion Booster wants 3 aluminum and 1 copper. Plated Armor wants 3 iron and 2 wreck plate, and the hull number goes up. A second copy of a part is refused. Write the log and read it back: the depleted rock and the bolted part are still there.
 16. **Chandlery, refinery, boats.** Inside Hollow Latch, Bay, sell a stack of iron. The purse gains scrip and the hold loses the iron. Fly outside the pocket and the same button will not sell. Pour an alloy billet from 2 iron and 1 aluminum; the button counts up, and the billet appears when it finishes. With circuit lace and an alloy billet, start the Shard Lance and wait until it bolts. Hull resin and alloy make the Composite Belt. Lay a Prospector and launch her on a meteor; one unit comes home and the rock drops. Lay a Pathfinder; if the dossiers are sealed she marks the richest rock with a diamond. A full rack refuses another boat. A lost boat can be rebuilt onto the same rack.
+
+Headless fleet register and selector check (run `godot --headless --path . --import` first on a fresh checkout):
+
+```bash
+godot --headless --path . --script res://tests/fleet_views.gd
+```
+
+Expect `FLEET VIEWS PASS`.
 
 Headless harvest check:
 

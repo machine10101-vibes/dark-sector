@@ -1,6 +1,6 @@
 # Dark Sector
 
-Top-down working-captain sector. One persistent keel, detachable craft, heat, and a claim pocket. This repo is the Ashen Reach helm slice. Every hull is drawn as plated steel: individual panels, seams, rivets, and a construction that belongs to that ship.
+Third-person 3D spaceflight in Ashen Reach. One persistent keel, detachable craft, heat, and a claim pocket. Open **Fleet register** from the main menu for annotated three-quarter portraits and overhead views of all twelve vessel types. Use **Next hull** under Local Traffic to inspect both Vellum cutters and all three Red Keel skiffs.
 
 ## Run
 
@@ -14,6 +14,7 @@ Headless rules check:
 
 ```bash
 godot --headless --path . --script res://tests/slice1_sim.gd
+godot --headless --path . --script res://tests/fleet_views.gd
 ```
 
 The log is `user://dark_sector_save.json` (on Linux, under the Godot app-userdata folder for “Dark Sector”). In the browser build that same path is the origin’s IndexedDB, so Continue log stays on this machine.
@@ -34,6 +35,25 @@ That writes gitignored files under `export/web/`. Asset URLs use `<base href="/d
 
 If the URL 404s, the repo still needs Pages pointed at the `gh-pages` branch, folder `/` (Settings → Pages → Deploy from a branch). The Pages API is often blocked; pushing the branch is the part this repo can do on its own.
 
+## Fleet and sector artwork
+
+Flight uses lit 3D meshes from `world/models/` for ships, fittings, docks and deposits. The perspective camera starts in orbit (42° above the flight plane); chase follows the bow at 21°. The simulation still uses planar coordinates, mapped to X/Z in flight. The bay, hangar and yard use overhead renders; the register and starting cards use 1,600-pixel portraits. `ships/renders/fleet.json` records projection bounds and exhaust positions in metres. Neither Blender nor Python is required to play.
+
+To edit the models, see `tools/fleet/models.py` and `fittings.py`. Rebuild from the repo root with Python 3.13 and the Blender Cycles Python module in an isolated environment:
+
+```bash
+uv run --no-project --python 3.13 --with bpy==5.3.1 --with pillow==13.0.0 python -B tools/fleet/bake.py
+uv run --no-project --python 3.13 --with bpy==5.3.1 --with pillow==13.0.0 python -B tools/fleet/latch.py
+uv run --no-project --python 3.13 --with bpy==5.3.1 --with pillow==13.0.0 python -B tools/fleet/resources.py
+uv run --no-project --python 3.13 --with bpy==5.3.1 --with pillow==13.0.0 python -B tools/fleet/flight.py
+uv run --no-project --python 3.13 --with scipy==1.18.1 --with pillow==13.0.0 python -B tools/fleet/sky.py
+godot --headless --path . --import
+```
+
+Append IDs to `bake.py` (e.g. `vesper mast`) or `sky.py` (e.g. `rocks vellum rings`) for a partial bake. Keep the WebPs, Godot `.import` settings and catalog together. If a portrait changes shape, check the normalized callout positions in `ui/fleet_register.gd`.
+
+`latch.py` and `resources.py` use the fleet lighting rig for the orbital hub, dock upgrades, cargo and salvage. `sky.py` generates the nebula, Ash Lamp, planetary relief and six asteroid surfaces. Run it with `surfaces` to regenerate just the spherical texture maps. `world/flight_stage.gd` places the planets, Vellum's tilted rings and seeded ore clusters that shrink as stock is mined. No art data goes into saves.
+
 ## Helm
 
 | Input | Action |
@@ -43,7 +63,9 @@ If the URL 404s, the repo still needs Pages pointed at the `gh-pages` branch, fo
 | Q / E | Strafe |
 | Space | Gun |
 | Right click | Plasma gatherer. Locks onto a rock, torn plate, or abandoned hull in range |
-| Wheel, = / - | Zoom, tactical to sector |
+| Backtick | Cycle orbit → chase → tactical |
+| Middle mouse drag | Orbit around the keel |
+| Wheel, = / - | Zoom from hull detail out to the sector |
 | 1 / 2 / 3 | Launch probe / harvester / boat |
 | B H D F J K | Bay, hangar, dossier, heat, quests, homestead |
 | Hold, or Esc | Pause. Write or read the log from that card |
@@ -55,7 +77,7 @@ Homestead (K), inside Hollow Latch: print a Claim Core from cinder-ore, plant it
 
 Some window managers bind Esc and F5. The **Hold** button on the helm opens the same card.
 
-Pick one keel at new game: Needle (Vesper), Barn (Anvil), or Beak (Kestrel). The yard has one module. Bolting it changes the top-down silhouette. It does not come off.
+Pick one keel at new game: Needle (Vesper), Barn (Anvil), or Beak (Kestrel). The yard has one module. Bolting it changes the hull in flight. It does not come off.
 
 ## Slice
 

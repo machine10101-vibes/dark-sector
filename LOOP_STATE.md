@@ -1,13 +1,14 @@
 LOOP STATE
 ==========
 Build: Godot 4.7.2 stable, GL Compatibility
-Slice just completed: Plated steel hulls for every ship
+Slice just completed: Rendered fleet, Hollow Latch and Ashen Reach
 Player-visible what works now:
-- New game picks exactly one keel: Vesper Needle, Anvil Barn, or Kestrel Beak. Each hull has a visible steel edge and uneven plates, not a flat fill. The Needle carries a raised spine, a framed canopy, and radiator fins. The Barn has recessed hatches, a grated walk, a crane, and rust streaks. The Beak is sloped armor with a lit lamp and a raised beak. Skiffs show a missing plate, ribs, a weld, and heavy bolts. Cutters are regulation plate with a domed sensor, a searchlight, and framed portholes. Yard parts and boats use the same steel, and they still change the outline.
-- Ashen Reach is one top-down system: Ash Lamp, Cinder, Mire, Vellum, the Slat, Hollow Latch, a Vellum Compact patrol, and a Red Keel pack. Green, amber, and dark rule layers are in the same view.
-- Helm is inertial: thrust, retro, strafe, independent yaw, camera zoom from tactical to sector.
+- New game picks exactly one keel: Vesper Needle, Anvil Barn, or Kestrel Beak. Fleet register shows all three keels, five individual local ships and seven hangar craft in two views. Next hull cycles through skiffs and cutters. Their agent IDs preserve the same art on wrecks. The eight yard and fabricator parts attach to 3D hulls in flight.
+- Hollow Latch is a three-ring station with a central traffic tower. The docks display installed upgrades. Planets have shaded spherical surfaces; Mire has an orbiting moon and Vellum has tilted rings. Six asteroid surfaces carry removable ore clusters. The bay and homestead display the corresponding goods and upgrades.
+- Ashen Reach is one 3D system: Ash Lamp, Cinder, Mire, Vellum, the Slat, Hollow Latch, a Vellum Compact patrol, and a Red Keel pack. Green, amber, and dark rule layers share a flight plane.
+- Helm is inertial: thrust, retro, strafe, independent yaw. Backtick cycles orbit, chase and tactical. Middle-drag rotates the camera; the wheel zooms from hull to sector.
 - A survey probe writes a layered dossier. A harvest drone returns ore and depletes the deposit. Barn can send a salvage tender; Beak can send a fighter and an away shuttle that marks Hollow Latch surveyed.
-- The yard module bolts once, changes the top-down silhouette, and changes mass, power, cargo, or the gun. Spare power can reject a module. The keel warns when the frame is over mass.
+- The yard module bolts once, changes the hull, and changes mass, power, cargo, or the gun. Spare power can reject a module. The keel warns when the frame is over mass.
 - Skiffs and the player share one hull path. Wrecks keep the dead agent id. A green-lane shot or a protected harvest writes heat and faction memory.
 - Hold, Esc, F5, and F9 write and read the log: ship layout, craft, crew, claim homestead, heat, quest flags, galaxy seed, zoom.
 - Origin quests are on the slate and dormant.

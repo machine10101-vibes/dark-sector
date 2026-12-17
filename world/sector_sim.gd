@@ -1,6 +1,8 @@
 class_name SectorSim
 extends RefCounted
 
+const LATCH_RADIUS := 110.0
+
 var defs: Dictionary = {}
 var seed_value = 0
 var time = 0.0
@@ -266,13 +268,15 @@ func point_at(pos: Vector2) -> Dictionary:
 			"pos": player.pos,
 			"radius": reach,
 		}, reach + slop)
-	_offer(state, pos, {
-		"kind": "latch",
-		"id": "hollow_latch",
-		"name": "Hollow Latch",
-		"pos": pocket_pos,
-		"radius": 48.0,
-	}, 48.0 + slop)
+	# Ships and harvest targets pass in front of the three docking rings.
+	if state.hit.is_empty():
+		_offer(state, pos, {
+			"kind": "latch",
+			"id": "hollow_latch",
+			"name": "Hollow Latch",
+			"pos": pocket_pos,
+			"radius": LATCH_RADIUS,
+		}, LATCH_RADIUS + slop)
 	var hit: Dictionary = state.hit
 	return hit
 
@@ -368,7 +372,7 @@ func _live_mark(mark: Dictionary) -> Dictionary:
 			next.radius = float(Fit.stats(defs, player).hit_radius)
 		"latch":
 			next.pos = pocket_pos
-			next.radius = 48.0
+			next.radius = LATCH_RADIUS
 		_:
 			return {}
 	return next
