@@ -2,6 +2,7 @@ class_name SectorSim
 extends RefCounted
 
 const LATCH_RADIUS := 110.0
+const Motherships := preload("res://world/motherships.gd")
 
 var defs: Dictionary = {}
 var seed_value = 0
@@ -111,6 +112,8 @@ func new_game(class_id: String) -> void:
 		say("Hollow Latch buys ore and synthetics. The bay can pour alloy, circuit lace, and hull resin, then lay a weapon, a belt, or a boat.")
 		say("The Spindle is the city sunward of Cinder. Right-click it for the market and the forge: iron, steel, aluminum, platinum, and titanium.")
 	ReachLedger.apply(self)
+	Motherships.populate(self)
+	say("Ten hostile motherships in the Reach. Open Bosses [M] to track one.")
 
 
 func tick(dt: float, cmd: Dictionary) -> void:
@@ -257,18 +260,20 @@ func point_at(pos: Vector2) -> Dictionary:
 		"radius": star_r,
 	}, star_r + slop)
 	for wreck in wrecks:
+		var wreck_radius := float(wreck.get("radius", 18.0))
 		_offer(state, pos, {
 			"kind": "wreck",
 			"id": str(wreck.id),
 			"name": str(wreck.name),
 			"pos": wreck.pos,
-			"radius": 18.0,
+			"radius": wreck_radius,
+			"boss_rank": int(wreck.get("boss_rank", 0)),
 			"stripped": bool(wreck.stripped),
-		}, 18.0 + slop)
+		}, wreck_radius + slop)
 	for actor in actors:
 		if not bool(actor.alive):
 			continue
-		var reach := float(Fit.stats(defs, actor).hit_radius)
+		var reach := float(actor.radius) if actor.has("boss_rank") else float(Fit.stats(defs, actor).hit_radius)
 		var team := str(actor.team)
 		var team_name := team
 		if defs.factions.has(team):
@@ -282,7 +287,8 @@ func point_at(pos: Vector2) -> Dictionary:
 			"team": team,
 			"team_name": team_name,
 			"hp": int(actor.hp),
-			"max_hp": int(Fit.stats(defs, actor).hp_max),
+			"max_hp": int(actor.max_hp),
+			"boss_rank": int(actor.get("boss_rank", 0)),
 		}, reach + slop)
 	for item in craft:
 		if str(item.state) == "docked":
@@ -444,9 +450,14 @@ func _inspect_line(hit: Dictionary) -> String:
 			var sealed := "dossier sealed" if dossier_complete(str(hit.id)) else "dossier open"
 			return "%s. %s. Right-click to send a craft." % [hit.name, sealed]
 		"wreck":
+			if hit.get("boss_rank", 0) > 0 and not hit.stripped:
+				return "%s. Right-click within %d m to recover the cache." % [hit.name, Motherships.LOOT_RANGE]
 			var rights := "spent" if bool(hit.get("stripped", false)) else "open"
 			return "%s. Wreck rights %s. Right-click to send a tender." % [hit.name, rights]
 		"actor":
+			if hit.get("boss_rank", 0) > 0:
+				var spec: Dictionary = defs.system.bosses[int(hit.boss_rank) - 1]
+				return "Boss %02d • %s • %s. %s" % [hit.boss_rank, hit.name, spec.special, spec.hint]
 			return "%s. %s. Hull %d. Guns stay on Space." % [hit.name, str(hit.get("team_name", hit.get("team", ""))), int(hit.get("hp", 0))]
 		"craft":
 			return "%s is %s. Right-click to recall." % [hit.name, str(hit.get("state", "out"))]
@@ -481,6 +492,14 @@ func _use_planet(hit: Dictionary) -> void:
 
 
 func _use_wreck(hit: Dictionary) -> void:
+	if hit.get("boss_rank", 0) > 0:
+		if hit.stripped:
+			say("That cache is empty.")
+		elif player.pos.distance_to(hit.pos) > Motherships.LOOT_RANGE:
+			say("Bring the keel within %d m of the cache." % Motherships.LOOT_RANGE)
+		else:
+			try_salvage(hit.id)
+		return
 	var msg := CraftOrders.send(self, "salvage_tender", str(hit.id))
 	if msg == "":
 		say("Tender out to strip %s." % hit.name)
@@ -558,6 +577,8 @@ func try_salvage(wreck_id: String) -> String:
 	var wreck = wreck_by_id(wreck_id)
 	if wreck == null or bool(wreck.stripped):
 		return "empty"
+	if wreck.has("boss_rank"):
+		return Motherships.loot(self, wreck)
 	var stats = Fit.stats(defs, player)
 	if Fit.cargo_used(player) >= int(stats.cargo_cap):
 		return "full"
@@ -664,6 +685,7 @@ func lock_actor(id: String) -> void:
 			"team_name": team_name,
 			"hp": int(actor.hp),
 			"max_hp": int(stats.hp_max),
+			"boss_rank": int(actor.get("boss_rank", 0)),
 			"vel": actor.vel,
 		}
 		say(_inspect_line(focus))
@@ -959,6 +981,7 @@ func from_dict(data: Dictionary) -> void:
 	if float(player.hp) > float(player.max_hp):
 		player.hp = float(player.max_hp)
 	ReachLedger.apply(self)
+	Motherships.populate(self)
 	_berths_in(data)
 
 
@@ -1065,6 +1088,9 @@ func _step_npc(actor: Dictionary, dt: float) -> void:
 	actor.hurt_cd = maxf(0.0, float(actor.hurt_cd) - dt)
 	if not bool(actor.alive):
 		return
+	if actor.has("boss_rank"):
+		Motherships.step(self, actor, dt)
+		return
 	var dest: Vector2 = actor.pos
 	var target = null
 	if str(actor.team) == "red_keel":
@@ -1141,7 +1167,7 @@ func _step_projectiles(dt: float) -> void:
 		if float(shot.ttl) <= 0.0:
 			continue
 		shot.pos += shot.vel * dt
-		var hit = _projectile_hit(shot)
+		var hit = _projectile_hit(shot, dt)
 		if hit != null:
 			damage_unit(hit, float(shot.damage), str(shot.agent_id))
 			sfx("hit")
@@ -1150,25 +1176,33 @@ func _step_projectiles(dt: float) -> void:
 	projectiles = kept
 
 
-func _projectile_hit(shot: Dictionary):
+func _shot_touches(shot: Dictionary, pos: Vector2, radius: float, dt: float) -> bool:
+	# Fast spikes can cross a whole scout between simulation steps.
+	var nearest := Geometry2D.get_closest_point_to_segment(pos, shot.pos - shot.vel * dt, shot.pos)
+	return nearest.distance_squared_to(pos) <= radius * radius
+
+
+func _projectile_hit(shot: Dictionary, dt: float):
 	var bodies: Array = []
 	if player.alive:
 		bodies.append(player)
-	for actor in actors:
-		if bool(actor.alive):
-			bodies.append(actor)
+	# Mothership salvos only threaten the captain and launched craft.
+	if shot.team != "mothership":
+		for actor in actors:
+			if bool(actor.alive):
+				bodies.append(actor)
 	for unit in bodies:
 		if str(unit.team) == str(shot.team):
 			continue
-		var radius = float(Fit.stats(defs, unit).hit_radius)
-		if shot.pos.distance_to(unit.pos) <= radius:
+		var radius := float(unit.radius) if unit.has("boss_rank") else float(Fit.stats(defs, unit).hit_radius)
+		if _shot_touches(shot, unit.pos, radius + float(shot.get("size", 0)), dt):
 			return unit
 	for item in craft:
 		if str(item.state) == "docked" or str(item.state) == "lost":
 			continue
 		if str(item.team) == str(shot.team):
 			continue
-		if shot.pos.distance_to(item.pos) <= float(item.radius) + 4.0:
+		if _shot_touches(shot, item.pos, float(item.radius) + float(shot.get("size", 4.0)), dt):
 			return item
 	return null
 
@@ -1186,13 +1220,14 @@ func _bump_world(ship: Dictionary) -> void:
 func _bump_circle(ship: Dictionary, center: Vector2, radius: float, dmg: float) -> void:
 	var delta = ship.pos - center
 	var dist = delta.length()
-	var limit = radius + float(Fit.stats(defs, ship).hit_radius) * 0.35
+	var hull_radius := float(ship.radius) if ship.has("boss_rank") else float(Fit.stats(defs, ship).hit_radius) * 0.35
+	var limit = radius + hull_radius
 	if dist >= limit or dist < 0.01:
 		return
 	var normal = delta / dist
 	ship.pos = center + normal * limit
 	ship.vel = ship.vel.slide(normal) * 0.45 - normal * 30.0
-	if dmg > 0.0 and float(ship.hurt_cd) <= 0.0:
+	if not ship.has("boss_rank") and dmg > 0.0 and float(ship.hurt_cd) <= 0.0:
 		damage_unit(ship, dmg, "world")
 		if str(ship.agent_id) == str(player.agent_id) and bool(player.alive):
 			say("The keel scrapes. Capital ships stay off the crust.")
@@ -1214,8 +1249,14 @@ func _kill(unit: Dictionary, attacker: String) -> void:
 		"name": unit.name,
 	}
 	wrecks.append(wreck)
-	PlasmaHarvest.spawn_battle_debris(self, unit)
 	sfx("destroyed")
+	if unit.has("boss_rank"):
+		wreck.radius = unit.radius * 0.72
+		Motherships.drop(self, unit, wreck)
+		if focus.get("id") == unit.id:
+			focus = point_at(wreck.pos)
+		return
+	PlasmaHarvest.spawn_battle_debris(self, unit)
 	if str(unit.team) == "red_keel":
 		Ownership.add_heat(self, "red_keel", 10.0, "killed_a_skiff", attacker)
 		if attacker == str(player.agent_id):
@@ -1314,9 +1355,9 @@ func _spawn_factions() -> void:
 		actors.append(actor)
 
 
-func _blank_ship(class_id: String, ship_name: String, agent_id: String, controller: String, team: String) -> Dictionary:
-	var stats = Fit.stats(defs, {"class_id": class_id, "modules": []})
-	return {
+func _blank_ship(class_id: String, ship_name: String, agent_id: String, controller: String, team: String, boss_rank := 0) -> Dictionary:
+	var stats = Fit.stats(defs, {"class_id": class_id, "modules": [], "boss_rank": boss_rank})
+	var ship := {
 		"id": agent_id,
 		"class_id": class_id,
 		"name": ship_name,
@@ -1347,6 +1388,10 @@ func _blank_ship(class_id: String, ship_name: String, agent_id: String, controll
 		"ai": {},
 		"muzzle": 34.0,
 	}
+	if boss_rank:
+		ship.boss_rank = boss_rank
+		ship.radius = stats.hit_radius
+	return ship
 
 
 func _make_craft(def_id: String, index: int) -> Dictionary:

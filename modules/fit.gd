@@ -25,7 +25,8 @@ static func effects_sum(defs: Dictionary, module_ids: Array) -> Dictionary:
 
 
 static func stats(defs: Dictionary, ship: Dictionary) -> Dictionary:
-	var hull: Dictionary = defs.ships[ship.class_id]
+	var rank := int(ship.get("boss_rank", 0))
+	var hull: Dictionary = defs.system.mothership if rank else defs.ships[ship.class_id]
 	var effects := effects_sum(defs, ship.get("modules", []))
 	var mass := float(hull.mass) + float(effects.mass)
 	var thrust := float(hull.thrust) + float(effects.thrust)
@@ -39,7 +40,8 @@ static func stats(defs: Dictionary, ship: Dictionary) -> Dictionary:
 	var gun: Dictionary = hull.gun.duplicate(true)
 	gun.damage = float(gun.damage) + float(effects.gun_damage)
 	var keel := float(hull.mass) * 1.12
-	var radius := float(hull.radius) + float(effects.radius)
+	var radius := float(hull.radius) + float(effects.radius) + rank * 6.0
+	var hp := int(defs.system.bosses[rank - 1].hp) if rank else int(hull.hp)
 	return {
 		"mass": mass,
 		"base_mass": float(hull.mass),
@@ -57,7 +59,7 @@ static func stats(defs: Dictionary, ship: Dictionary) -> Dictionary:
 		"signature_word": signature_word(signature),
 		"sensor": sensor,
 		"gun": gun,
-		"hp_max": int(hull.hp) + int(round(float(effects.hp))),
+		"hp_max": hp + int(round(float(effects.hp))),
 		"keel": keel,
 		"keel_warn": mass > keel,
 		"yaw_deg": rad_to_deg(turn),

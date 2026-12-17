@@ -1,4 +1,14 @@
 {
+  "rust_heart": {"name": "Rust Heart", "slot": "Relic", "shape": "", "effects": {"hp": 24}},
+  "wake_vanes": {"name": "Wake Vanes", "slot": "Relic", "shape": "", "effects": {"strafe": 16}},
+  "gilt_lens": {"name": "Gilt Lens", "slot": "Relic", "shape": "", "effects": {"gun_damage": 3}},
+  "ferry_ribs": {"name": "Ferryman's Ribs", "slot": "Relic", "shape": "", "effects": {"hp": 36}},
+  "salt_vault": {"name": "Salt Vault", "slot": "Relic", "shape": "", "effects": {"cargo": 10}},
+  "violet_drive": {"name": "Violet Drive", "slot": "Relic", "shape": "", "effects": {"thrust": 48}},
+  "thorn_mesh": {"name": "Thorn Mesh", "slot": "Relic", "shape": "", "effects": {"hp": 50}},
+  "meridian_coil": {"name": "Meridian Coil", "slot": "Relic", "shape": "", "effects": {"gun_damage": 5}},
+  "choir_lattice": {"name": "Choir Lattice", "slot": "Relic", "shape": "", "effects": {"hp": 64, "strafe": 12}},
+  "night_crown": {"name": "Night Crown", "slot": "Relic", "shape": "", "effects": {"gun_damage": 8, "hp": 80}},
   "bond_plate": {
     "id": "bond_plate",
     "name": "Bond Plate",
