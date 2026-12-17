@@ -36,6 +36,7 @@ var account_button: Button
 var copy_button: Button
 var undo_button: Button
 var rocks_button: Button
+var near_button: Button
 var tally: Label
 var undo_doc: Dictionary = {}
 var has_undo := false
@@ -164,7 +165,7 @@ func _build_work() -> void:
 	var tools := HBoxContainer.new()
 	tools.add_theme_constant_override("separation", 6)
 	work.add_child(tools)
-	for pair in [["Latch", "latch"], ["Nest", "nest"], ["Whole Reach", "reach"], ["Zoom in", "in"], ["Zoom out", "out"], ["Hide rocks", "rocks"], ["Undo", "undo"]]:
+	for pair in [["Latch", "latch"], ["Nest", "nest"], ["Whole Reach", "reach"], ["Zoom in", "in"], ["Zoom out", "out"], ["Hide rocks", "rocks"], ["Near", "near"], ["Undo", "undo"]]:
 		var tool := ThemeKit.button(pair[0])
 		tool.custom_minimum_size = Vector2(96, 32)
 		tool.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -172,6 +173,8 @@ func _build_work() -> void:
 		tools.add_child(tool)
 		if pair[1] == "rocks":
 			rocks_button = tool
+		elif pair[1] == "near":
+			near_button = tool
 		elif pair[1] == "undo":
 			undo_button = tool
 			undo_button.disabled = true
@@ -259,25 +262,37 @@ func _build_work() -> void:
 	ring_box = CheckButton.new()
 	ring_box.text = "Rings"
 	kind_pick.item_selected.connect(func(_i): _sync_form())
-	_stack(side, "Name", name_edit, "name")
+	var sheet := HBoxContainer.new()
+	sheet.add_theme_constant_override("separation", 8)
+	side.add_child(sheet)
+	var left := VBoxContainer.new()
+	var right := VBoxContainer.new()
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left.add_theme_constant_override("separation", 4)
+	right.add_theme_constant_override("separation", 4)
+	sheet.add_child(left)
+	sheet.add_child(right)
+	field_boxes["sheet"] = sheet
 	var coords := HBoxContainer.new()
 	coords.add_theme_constant_override("separation", 6)
 	coords.add_child(x_edit)
 	coords.add_child(y_edit)
-	_stack(side, "Position", coords, "position")
-	_stack(side, "Kind", kind_pick, "kind")
-	_stack(side, "Radius", radius_edit, "radius")
-	_stack(side, "Surface", style_pick, "style")
 	var body_row := HBoxContainer.new()
 	body_row.add_theme_constant_override("separation", 8)
 	body_row.add_child(moon_box)
 	body_row.add_child(ring_box)
-	_stack(side, "Body", body_row, "body")
-	_stack(side, "Cargo", material_pick, "material")
-	_stack(side, "Size", size_edit, "size")
-	_stack(side, "Units", units_edit, "units")
-	_stack(side, "Hull", class_pick, "class")
-	_stack(side, "Faction", team_pick, "team")
+	_stack(left, "Name", name_edit, "name")
+	_stack(right, "Position", coords, "position")
+	_stack(left, "Kind", kind_pick, "kind")
+	_stack(right, "Radius", radius_edit, "radius")
+	_stack(left, "Surface", style_pick, "style")
+	_stack(right, "Body", body_row, "body")
+	_stack(left, "Cargo", material_pick, "material")
+	_stack(right, "Size", size_edit, "size")
+	_stack(left, "Units", units_edit, "units")
+	_stack(right, "Hull", class_pick, "class")
+	_stack(left, "Faction", team_pick, "team")
 	var actions := HBoxContainer.new()
 	actions.add_theme_constant_override("separation", 6)
 	side.add_child(actions)
@@ -361,6 +376,7 @@ func _sync_form() -> void:
 	var region := mode == "environments" and kind_pick.selected == 1
 	var deposit := mode == "resources"
 	var hulk := deposit and kind_pick.selected == 2
+	_show("sheet", editing)
 	_show("name", editing)
 	_show("position", editing)
 	_show("kind", mode == "environments" or deposit)
@@ -431,6 +447,7 @@ func _fill() -> void:
 		list.set_item_metadata(list.item_count - 1, row.id)
 		if str(row.id) == selected:
 			list.select(list.item_count - 1)
+	_focus_map()
 	map.queue_redraw()
 	filling = false
 	_sync_buttons()
@@ -450,6 +467,7 @@ func _select(id: String) -> void:
 		map.center = row.pos
 		map.span = minf(map.span, 1800.0)
 		_load_row(row)
+	_focus_map()
 	map.queue_redraw()
 	for i in list.item_count:
 		if str(list.get_item_metadata(i)) == id and not list.is_selected(i):
@@ -472,6 +490,34 @@ func _preview() -> void:
 	var metres := radius_edit.text if mode == "environments" else size_edit.text
 	map.preview_radius = _typed(metres, 90.0 if mode == "environments" else 28.0)
 	map.queue_redraw()
+	if apply_button != null:
+		apply_button.text = "Save *" if _dirty() else "Save changes"
+
+
+func _dirty() -> bool:
+	var row := _selected_row()
+	if row.is_empty() or bool(row.get("removed", false)):
+		return false
+	if name_edit.text.strip_edges() != str(row.name):
+		return true
+	if _coords_typed() and _aim(row.pos).distance_to(row.pos) > 1.0:
+		return true
+	if mode == "environments" and absf(_typed(radius_edit.text, float(row.radius)) - float(row.radius)) > 0.5:
+		return true
+	if mode == "resources" and absf(_typed(size_edit.text, float(row.get("size", row.radius))) - float(row.get("size", row.radius))) > 0.5:
+		return true
+	return false
+
+
+func _focus_map() -> void:
+	if map == null:
+		return
+	var row := _selected_row()
+	if row.is_empty():
+		map.focus_reach = 0.0
+		return
+	map.focus = row.pos
+	map.focus_reach = maxf(320.0, float(row.get("radius", 80.0)) * 3.0)
 
 
 func _on_drag(pos: Vector2) -> void:
@@ -494,6 +540,7 @@ func _sync_buttons() -> void:
 	var row := _selected_row()
 	var live := not row.is_empty() and not bool(row.get("removed", false))
 	apply_button.disabled = not live
+	apply_button.text = "Save *" if _dirty() else "Save changes"
 	copy_button.disabled = not live
 	undo_button.disabled = not has_undo
 	kind_pick.disabled = live
@@ -725,6 +772,11 @@ func _map_tool(which: String) -> void:
 		rocks_button.text = "Show rocks" if not map.show_resources else "Hide rocks"
 		map.queue_redraw()
 		_say("Rocks are on the map." if map.show_resources else "Rocks are hidden. Worlds and ships stay.")
+	elif which == "near":
+		map.near_only = not map.near_only
+		near_button.text = "Near" if map.near_only else "All marks"
+		map.queue_redraw()
+		_say("Deposits stay near the selection." if map.near_only else "Every deposit in view is drawn.")
 	elif which == "undo":
 		_undo()
 
@@ -807,6 +859,9 @@ class MapTiles extends Control:
 	var place := Vector2.ZERO
 	var has_place := false
 	var show_resources := true
+	var near_only := true
+	var focus := Vector2.ZERO
+	var focus_reach := 0.0
 	var preview := Vector2.ZERO
 	var preview_radius := 90.0
 	var preview_on := false
@@ -850,11 +905,23 @@ class MapTiles extends Control:
 			return
 		accept_event()
 
+	func _drawn(row: Dictionary) -> bool:
+		if str(row.group) != "resources":
+			return true
+		if not show_resources:
+			return false
+		var keep := str(row.id) == selected or bool(row.get("chart", false)) or bool(row.get("edited", false))
+		if span > 2600.0 and not keep:
+			return false
+		if near_only and focus_reach > 0.0 and not keep and row.pos.distance_to(focus) > focus_reach:
+			return false
+		return true
+
 	func _hit(screen: Vector2) -> String:
 		var best := ""
 		var score := 16.0
 		for row in marks:
-			if not show_resources and str(row.group) == "resources":
+			if not _drawn(row):
 				continue
 			var dist: float = screen.distance_to(_screen(row.pos))
 			if dist < score:
@@ -912,9 +979,9 @@ class MapTiles extends Control:
 		draw_rect(Rect2(_screen(pocket) - Vector2(4, 4), Vector2(8, 8)), Color("d7e6c8"))
 		draw_circle(_screen(nest), 4.0, Color("ff8770"))
 		for row in marks:
-			var keep := str(row.id) == selected or bool(row.get("chart", false)) or bool(row.get("edited", false))
-			if str(row.group) == "resources" and (not show_resources or (span > 2600.0 and not keep)):
+			if not _drawn(row):
 				continue
+			var keep := str(row.id) == selected or bool(row.get("chart", false)) or bool(row.get("edited", false))
 			var at: Vector2 = _screen(row.pos)
 			if str(row.group) == "environments" and (str(row.kind) == "region" or str(row.id) == selected):
 				var ring := Color("8aa896") if str(row.kind) == "region" else Color("f0c27a")
