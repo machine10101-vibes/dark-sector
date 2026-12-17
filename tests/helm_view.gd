@@ -34,6 +34,13 @@ func _run() -> void:
 		return
 	hud._open("bay")
 	await process_frame
+	var on_menu: Vector2 = hud.panel.get_global_rect().position + Vector2(40, 80)
+	if not hud.menu_wheel(on_menu, true):
+		_fail("The wheel on Build should stay on the menu")
+		return
+	if hud.menu_wheel(Vector2(24, 24), false):
+		_fail("The wheel off the menu should be free to zoom")
+		return
 	hud.install_button.pressed.emit()
 	await process_frame
 	if hud.bay_preview.shapes != ["mast"] or hud.cluster.modules[0].texture != Silhouette.texture("mast"):

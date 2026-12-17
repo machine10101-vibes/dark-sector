@@ -7,6 +7,8 @@ signal closed
 var gate: Control
 var work: Control
 var map
+var side_panel: PanelContainer
+var side_scroll: ScrollContainer
 var list: ItemList
 var note: Label
 var who: Label
@@ -54,6 +56,24 @@ var login_error: Label
 
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color("070910"))
+
+
+func _input(event: InputEvent) -> void:
+	if not is_visible_in_tree() or side_panel == null or side_scroll == null:
+		return
+	if not (event is InputEventMouseButton) or not event.pressed:
+		return
+	var button := event as InputEventMouseButton
+	var up := button.button_index == MOUSE_BUTTON_WHEEL_UP
+	var down := button.button_index == MOUSE_BUTTON_WHEEL_DOWN
+	if not up and not down:
+		return
+	if not side_panel.get_global_rect().has_point(button.position):
+		return
+	var bar := side_scroll.get_v_scroll_bar()
+	var next := int(side_scroll.scroll_vertical) + (-64 if up else 64)
+	side_scroll.scroll_vertical = clampi(next, 0, int(bar.max_value))
+	get_viewport().set_input_as_handled()
 
 
 func _ready() -> void:
@@ -189,11 +209,12 @@ func _build_work() -> void:
 	map.picked.connect(_select)
 	map.placed.connect(_place)
 	body.add_child(map)
-	var side_panel := PanelContainer.new()
+	side_panel = PanelContainer.new()
 	side_panel.custom_minimum_size = Vector2(400, 0)
 	side_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_child(side_panel)
 	var scroll := ScrollContainer.new()
+	side_scroll = scroll
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	side_panel.add_child(scroll)
