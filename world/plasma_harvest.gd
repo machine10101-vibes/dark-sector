@@ -203,7 +203,10 @@ static func sell(sim, mat_id: String) -> String:
 		return "empty"
 	_take(sim, mat_id, have)
 	sim.player.scrip = int(sim.player.get("scrip", 0)) + price * have
-	sim.say("Latch paid %d scrip for %d %s. Purse is %d." % [price * have, have, sim.resource_name(mat_id), int(sim.player.scrip)])
+	_nudge_market(sim, mat_id, have)
+	sim.say("Latch paid %d scrip for %d %s. Purse is %d. %s is now %d." % [
+		price * have, have, sim.resource_name(mat_id), int(sim.player.scrip), sim.resource_name(mat_id), price_of(sim, mat_id)
+	])
 	sim.sfx("dock")
 	return ""
 
@@ -211,7 +214,29 @@ static func sell(sim, mat_id: String) -> String:
 static func price_of(sim, mat_id: String) -> int:
 	if not _ready(sim):
 		return 0
-	return int(sim.defs.harvest.get("prices", {}).get(mat_id, 0))
+	var base := int(sim.defs.harvest.get("prices", {}).get(mat_id, 0))
+	if base <= 0:
+		return 0
+	var shift := int(sim.market.get(mat_id, 0))
+	return maxi(1, base + shift)
+
+
+static func _nudge_market(sim, mat_id: String, have: int) -> void:
+	var prices: Dictionary = sim.defs.harvest.get("prices", {})
+	if not prices.has(mat_id):
+		return
+	var base := int(prices[mat_id])
+	var shift := int(sim.market.get(mat_id, 0))
+	var floor_shift := 1 - base
+	sim.market[mat_id] = maxi(floor_shift, shift - mini(3, have))
+	var keys: Array = prices.keys()
+	var index := keys.find(mat_id)
+	if index < 0:
+		return
+	var other := str(keys[(index + 1) % keys.size()])
+	var other_base := int(prices[other])
+	var other_shift := int(sim.market.get(other, 0))
+	sim.market[other] = mini(other_base, other_shift + 1)
 
 
 static func siphon(sim, node_id: String) -> String:
@@ -226,7 +251,9 @@ static func siphon(sim, node_id: String) -> String:
 		return "empty"
 	node.loads[mat_id] = int(node.loads[mat_id]) - 1
 	sim._add_cargo(mat_id, 1)
-	sim.say("%s aboard from %s." % [sim.resource_name(mat_id), node.name])
+	var left := remaining(node)
+	var grade := " Rich seam." if left >= 4 else ""
+	sim.say("%s aboard from %s. %d left.%s" % [sim.resource_name(mat_id), node.name, left, grade])
 	sim.sfx("extract")
 	return ""
 
@@ -612,6 +639,13 @@ static func _clutter(sim, rng: RandomNumberGenerator, clutter: Dictionary) -> vo
 	var avoid: Array = [pocket, spawn]
 	_latch_cloud(sim, rng, clutter, mix, bins, pocket, avoid)
 	_drift_field(sim, rng, clutter, mix, bins)
+	var cache_pos: Vector2 = pocket + Vector2(240, -80)
+	var cache := _make(sim, "lamp_cache", "meteor", "Lamp cache", "lamp_lichen", {"lamp_lichen": 3}, cache_pos, rng, 28.0)
+	cache.belt = "latch"
+	cache.tier = "rich"
+	for cluster in cache.visual.ore:
+		cluster.mat = "shard"
+	sim.nodes.append(cache)
 
 
 static func _latch_cloud(sim, rng: RandomNumberGenerator, clutter: Dictionary, mix: Dictionary, bins: Dictionary, pocket: Vector2, avoid: Array) -> void:

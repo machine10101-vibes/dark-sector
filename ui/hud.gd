@@ -805,7 +805,8 @@ func _refresh_market() -> void:
 	var in_pocket := PocketRules.in_pocket(sim)
 	if chandlery_note != null and is_instance_valid(chandlery_note):
 		var where := "Keel is inside Hollow Latch." if in_pocket else "Bring the keel inside Hollow Latch. The chandlery will not buy in the dark."
-		chandlery_note.text = "%s  Purse %d scrip. Rack %d free." % [where, int(sim.player.get("scrip", 0)), PlasmaHarvest.hangar_free(sim)]
+		var moved := " The board has moved." if not sim.market.is_empty() else ""
+		chandlery_note.text = "%s  Purse %d scrip. Rack %d free.%s" % [where, int(sim.player.get("scrip", 0)), PlasmaHarvest.hangar_free(sim), moved]
 	for button in sell_buttons:
 		if not is_instance_valid(button):
 			continue
@@ -1027,7 +1028,13 @@ func _quest_text() -> String:
 	for entry in QuestLog.entries(Game.sim.defs, Game.sim):
 		var objective := str(entry.get("objective", ""))
 		var next_line := "\nNow: %s" % objective if objective != "" else ""
-		blocks.append("%s  [%s / %s]\n%s%s" % [entry.title, entry.kind, entry.state, entry.summary, next_line])
+		var count := int(entry.get("steps", 0))
+		var progress := ""
+		if count > 0 and str(entry.state) != "done":
+			progress = "  step %d/%d" % [int(entry.get("step", 0)) + 1, count]
+		var payoff := str(entry.get("payoff", ""))
+		var pay_line := "\nPays: %s" % payoff if payoff != "" and str(entry.state) != "done" else ""
+		blocks.append("%s  [%s / %s]%s\n%s%s%s" % [entry.title, entry.kind, entry.state, progress, entry.summary, next_line, pay_line])
 	if blocks.is_empty():
 		return "The log is blank."
 	return "\n\n".join(blocks)
@@ -1039,7 +1046,6 @@ func _build_claim_box(parent: Node) -> void:
 	claim_box.add_theme_constant_override("separation", 6)
 	parent.add_child(claim_box)
 	claim_status = ThemeKit.label("", 14)
-	claim_box.add_child(claim_status)
 	for spec in [
 		["print_core", "Print a Claim Core", "claim_core"],
 		["plant", "Plant the core", "claim_core"],
@@ -1048,12 +1054,17 @@ func _build_claim_box(parent: Node) -> void:
 		["harvest", "Take the kale aboard", "ember_kale"],
 		["stock", "Stock an ash hen", "ash_hen"],
 		["feed", "Feed the hen", "ash_hen"],
+		["sow_shade", "Sow lamp lichen", "ash_lamp"],
+		["harvest_shade", "Take the lichen aboard", "ash_lamp"],
+		["stock_moth", "Stock a lamp moth", "moon"],
+		["feed_moth", "Feed the moth", "moon"],
 		["turret", "Stake a turret", "sentinel"],
 	]:
 		var button := _goods_button(spec[1], spec[2])
 		button.pressed.connect(_claim_act.bind(str(spec[0])))
 		claim_box.add_child(button)
 		claim_buttons[str(spec[0])] = button
+	claim_box.add_child(claim_status)
 
 
 func _refresh_claim() -> void:

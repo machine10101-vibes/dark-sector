@@ -17,6 +17,7 @@ var debris := []
 var station: MeshInstance3D
 var soot := StandardMaterial3D.new()
 var signal_lamp := StandardMaterial3D.new()
+var lichen_glow := StandardMaterial3D.new()
 var plume := CylinderMesh.new()
 var flames := {}
 
@@ -118,6 +119,9 @@ func build(sim) -> void:
 		docks[id] = _instance(station, model(id), Eye.world(center), 1.13)
 	docks.kale = _instance(docks.dome, model("ember_kale"), Vector3(-1.8, 4.2, 0.8), 0.42)
 	docks.hen = _instance(docks.dome, model("ash_hen"), Vector3(1.8, 4.2, 1), 0.52)
+	docks.lichen = _instance(docks.dome, model("ember_kale"), Vector3(-1.1, 4.2, -1.5), 0.34)
+	docks.moth = _instance(docks.dome, model("ash_hen"), Vector3(0.2, 5.6, -0.4), 0.22)
+	lichen_glow.albedo_color = Color("d7b4ff")
 	var beacon := SphereMesh.new()
 	beacon.material = signal_lamp
 	_instance(station, beacon, Vector3(0, 25, 0), 0.75)
@@ -162,9 +166,16 @@ func _homestead(sim) -> void:
 	docks.kale.scale = Vector3.ONE * (0.52 if crop.get("ready", false) else 0.29)
 	var animal: Dictionary = claim.get("animal", {})
 	docks.hen.visible = animal.get("id", "") != ""
+	var shade: Dictionary = claim.get("shade", {})
+	docks.lichen.visible = shade.get("id", "") != ""
+	docks.lichen.scale = Vector3.ONE * (0.46 if shade.get("ready", false) else 0.24)
+	var moth: Dictionary = claim.get("moth", {})
+	docks.moth.visible = moth.get("id", "") != ""
 	for key in docks:
-		var cold: bool = claim.get("frozen", false) or (key == "hen" and not animal.get("alive", false))
+		var cold: bool = claim.get("frozen", false) or (key == "hen" and not animal.get("alive", false)) or (key == "moth" and not moth.get("alive", false))
 		docks[key].material_override = soot if cold else null
+	if docks.lichen.visible and not claim.get("frozen", false):
+		docks.lichen.material_override = lichen_glow
 	signal_lamp.albedo_color = Color("ff3c21") if sin(sim.time * 4) > 0.4 else Color("672018")
 
 

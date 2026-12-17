@@ -18,8 +18,9 @@ static func entries(defs: Dictionary, sim) -> Array:
 		if state != "done" and step < steps.size():
 			objective = str(steps[step].get("text", ""))
 		var summary := str(quest.summary)
+		var payoff := str(quest.get("reward", {}).get("line", ""))
 		if state == "done":
-			summary = str(quest.get("reward", {}).get("line", summary))
+			summary = payoff
 		out.append({
 			"id": quest_id,
 			"title": quest.title,
@@ -27,6 +28,9 @@ static func entries(defs: Dictionary, sim) -> Array:
 			"state": state,
 			"summary": summary,
 			"objective": objective,
+			"step": step,
+			"steps": steps.size(),
+			"payoff": payoff,
 		})
 	if bool(sim.quest_flags.get("hollow_latch_surveyed", false)):
 		out.append({
@@ -95,6 +99,8 @@ static func _reward(sim, reward: Dictionary) -> void:
 		sim.say(line)
 		sim.banner = line
 		sim.banner_t = 0.0
+	if int(reward.get("scrip", 0)) > 0:
+		sim.player.scrip = int(sim.player.get("scrip", 0)) + int(reward.scrip)
 	if reward.has("beacon"):
 		var spec: Dictionary = reward.beacon
 		var at: Vector2 = sim.pocket_pos

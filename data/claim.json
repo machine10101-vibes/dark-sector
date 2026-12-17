@@ -1,7 +1,7 @@
 {
   "pocket_id": "hollow_latch",
   "climate": "cinder-heat",
-  "climate_line": "Cinder-heat. Ember kale wants this pocket. Glasswheat would cook.",
+  "climate_line": "Cinder-heat. Ember kale wants this pocket. Glasswheat would cook. The lee of the dome is ash-shade.",
   "integrity_max": 80,
   "crack_range": 130,
   "crack_dps": 18,
@@ -29,6 +29,21 @@
     "feed_id": "ember_kale",
     "hunger_seconds": 22
   },
+  "shade": {
+    "id": "lamp_lichen",
+    "name": "Lamp lichen",
+    "climate": "ash-shade",
+    "grow_seconds": 14,
+    "yield_id": "lamp_lichen",
+    "yield_name": "Lamp lichen"
+  },
+  "moth": {
+    "id": "lamp_moth",
+    "name": "Lamp moth",
+    "cost": { "cinder_ore": 1 },
+    "feed_id": "lamp_lichen",
+    "hunger_seconds": 18
+  },
   "defense": {
     "name": "Stake turret",
     "cost": { "salvage_parts": 1 },
@@ -40,6 +55,7 @@
   },
   "goods": {
     "claim_core": "Claim Core",
-    "ember_kale": "Ember kale"
+    "ember_kale": "Ember kale",
+    "lamp_lichen": "Lamp lichen"
   }
 }

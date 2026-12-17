@@ -35,6 +35,7 @@ var heat: Dictionary = {}
 var memory: Dictionary = {}
 var heat_log: Array = []
 var quest_flags: Dictionary = {}
+var market: Dictionary = {}
 var claim: Dictionary = {}
 var lines: Array = []
 var banner = ""
@@ -98,6 +99,7 @@ func new_game(class_id: String) -> void:
 	actors = []
 	_spawn_factions()
 	quest_flags = {"origin_%s" % class_id: "dormant"}
+	market = {}
 	claim = PocketRules.blank()
 	say("You have the %s, callsign %s." % [hull.class_name, hull.callsign])
 	say("Hollow Latch is under the keel. Cinder is the near rust world. Red Keel hunts the Slat. Vellum Compact owns the pale world — the green lane remembers guns.")
@@ -396,7 +398,9 @@ func _inspect_line(hit: Dictionary) -> String:
 			var node := PlasmaHarvest.by_id(self, str(hit.id))
 			if node.is_empty():
 				return str(hit.name)
-			return "%s. %s. Right-click to cut." % [node.name, PlasmaHarvest.load_line(self, node)]
+			var left := PlasmaHarvest.remaining(node)
+			var grade := " Rich seam." if left >= 4 else ""
+			return "%s. %s.%s Right-click to cut." % [node.name, PlasmaHarvest.load_line(self, node), grade]
 		"planet":
 			var sealed := "dossier sealed" if dossier_complete(str(hit.id)) else "dossier open"
 			return "%s. %s. Right-click to send a craft." % [hit.name, sealed]
@@ -788,6 +792,7 @@ func to_dict() -> Dictionary:
 		"memory": memory.duplicate(true),
 		"heat_log": heat_log.duplicate(true),
 		"quest_flags": quest_flags.duplicate(true),
+		"market": market.duplicate(true),
 		"claim": claim.duplicate(true),
 		"lines": lines.duplicate(true),
 		"banner": banner,
@@ -835,6 +840,9 @@ func from_dict(data: Dictionary) -> void:
 	memory = data.memory.duplicate(true)
 	heat_log = data.get("heat_log", []).duplicate(true)
 	quest_flags = data.quest_flags.duplicate(true)
+	market = data.get("market", {}).duplicate(true)
+	for key in market.keys():
+		market[key] = int(market[key])
 	claim = PocketRules.normalize(data.claim.duplicate(true))
 	lines = data.get("lines", []).duplicate(true)
 	banner = str(data.get("banner", ""))

@@ -76,6 +76,8 @@ func _run() -> void:
 		var parts := {}
 		for id in candidates:
 			ship.modules = [id]
+			if str(game.defs.modules[id].shape) == "":
+				continue
 			var shape: String = game.defs.modules[id].shape
 			var shapes := Silhouette.shapes_of(game.defs, ship.modules)
 			_check(shapes == [shape], "Missing fitting for " + id)

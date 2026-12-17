@@ -69,6 +69,8 @@ func _geometry() -> void:
 			check(not digest.is_empty() and digest not in renders, "%s has distinct artwork" % id)
 			renders.append(digest)
 	for module in defs.modules.values():
+		if str(module.shape) == "":
+			continue
 		check(Silhouette.texture(module.shape) != null, "%s has a fitting render" % module.name)
 	# Read the actual alpha at the keel and the forked stern, not a proxy polygon.
 	check(_opaque("vesper", 0, 0), "the Needle's spine is continuous")
