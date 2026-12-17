@@ -15,6 +15,7 @@ var distant: MultiMesh
 var moon: Node3D
 var debris := []
 var station: MeshInstance3D
+var city: Node3D
 var soot := StandardMaterial3D.new()
 var signal_lamp := StandardMaterial3D.new()
 var lichen_glow := StandardMaterial3D.new()
@@ -101,11 +102,11 @@ func build(sim) -> void:
 		var globe := _planet(str(body.id), float(body.radius), body.pos, str(body.get("style", "")))
 		planets[body.id] = globe
 		if body.moon:
-			var sat := _planet("moon", 14, body.pos)
+			var sat := _planet("moon", maxf(48.0, float(body.radius) * 0.16), body.pos)
 			if str(body.id) == "mire":
 				moon = sat
 			else:
-				sat.position = globe.position + Vector3(float(body.radius) + 42.0, 22.0, 0.0)
+				sat.position = globe.position + Vector3(float(body.radius) * 1.35, float(body.radius) * 0.08, 0.0)
 		if body.ring:
 			var rings := PlaneMesh.new()
 			rings.size = Vector2.ONE * body.radius * 4
@@ -126,6 +127,7 @@ func build(sim) -> void:
 	sun.pixel_size = sim.defs.system.star.radius * 3.32 / sun.texture.get_width()
 	add_child(sun)
 	station = _instance(self, model("latch"), Eye.world(sim.pocket_pos, LATCH_Y), LATCH_SCALE)
+	_raise_city(sim)
 	for id in DOCK_ANGLES:
 		var center := Vector2.from_angle(-deg_to_rad(DOCK_ANGLES[id])) * 22.5
 		docks[id] = _instance(station, model(id), Eye.world(center), 1.13)
@@ -153,6 +155,62 @@ func build(sim) -> void:
 	dots.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	dots.multimesh = distant
 	add_child(dots)
+
+
+func _raise_city(sim) -> void:
+	var spec: Dictionary = sim.defs.system.get("city", {})
+	if spec.is_empty():
+		return
+	city = Node3D.new()
+	city.position = Eye.world(sim.city_pos, -48.0)
+	add_child(city)
+	var steel := StandardMaterial3D.new()
+	steel.albedo_color = Color("9aa098")
+	steel.metallic = 0.72
+	steel.roughness = 0.38
+	var dark := StandardMaterial3D.new()
+	dark.albedo_color = Color("3a403f")
+	dark.metallic = 0.55
+	dark.roughness = 0.5
+	var warm := StandardMaterial3D.new()
+	warm.albedo_color = Color("e7b15a")
+	warm.emission_enabled = true
+	warm.emission = Color("e7b15a")
+	warm.emission_energy_multiplier = 2.4
+	var deck_mesh := CylinderMesh.new()
+	deck_mesh.top_radius = 560.0
+	deck_mesh.bottom_radius = 620.0
+	deck_mesh.height = 36.0
+	deck_mesh.material = steel
+	_instance(city, deck_mesh, Vector3(0, 24, 0))
+	var ring := TorusMesh.new()
+	ring.inner_radius = 470.0
+	ring.outer_radius = 640.0
+	ring.material = dark
+	var halo := _instance(city, ring, Vector3(0, 46, 0))
+	halo.rotation.x = PI * 0.5
+	var spire_mesh := CylinderMesh.new()
+	spire_mesh.top_radius = 16.0
+	spire_mesh.bottom_radius = 54.0
+	spire_mesh.height = 420.0
+	spire_mesh.material = steel
+	_instance(city, spire_mesh, Vector3(0, 250, 0))
+	var lamp := SphereMesh.new()
+	lamp.radius = 22.0
+	lamp.height = 44.0
+	lamp.material = warm
+	_instance(city, lamp, Vector3(0, 470, 0))
+	for i in 14:
+		var tower := BoxMesh.new()
+		var tall := 110.0 + float(i % 5) * 38.0
+		tower.size = Vector3(42, tall, 42)
+		tower.material = steel if i % 2 == 0 else dark
+		var ang := TAU * float(i) / 14.0
+		_instance(city, tower, Vector3(cos(ang) * 500.0, 40.0 + tall * 0.5, sin(ang) * 500.0))
+		var window := BoxMesh.new()
+		window.size = Vector3(8, 18, 8)
+		window.material = warm
+		_instance(city, window, Vector3(cos(ang) * 500.0, 70.0 + float(i % 3) * 24.0, sin(ang) * 500.0))
 
 
 func _planet(id: String, radius: float, pos: Vector2, style: String = "") -> MeshInstance3D:
@@ -276,14 +334,16 @@ func sync(sim, cam: Eye) -> void:
 		if globe.visible:
 			_target(body.pos, globe.position, body.radius, body.radius)
 		if body.moon and str(body.id) == "mire" and moon != null:
-			moon.position = globe.position + Eye.world(Vector2.from_angle(sim.time * 0.35 + 0.6) * (body.radius + 42), 22)
+			moon.position = globe.position + Eye.world(Vector2.from_angle(sim.time * 0.35 + 0.6) * (body.radius * 1.35), body.radius * 0.08)
 	for piece in debris:
 		var angle: float = piece.index * 1.05 + piece.body.angle + sim.time * piece.body.spin * 0.32
-		var radius: float = piece.body.radius + 26.0 + piece.index * 4.0
+		var radius: float = piece.body.radius * 1.16 + 40.0 + piece.index * 18.0
 		piece.obj.position = Eye.world(piece.body.pos + Vector2.from_angle(angle) * radius, sin(angle) * 14)
 		piece.obj.rotation.y = angle * 2
 	_homestead(sim)
 	_target(sim.pocket_pos, station.position, SectorSim.LATCH_RADIUS, 22)
+	if city != null:
+		_target(sim.city_pos, city.position, float(sim.defs.system.city.radius), 220.0)
 	_target(sim.pocket_pos, station.position + Vector3.UP * 36, 22, 45)
 	var sun_r: float = sim.defs.system.star.radius
 	_target(Vector2.ZERO, Vector3.ZERO, sun_r, sun_r)

@@ -154,6 +154,10 @@ func _draw() -> void:
 	var base := Eye.world(sim.pocket_pos, Stage.LATCH_Y)
 	var frozen: bool = sim.claim.get("frozen", false)
 	_label(base, "Hollow Latch" + ("  /  frozen stake" if frozen else ""), 105, Color("d7e6c8"))
+	if sim.defs.system.has("city"):
+		_label(Eye.world(sim.city_pos, -48.0), str(sim.defs.system.city.name), float(sim.defs.system.city.radius), Color("e7b15a"))
+		if Game.zoom < 0.45 or cam.mode == "tactical":
+			_ring(sim.city_pos, float(sim.defs.system.city.radius), Color("e7b15a66"))
 	for body in sim.planets:
 		_label(Eye.world(body.pos), body.name, body.radius, Color("d5e3fb"))
 	for region in sim.chart_regions:

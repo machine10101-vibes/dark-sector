@@ -124,7 +124,8 @@ func _vesper_loop() -> void:
 	sim.tick(0.4, {"rot": 1.0})
 	check(absf(wrapf(sim.player.rot - facing.angle(), -PI, PI)) > 0.3, "yaw is independent of velocity")
 	check(sim.player.vel.normalized().dot(coast.normalized()) > 0.7, "inertia keeps the vector")
-	sim.player.pos = sim.planet("cinder").pos + Vector2(260, 40)
+	var cinder = sim.planet("cinder")
+	sim.player.pos = cinder.pos + Vector2(float(cinder.radius) + 140.0, 40)
 	sim.player.vel = Vector2.ZERO
 	var launched := CraftOrders.launch(sim, "survey_probe")
 	check(launched == "", "probe launches")
@@ -225,7 +226,8 @@ func _kestrel_shuttle() -> void:
 
 func _rules() -> void:
 	var sim := make("vesper")
-	sim.player.pos = sim.planet("vellum").pos + Vector2(420, 0)
+	var vellum = sim.planet("vellum")
+	sim.player.pos = vellum.pos + Vector2(float(vellum.radius) + 220.0, 0)
 	sim.player.vel = Vector2.ZERO
 	sim.player.fire_cd = 0.0
 	check(sim.zone_at(sim.player.pos) == "green", "test shot is inside the green lane")
@@ -235,7 +237,7 @@ func _rules() -> void:
 	check(sim.pdo_alert, "patrol is alerted")
 	for layer in ["orbit", "atmosphere", "surface", "crust", "biosign", "ruins", "legal"]:
 		sim.reveal_layer("vellum", layer)
-	sim.player.pos = sim.planet("vellum").pos + Vector2(280, 0)
+	sim.player.pos = vellum.pos + Vector2(float(vellum.radius) + 120.0, 0)
 	check(CraftOrders.launch(sim, "harvest_drone") == "", "harvester can still cut a protected crust")
 	var guard := 0
 	var heat_before := float(sim.heat.vellum_compact)

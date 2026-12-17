@@ -16,7 +16,7 @@ var chase_yaw := 0.0
 func _ready() -> void:
 	fov = 50.0
 	near = 2.0
-	far = 120000.0
+	far = 280000.0
 	current = true
 
 

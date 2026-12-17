@@ -1,7 +1,7 @@
 extends Node
 
 const MAX_ZOOM := 5.0
-const MIN_ZOOM := 0.018
+const MIN_ZOOM := 0.01
 
 var defs: Dictionary = {}
 var sim: SectorSim

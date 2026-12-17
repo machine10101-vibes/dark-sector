@@ -5,7 +5,7 @@
   "star": {
     "id": "ash_lamp",
     "name": "Ash Lamp",
-    "radius": 170,
+    "radius": 640,
     "color": "#f0c27a"
   },
   "planets": [
@@ -13,8 +13,8 @@
       "id": "cinder",
       "name": "Cinder",
       "angle": 0.35,
-      "distance": 1550,
-      "radius": 108,
+      "distance": 6200,
+      "radius": 860,
       "spin": 0.22,
       "ring": false,
       "moon": false,
@@ -37,8 +37,8 @@
       "id": "mire",
       "name": "Mire",
       "angle": 2.45,
-      "distance": 2780,
-      "radius": 136,
+      "distance": 11120,
+      "radius": 1080,
       "spin": 0.11,
       "ring": false,
       "moon": true,
@@ -61,8 +61,8 @@
       "id": "vellum",
       "name": "Vellum",
       "angle": 4.25,
-      "distance": 4720,
-      "radius": 154,
+      "distance": 18880,
+      "radius": 1240,
       "spin": 0.07,
       "ring": true,
       "moon": false,
@@ -85,8 +85,8 @@
   "belt": {
     "id": "the_slat",
     "name": "The Slat",
-    "radius": 3680,
-    "width": 420,
+    "radius": 14720,
+    "width": 1680,
     "count": 54
   },
   "pocket": {
@@ -94,19 +94,26 @@
     "name": "Hollow Latch",
     "anchor": "cinder",
     "angle": 2.35,
-    "distance": 700,
-    "radius": 320
+    "distance": 2800,
+    "radius": 900
   },
   "nest": {
     "id": "red_keel_nest",
     "name": "Red Keel nest",
     "angle": 1.15,
-    "distance": 3680
+    "distance": 14720
   },
   "zones": {
-    "green": { "anchor": "vellum", "radius": 1120 },
-    "amber": { "anchor": "nest", "radius": 860 }
+    "green": { "anchor": "vellum", "radius": 4480 },
+    "amber": { "anchor": "nest", "radius": 3440 }
   },
-  "pdo": { "count": 2, "radius": 760 },
+  "pdo": { "count": 2, "radius": 2200 },
+  "city": {
+    "id": "spindle",
+    "name": "The Spindle",
+    "angle": 0.35,
+    "distance": 3600,
+    "radius": 640
+  },
   "pirates": { "count": 3 }
 }

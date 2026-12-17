@@ -10,6 +10,7 @@ var planets: Array = []
 var asteroids: Array = []
 var stars: Array = []
 var pocket_pos = Vector2.ZERO
+var city_pos = Vector2.ZERO
 var nest_pos = Vector2.ZERO
 var player: Dictionary = {}
 var berths: Array = []
@@ -108,6 +109,7 @@ func new_game(class_id: String) -> void:
 	if defs.has("harvest"):
 		say("Plasma gatherer is live. Left-click anything to look. Right-click ore, torn plate, a world, a ship, or the Latch. Rocks clutter the dark around the keel.")
 		say("Hollow Latch buys ore and synthetics. The bay can pour alloy, circuit lace, and hull resin, then lay a weapon, a belt, or a boat.")
+		say("The Spindle is the city sunward of Cinder. Right-click it for the market and the forge: iron, steel, aluminum, platinum, and titanium.")
 	ReachLedger.apply(self)
 
 
@@ -166,6 +168,13 @@ func zone_label(zone: String) -> String:
 			return "Unpatrolled dark."
 
 
+func in_city() -> bool:
+	var city: Dictionary = defs.system.get("city", {})
+	if city.is_empty() or player.is_empty():
+		return false
+	return player.pos.distance_to(city_pos) <= float(city.get("radius", 640.0))
+
+
 func planet(id: String):
 	for body in planets:
 		if str(body.id) == id:
@@ -213,6 +222,9 @@ func interact(pos: Vector2, verb: String) -> void:
 		"latch":
 			say("Hollow Latch. The homestead and the chandlery sit under the keel.")
 			ui_open = "claim"
+		"city":
+			say("The Spindle. Market on the deck, forge in the core. Bring metal.")
+			ui_open = "city"
 		_:
 			say(_inspect_line(hit))
 
@@ -294,6 +306,16 @@ func point_at(pos: Vector2) -> Dictionary:
 			"radius": reach,
 		}, reach + slop)
 	# Ships and harvest targets pass in front of the three docking rings.
+	var city: Dictionary = defs.system.get("city", {})
+	if not city.is_empty():
+		var city_r := float(city.get("radius", 640.0))
+		_offer(state, pos, {
+			"kind": "city",
+			"id": str(city.get("id", "spindle")),
+			"name": str(city.get("name", "The Spindle")),
+			"pos": city_pos,
+			"radius": city_r,
+		}, city_r + slop)
 	if state.hit.is_empty():
 		_offer(state, pos, {
 			"kind": "latch",
@@ -401,6 +423,9 @@ func _live_mark(mark: Dictionary) -> Dictionary:
 		"latch":
 			next.pos = pocket_pos
 			next.radius = LATCH_RADIUS
+		"city":
+			next.pos = city_pos
+			next.radius = float(defs.system.get("city", {}).get("radius", 640.0))
 		_:
 			return {}
 	return next
@@ -433,6 +458,8 @@ func _inspect_line(hit: Dictionary) -> String:
 			return "Ash Lamp. Stay off the crust."
 		"latch":
 			return "Hollow Latch. Right-click for the homestead."
+		"city":
+			return "The Spindle. Right-click for the market and the forge."
 	return str(hit.get("name", "Contact"))
 
 
@@ -1152,6 +1179,8 @@ func _bump_world(ship: Dictionary) -> void:
 	_bump_circle(ship, Vector2.ZERO, float(defs.system.star.radius), 16.0)
 	for body in planets:
 		_bump_circle(ship, body.pos, float(body.radius) * 0.94, 9.0)
+	if not defs.system.get("city", {}).is_empty():
+		_bump_circle(ship, city_pos, 160.0, 0.0)
 
 
 func _bump_circle(ship: Dictionary, center: Vector2, radius: float, dmg: float) -> void:
@@ -1163,7 +1192,7 @@ func _bump_circle(ship: Dictionary, center: Vector2, radius: float, dmg: float) 
 	var normal = delta / dist
 	ship.pos = center + normal * limit
 	ship.vel = ship.vel.slide(normal) * 0.45 - normal * 30.0
-	if float(ship.hurt_cd) <= 0.0:
+	if dmg > 0.0 and float(ship.hurt_cd) <= 0.0:
 		damage_unit(ship, dmg, "world")
 		if str(ship.agent_id) == str(player.agent_id) and bool(player.alive):
 			say("The keel scrapes. Capital ships stay off the crust.")
@@ -1235,13 +1264,15 @@ func _build_static() -> void:
 	var anchor = planet(str(defs.system.pocket.anchor))
 	pocket_pos = anchor.pos + Vector2.from_angle(float(defs.system.pocket.angle)) * float(defs.system.pocket.distance)
 	nest_pos = Vector2.from_angle(float(defs.system.nest.angle)) * float(defs.system.nest.distance)
+	var city: Dictionary = defs.system.get("city", {})
+	city_pos = Vector2.from_angle(float(city.get("angle", 0.35))) * float(city.get("distance", 3600.0))
 	asteroids = []
 	var belt: Dictionary = defs.system.belt
 	for _i in int(belt.count):
 		var ang = rng.randf() * TAU
 		var rad = float(belt.radius) + rng.randf_range(-float(belt.width), float(belt.width))
 		var center = Vector2.from_angle(ang) * rad
-		var size = rng.randf_range(7.0, 20.0)
+		var size = rng.randf_range(36.0, 96.0)
 		var rot = rng.randf() * TAU
 		var verts = PackedVector2Array()
 		var sides = rng.randi_range(5, 7)
@@ -1252,9 +1283,9 @@ func _build_static() -> void:
 		asteroids.append({"pos": center, "verts": verts, "size": size})
 	stars = []
 	PlasmaHarvest.seed(self)
-	for _i in 420:
+	for _i in 780:
 		var ang = rng.randf() * TAU
-		var rad = rng.randf_range(200.0, 9200.0)
+		var rad = rng.randf_range(400.0, 36000.0)
 		stars.append({
 			"pos": Vector2.from_angle(ang) * rad,
 			"a": rng.randf_range(0.2, 0.85),
