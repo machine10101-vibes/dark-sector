@@ -2,6 +2,7 @@
 
 from models import armor, gold, navy, orange, sides, teal, wing
 from studio import (
+    black,
     block,
     blue,
     brass,
@@ -45,10 +46,18 @@ def blister():
             vent(x, 29 * s, 5.67, 2.4, 5, 5)
         block(-3, y, 0, 24, 18, 9, dark, 0.52)
         block(-3, y, 0, 23.6, 17.5, 10.2, steel, 0.52)
+        # Ribbed loading doors face outboard; inspection lights on both ends.
+        block(-3, y + s * 9, 0, 13, 0.64, 7.6, black)
+        for i in range(7):
+            block(-3, y + s * 9.3, i - 3, 11.6, 0.34, 0.78, armor if i else gold)
         for dx in sides:
             x = -3 + dx * 8.6
             block(x, y, 0, 2.7, 17.8, 10.6, gold, 0.85)
             tile(x, y, 5.51, 2.3, 11, silver)
+            block(-3 + dx * 12, y, 0, 0.48, 8, 7, dark)
+            for i in range(-2, 3):
+                block(-3 + dx * 12.25, y + 1.35 * i, 0, 0.35, 0.98, 5.8, silver)
+                block(-3 + dx * 12.45, y + 1.35 * i, 1.95, 0.13, 0.68, 0.42, hot if i else gold)
             for dy in sides:
                 block(x, y + dy * 7, 5.32, 1.9, 0.5, 0.18, hot)
         hatch(-3, y, 5.1, 7, armor)
@@ -78,10 +87,10 @@ def sponson():
 def booster():
     # The origin is the original jet plane. Keep the centre drives unobstructed.
     for s in sides:
-        y = 8 * s
+        y = 10 * s
         engine(-15, y, 0, 2.85, silver)
-        tube((-2, y, 0), (1.5, y, 0), 3.38, dark, 3.02)
-        tube((-1, y, 0), (-0.6, y, 0), 3.43, brass)
+        tube((-1.4, y, 0), (1.5, y, 0), 3.96, dark, 3.45)
+        tube((-1, y, 0), (-0.6, y, 0), 3.98, brass)
         tile(-4.5, y, 3.45, 5.6, 3.7, teal, 0.8)
         vent(-4.5, y, 3.51, 3.7, 2.5, 7)
         for j in sides:
@@ -122,6 +131,11 @@ def belt(start, end, inside, outside, count, trim, composite):
         for i in range(count):
             x = start + (i + 0.5) * pitch
             y = s * (width - 3.1)
+            if trim == teal:
+                # The Needle has a longer gap between radiator and armor.
+                block(x, s * 10.6, 0.93, pitch - 0.6, 5.1, 0.48, steel)
+                for j in sides:
+                    block(x + j * 1.7, s * 10.6, 1.22, 0.68, 5.1, 0.31, brass)
             block(x, y, 0, pitch - 0.1, 6.2, 4.2, steel, 0.42)
             tile(x, y, 2.32, pitch - 0.36, 5.6, silver if composite else armor, 0.44)
             tile(x, y + s * 1.64, 2.46, pitch - 0.55, 1.62, navy if composite else trim)

@@ -10,7 +10,8 @@ const TRAFFIC := {
 }
 # Forward deck shoes: local X, height, starboard offset and uniform scale.
 const SPINES := {
-	"vesper": Vector4(22, 4.6, 6.2, 0.96),
+	# Port keeps the mast visible beside the raised spine in the default orbit.
+	"vesper": Vector4(22, 4.6, -6.2, 0.96),
 	"anvil": Vector4(15, 6.6, 12, 0.76),
 	"kestrel": Vector4(24, 6.0, 6.2, 0.94),
 }
@@ -85,7 +86,7 @@ static func exhaust_seats(id: String, shapes: Array) -> Array:
 		seats.append([transform.origin.x + jet[0] * scale, jet[1] * scale, jet[2] * scale])
 	# The Needle and Barn still have working inboard drives.
 	for jet in catalog[id].jets:
-		if absf(jet[1]) < absf(seats[0][1]):
+		if not is_equal_approx(absf(jet[1]), absf(seats[0][1])):
 			seats.append(jet)
 	return seats
 

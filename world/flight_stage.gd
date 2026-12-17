@@ -44,11 +44,9 @@ func _ready() -> void:
 	plume.bottom_radius = 1.0
 	plume.radial_segments = 12
 	for warm in [true, false]:
-		var flame := StandardMaterial3D.new()
-		flame.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		flame.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		flame.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-		flame.albedo_color = Color("ff9a5ce0") if warm else Color("68dffff0")
+		var flame := ShaderMaterial.new()
+		flame.shader = preload("res://world/exhaust.gdshader")
+		flame.set_shader_parameter("tint", Color("ff823c") if warm else Color("47caff"))
 		flames[warm] = flame
 
 
