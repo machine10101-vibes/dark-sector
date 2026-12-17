@@ -1,4 +1,18 @@
 {
+  "bond_plate": {
+    "id": "bond_plate",
+    "name": "Bond Plate",
+    "family": "hull",
+    "slot": "Utility",
+    "shape": "",
+    "blurb": "A short belt on the spare utility hardpoint. The hull is thicker. The gun is the same gun.",
+    "effects": {
+      "mass": 10,
+      "power_draw": 2,
+      "hp": 40,
+      "signature": 0.04
+    }
+  },
   "hold_net": {
     "id": "hold_net",
     "name": "Hold Net",

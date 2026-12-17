@@ -19,6 +19,7 @@ static func blank() -> Dictionary:
 		"kiln": {"id": "", "growth": 0.0, "ready": false},
 		"newt": {"id": "", "alive": false, "hunger": 0.0, "warned": false},
 		"defense": {"online": false, "cooldown": 0.0, "ward": false},
+		"vault": 0,
 	}
 
 
@@ -64,6 +65,7 @@ static func normalize(raw: Dictionary) -> Dictionary:
 	claim.defense.online = bool(claim.defense.online)
 	claim.defense.ward = bool(claim.defense.get("ward", false))
 	claim.defense.cooldown = float(claim.defense.cooldown)
+	claim.vault = int(raw.get("vault", 0))
 	claim.agent_id = str(claim.agent_id)
 	claim.pocket_id = str(claim.pocket_id)
 	return claim
@@ -141,6 +143,12 @@ static func act(sim, action: String) -> String:
 			return stake_ward(sim)
 		"turret":
 			return stake_turret(sim)
+		"patch":
+			return patch_core(sim)
+		"store_seed":
+			return store_seed(sim)
+		"take_seed":
+			return take_seed(sim)
 		_:
 			return ""
 
@@ -169,6 +177,9 @@ static func availability(sim) -> Dictionary:
 		"feed_newt": bool(claim.newt.alive) and not bool(claim.frozen) and int(sim.player.cargo.get(str(rules.newt.feed_id), 0)) >= 1,
 		"ward": alive_core and not bool(claim.defense.get("ward", false)) and _can_pay(sim, rules.ward.cost),
 		"turret": alive_core and not bool(claim.defense.online) and _can_pay(sim, rules.defense.cost),
+		"patch": alive_core and float(claim.integrity) < float(rules.integrity_max) - 0.5 and _can_pay(sim, rules.patch.cost),
+		"store_seed": int(sim.player.cargo.get("ember_kale", 0)) >= 1,
+		"take_seed": int(claim.get("vault", 0)) >= 1,
 	}
 
 
@@ -386,6 +397,7 @@ static func stake_ward(sim) -> String:
 	if not _pay(sim, rules.ward.cost):
 		return _said(sim, "The ward wants %s." % _cost_line(sim, rules.ward.cost))
 	claim.defense.ward = true
+	sim.quest_flags["ward_lit"] = true
 	sim.sfx("install")
 	return _said(sim, "Lamp ward lit. A skiff on the stake cracks the core more slowly.")
 
@@ -432,8 +444,45 @@ static func stake_turret(sim) -> String:
 		return _said(sim, "The turret wants %s." % _cost_line(sim, rules.defense.cost))
 	claim.defense.online = true
 	claim.defense.cooldown = 0.0
+	sim.quest_flags["turret_up"] = true
 	sim.sfx("install")
 	return _said(sim, "Stake turret up. It shoots Red Keel inside the Latch. It does not save a core that a skiff sits on.")
+
+
+static func patch_core(sim) -> String:
+	var rules: Dictionary = _rules(sim)
+	var claim: Dictionary = sim.claim
+	if not _live(claim):
+		return _said(sim, "A cracked core is not patched. Plant it again.")
+	if float(claim.integrity) >= float(rules.integrity_max) - 0.5:
+		return _said(sim, "The core is already whole.")
+	if not _pay(sim, rules.patch.cost):
+		return _said(sim, "A patch wants %s." % _cost_line(sim, rules.patch.cost))
+	claim.integrity = minf(float(rules.integrity_max), float(claim.integrity) + float(rules.patch.restore))
+	sim.quest_flags["core_patched"] = true
+	sim.sfx("install")
+	return _said(sim, "Core patched. Integrity %.0f / %.0f." % [float(claim.integrity), float(rules.integrity_max)])
+
+
+static func store_seed(sim) -> String:
+	if int(sim.player.cargo.get("ember_kale", 0)) < 1:
+		return _said(sim, "The vault wants ember kale, and the hold has none.")
+	_take(sim, "ember_kale", 1)
+	sim.claim.vault = int(sim.claim.get("vault", 0)) + 1
+	sim.sfx("extract")
+	return _said(sim, "Ember kale in the seed vault. %d kept. A freeze does not eat it." % int(sim.claim.vault))
+
+
+static func take_seed(sim) -> String:
+	if int(sim.claim.get("vault", 0)) < 1:
+		return _said(sim, "The seed vault is empty.")
+	var stats = Fit.stats(sim.defs, sim.player)
+	if Fit.cargo_used(sim.player) >= int(stats.cargo_cap):
+		return _said(sim, "The hold is full. The kale stays in the vault.")
+	sim.claim.vault = int(sim.claim.vault) - 1
+	sim._add_cargo("ember_kale", 1)
+	sim.sfx("extract")
+	return _said(sim, "Ember kale out of the vault. %d kept." % int(sim.claim.vault))
 
 
 static func tick(sim, dt: float) -> void:
@@ -478,8 +527,13 @@ static func describe(sim) -> String:
 	bits.append(_moth_line(sim, rules))
 	bits.append(_kiln_line(sim, rules))
 	bits.append(_newt_line(sim, rules))
-	bits.append("Stake turret: %s." % ("online" if bool(claim.defense.online) else "down"))
+	var turret := "down"
+	if bool(claim.defense.online):
+		var wait := float(claim.defense.cooldown)
+		turret = "ready" if wait <= 0.05 else "recharging %.0fs" % wait
+	bits.append("Stake turret: %s." % turret)
 	bits.append("Lamp ward: %s." % ("lit" if bool(claim.defense.get("ward", false)) else "dark"))
+	bits.append("Seed vault: %d ember kale." % int(claim.get("vault", 0)))
 	bits.append("")
 	bits.append(str(info.line))
 	bits.append("Print costs %s. Dome costs %s. Hen costs %s. Turret costs %s." % [

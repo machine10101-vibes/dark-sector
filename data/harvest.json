@@ -214,6 +214,11 @@
   },
   "recipes": [
     {
+      "id": "bond_plate",
+      "module": "bond_plate",
+      "cost": { "alloy_billet": 1, "iron": 1 }
+    },
+    {
       "id": "hold_net",
       "module": "hold_net",
       "cost": { "iron": 2 }
