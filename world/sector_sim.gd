@@ -373,6 +373,7 @@ func _live_mark(mark: Dictionary) -> Dictionary:
 				var actor_stats := Fit.stats(defs, actor)
 				next.hp = int(actor.hp)
 				next.max_hp = int(actor_stats.hp_max)
+				next.vel = actor.vel
 				next.radius = float(actor_stats.hit_radius)
 				found = true
 				break
@@ -636,6 +637,7 @@ func lock_actor(id: String) -> void:
 			"team_name": team_name,
 			"hp": int(actor.hp),
 			"max_hp": int(stats.hp_max),
+			"vel": actor.vel,
 		}
 		say(_inspect_line(focus))
 		return
@@ -654,6 +656,16 @@ func solution() -> Dictionary:
 	var closing := 0.0
 	if dist > 1.0:
 		closing = -float(player.vel.dot((there - player.pos) / dist))
+	var lead := there
+	var lead_m := 0.0
+	if str(focus.get("kind", "")) == "actor" and float(gun.speed) > 1.0:
+		var travel: Vector2 = focus.get("vel", Vector2.ZERO)
+		if travel.length() > 8.0:
+			var flight := clampf(dist / float(gun.speed), 0.0, float(gun.get("ttl", 1.1)))
+			lead = there + travel * flight
+			flight = clampf(player.pos.distance_to(lead) / float(gun.speed), 0.0, float(gun.get("ttl", 1.1)))
+			lead = there + travel * flight
+			lead_m = lead.distance_to(there)
 	var reach := float(gun.range)
 	var hp := int(focus.get("hp", 0))
 	var max_hp := int(focus.get("max_hp", hp))
@@ -673,8 +685,21 @@ func solution() -> Dictionary:
 		"max_hp": max_hp,
 		"has_hull": str(focus.get("kind", "")) in ["actor", "keel"] or focus.has("hp"),
 		"closing": closing,
+		"lead": lead,
+		"lead_m": lead_m,
 		"shots": int(ceil(float(hp) / float(gun.damage))) if float(gun.damage) > 0.0 and hp > 0 else 0,
 	}
+
+
+func _pose(ship: Dictionary, dt: float, yaw_rate: float, strafe: float, thrust_on: bool, retro_on: bool) -> void:
+	ship.yaw_rate = yaw_rate
+	var bank_target := clampf(-strafe * 0.46 - clampf(yaw_rate, -1.4, 1.4) * 0.2, -0.58, 0.58)
+	var blend := 1.0 - exp(-7.0 * dt)
+	ship.bank = lerpf(float(ship.get("bank", 0.0)), bank_target, blend)
+	var want := 1.0 if thrust_on else (0.38 if retro_on else 0.0)
+	ship.spool = move_toward(float(ship.get("spool", 0.0)), want, dt * 2.8)
+	ship.flash = maxf(0.0, float(ship.get("flash", 0.0)) - dt * 3.4)
+	ship.recoil = maxf(0.0, float(ship.get("recoil", 0.0)) - dt * 5.0)
 
 
 func try_fire(unit: Dictionary, gun: Dictionary) -> bool:
@@ -683,6 +708,8 @@ func try_fire(unit: Dictionary, gun: Dictionary) -> bool:
 	if gun.is_empty():
 		return false
 	unit.fire_cd = float(gun.cooldown)
+	unit.flash = 1.0
+	unit.recoil = 1.0
 	var dir = Vector2.from_angle(float(unit.rot))
 	projectiles.append({
 		"pos": unit.pos + dir * (float(unit.get("muzzle", 28.0))),
@@ -980,7 +1007,8 @@ func _step_player(dt: float, cmd: Dictionary) -> void:
 		player.pos += player.vel * dt
 		return
 	var stats = Fit.stats(defs, player)
-	player.rot += float(cmd.get("rot", 0.0)) * float(stats.turn) * dt
+	var yaw_rate := float(cmd.get("rot", 0.0)) * float(stats.turn)
+	player.rot += yaw_rate * dt
 	var forward = Vector2.from_angle(player.rot)
 	var thrust = float(cmd.get("thrust", 0.0))
 	var retro = float(cmd.get("retro", 0.0))
@@ -991,8 +1019,12 @@ func _step_player(dt: float, cmd: Dictionary) -> void:
 		player.vel += forward * float(stats.accel) * burden * dt
 	if retro > 0.0:
 		player.vel -= forward * float(stats.accel) * 0.62 * burden * dt
+		var along: Vector2 = forward * player.vel.dot(forward)
+		var slide: Vector2 = player.vel - along
+		player.vel = along + slide * maxf(0.0, 1.0 - 2.4 * dt)
 	if absf(strafe) > 0.0:
 		player.vel += forward.orthogonal() * float(stats.strafe_accel) * strafe * burden * dt
+	_pose(player, dt, yaw_rate, strafe, thrust > 0.0, retro > 0.0)
 	player.vel *= 1.0 - float(stats.damp) * dt
 	if player.vel.length() > float(stats.vmax):
 		player.vel = player.vel.limit_length(float(stats.vmax))
@@ -1043,7 +1075,10 @@ func _step_npc(actor: Dictionary, dt: float) -> void:
 			sfx("hail")
 		if dist < float(gun.range) and aligned and not hailing:
 			try_fire(actor, gun)
-		if dist < 190.0:
+		if dist < float(gun.range) and dist > 160.0:
+			var weave := sin(time * 1.35 + float(actor.ai.get("phase", 0.0)))
+			dest = target.pos + (target.pos - actor.pos).orthogonal().normalized() * weave * 110.0
+		elif dist < 190.0:
 			dest = actor.pos - (target.pos - actor.pos).normalized() * 30.0
 	_fly_ship(actor, dest, dt, target != null)
 
@@ -1052,16 +1087,20 @@ func _fly_ship(ship: Dictionary, dest: Vector2, dt: float, aggressive: bool) -> 
 	var stats = Fit.stats(defs, ship)
 	var to = dest - ship.pos
 	var dist = to.length()
+	var yaw_rate := 0.0
 	if dist > 12.0:
 		var diff = wrapf(to.angle() - ship.rot, -PI, PI)
 		var max_turn = float(stats.turn) * dt
-		ship.rot += clampf(diff, -max_turn, max_turn)
+		var step := clampf(diff, -max_turn, max_turn)
+		yaw_rate = step / maxf(dt, 0.001)
+		ship.rot += step
 		var want = absf(diff) < 0.55 and dist > (150.0 if aggressive else 50.0)
 		ship.thrusting = want
 		if want:
 			ship.vel += Vector2.from_angle(ship.rot) * float(stats.accel) * dt
 	else:
 		ship.thrusting = false
+	_pose(ship, dt, yaw_rate, 0.0, bool(ship.thrusting), false)
 	ship.vel *= 1.0 - float(stats.damp) * dt
 	if ship.vel.length() > float(stats.vmax):
 		ship.vel = ship.vel.limit_length(float(stats.vmax))
@@ -1268,6 +1307,11 @@ func _blank_ship(class_id: String, ship_name: String, agent_id: String, controll
 		"hurt_cd": 0.0,
 		"alive": true,
 		"thrusting": false,
+		"bank": 0.0,
+		"spool": 0.0,
+		"flash": 0.0,
+		"recoil": 0.0,
+		"yaw_rate": 0.0,
 		"home": Vector2.ZERO,
 		"ai": {},
 		"muzzle": 34.0,
@@ -1302,6 +1346,12 @@ func _make_craft(def_id: String, index: int) -> Dictionary:
 		"target": "",
 		"did_job": false,
 		"fire_cd": 0.0,
+		"thrusting": false,
+		"bank": 0.0,
+		"spool": 0.0,
+		"flash": 0.0,
+		"recoil": 0.0,
+		"yaw_rate": 0.0,
 		"gun": spec.get("gun", {}).duplicate(true),
 		"muzzle": 16.0,
 	}
@@ -1358,6 +1408,11 @@ func _ship_in(row: Dictionary) -> Dictionary:
 	ship.hurt_cd = float(ship.get("hurt_cd", 0.0))
 	ship.alive = bool(ship.alive)
 	ship.thrusting = false
+	ship.bank = float(ship.get("bank", 0.0))
+	ship.spool = 0.0
+	ship.flash = 0.0
+	ship.recoil = 0.0
+	ship.yaw_rate = 0.0
 	if not ship.has("muzzle"):
 		ship.muzzle = 34.0
 	for key in ship.cargo.keys():
