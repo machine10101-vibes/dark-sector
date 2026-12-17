@@ -83,8 +83,8 @@ func _fit() -> void:
 	root.position = Vector2.ZERO
 	root.size = screen
 	if cluster != null:
-		cluster.position = Vector2(8, screen.y - 198)
-		cluster.size = Vector2(screen.x - 16, 188)
+		cluster.position = Vector2(8, screen.y - 222)
+		cluster.size = Vector2(screen.x - 16, 214)
 	if panel != null:
 		panel.position = Vector2(screen.x - 432, 12)
 		# Leave the last upgrade in the scroll area above the radar's hit box.
@@ -359,6 +359,12 @@ func _on_cluster(action: String, id: String) -> void:
 			_press_zoom(-1.0)
 		"zoom_in":
 			_press_zoom(1.0)
+		"seat":
+			if Game.sim != null:
+				Game.sim.seat_module(id)
+		"hail_submit", "hail_pay", "hail_refuse":
+			if Game.sim != null:
+				Game.sim.answer_hail(action.trim_prefix("hail_"))
 		_:
 			_toggle(action)
 
@@ -1026,8 +1032,8 @@ func _quest_text() -> String:
 	var blocks: Array = []
 	for entry in QuestLog.entries(Game.sim.defs, Game.sim):
 		var objective := str(entry.get("objective", ""))
-		var next_line := "\nNow: %s" % objective if objective != "" else ""
-		blocks.append("%s  [%s / %s]\n%s%s" % [entry.title, entry.kind, entry.state, entry.summary, next_line])
+		var body := objective if objective != "" else str(entry.summary)
+		blocks.append("%s  [%s]\n%s" % [entry.title, entry.state, body])
 	if blocks.is_empty():
 		return "The log is blank."
 	return "\n\n".join(blocks)

@@ -13,6 +13,8 @@ Player-visible what works now:
 - Skiffs and the player share one hull path. Wrecks keep the dead agent id. A green-lane shot or a protected harvest writes heat and faction memory.
 - Hold, Esc, F5, and F9 write and read the log: ship layout, craft, crew, claim homestead, heat, quest flags, galaxy seed, zoom.
 - The three origin quests advance from play. The Long Errand pays with an Errand mark off Cinder and a wider Compact patrol. A Hold Worth Landing posts one cutter to Hollow Latch and plants a Charter buoy. Beak and Charter tightens the Compact cordon after a walk of the Latch and a live crossing of the Slat. A pathfinder does not paint over a quest beacon.
+- The helm keeps the current objective on the instrument row, and the quest card is one line per entry. A Compact hail offers Submit, Pay, and Refuse on that row. Submit needs a slow keel once heat is on the slate. Pay spends scrip. Refuse makes the patrol weapons-free and hangs a warrant mark off Vellum. Settling the hail eases the patrol. The Pale Fine tracks that answer.
+- A weapon hit that drops the hull under 62 percent shears the last live module off the bus until it is seated inside Hollow Latch. The slot reads OFF. A dark part does not add its stats.
 - Hollow Latch takes a Claim Core printed from two cinder-ore and planted inside the pocket. An ash dome, one ember-kale sowing (cinder-heat), one ash hen that dies if unfed, and a stake turret bought with keel salvage. A Red Keel on an undefended stake cracks the core and freezes the dome, crop, and hen without deleting the ship. Replanting wakes the same stake.
 - Every keel mounts a plasma gatherer. Left-click looks at almost anything: a rock, torn plate, a world, a ship, your keel, Ash Lamp, or the Latch mark. A gold ring sits on it. Right-click uses it. Ore, torn plate, and abandoned hulls inside beam range take the plasma column until the node is a husk, the hold is full, or the keel slips out of range. Right-click empty dark stows the beam. A world sends a probe, or a harvest drone once the dossier is sealed. A battle wreck sends a tender when the keel has one. Your keel opens the bay. The Latch mark opens the homestead. Guns stay on Space.
 - Ore is cluttered through the Reach, including around Hollow Latch, not only in the named belts. Rust Arc (iron), Pale Shelf (aluminum), Copper Vein, and King's Drift (gold) are still the dense arcs, and each holds large asteroids. Meteors are dark regolith; iron, aluminum, copper, and gold sit on the stone as nodules, seams, and exposed faces, and some rocks carry much more ore than others, sometimes two metals. The old barren Slat polygons are gone. Keel Grave and Quiet Debris are torn-plate fields, and more plate drifts with the rocks. Five abandoned hulls drift in the dark. A kill throws extra battle plate around the wreck; the tender's one keel-salvage is unchanged.
@@ -22,10 +24,8 @@ Player-visible what works now:
 - Shard Lance and Composite Belt are the synthetic weapon and armor. They take the same hardpoints as the raw parts and do not come off.
 - The boat yard lays a Pathfinder (exploration ship) and a Prospector (belt drone). The pathfinder seals an open dossier or marks the richest rock. The prospector cuts one unit off a meteor in range and brings it home. A full rack refuses another hull. A lost boat can be rebuilt onto the same rack.
 What is next (ordered):
-1. A second module, and keel-shear that can disable a module in combat.
-2. Scrip prices that move after a haul is sold at the Latch.
-3. PDO hail choices: submit, pay the fine, or refuse.
-4. A second climate and a second species, still on this stake, before any new system.
+1. Scrip prices that move after a haul is sold at the Latch.
+2. A second climate and a second species, still on this stake, before any new system.
 Blocked by:
 - Nothing in this repo blocks the next slice. Multiplayer is not required; heat, wrecks, and claim ownership already use agent ids.
 Open design decisions (max 5):
@@ -74,5 +74,6 @@ Files touched:
 - tests/slice5_claim.gd
 - tests/slice_harvest.gd
 - tests/origin_quests.gd
+- tests/helm_fight.gd
 - world/plasma_harvest.gd
 - world/body_render.gd

@@ -12,6 +12,15 @@ const EFFECT_KEYS := [
 ]
 
 
+static func live_modules(ship: Dictionary) -> Array:
+	var dark: Array = ship.get("sheared", [])
+	var live: Array = []
+	for module_id in ship.get("modules", []):
+		if not dark.has(module_id):
+			live.append(module_id)
+	return live
+
+
 static func effects_sum(defs: Dictionary, module_ids: Array) -> Dictionary:
 	var total := {}
 	for key in EFFECT_KEYS:
@@ -26,7 +35,7 @@ static func effects_sum(defs: Dictionary, module_ids: Array) -> Dictionary:
 
 static func stats(defs: Dictionary, ship: Dictionary) -> Dictionary:
 	var hull: Dictionary = defs.ships[ship.class_id]
-	var effects := effects_sum(defs, ship.get("modules", []))
+	var effects := effects_sum(defs, live_modules(ship))
 	var mass := float(hull.mass) + float(effects.mass)
 	var thrust := float(hull.thrust) + float(effects.thrust)
 	var turn := float(hull.turn) * (float(hull.mass) / mass) + float(effects.turn)

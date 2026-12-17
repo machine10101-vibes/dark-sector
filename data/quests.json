@@ -85,5 +85,43 @@
       "line": "Compact patrol cordon tightened.",
       "patrol": { "team": "vellum_compact", "radius_mul": 0.62 }
     }
+  },
+  "pale_fine": {
+    "id": "pale_fine",
+    "kind": "authored",
+    "ship": "",
+    "title": "The Pale Fine",
+    "state": "dormant",
+    "summary": "The Compact hails a keel that works the green lane. Answer on the helm.",
+    "steps": [
+      {
+        "text": "Draw a Compact hail.",
+        "done": "The cutter is on the channel. Submit, pay, or refuse.",
+        "need": { "flag": "compact_hailed" }
+      },
+      {
+        "text": "Submit, pay the fine, or refuse.",
+        "done": "The channel closes.",
+        "need": { "any": ["compact_submitted", "compact_paid", "compact_refused"] }
+      }
+    ],
+    "reward": {
+      "say": "The Pale Fine is settled. The Compact eases the patrol.",
+      "line": "Fine settled. Compact patrol eased.",
+      "patrol": { "team": "vellum_compact", "radius_mul": 0.82 }
+    },
+    "reward_if": {
+      "compact_refused": {
+        "say": "You refused the Compact. A warrant mark hangs off Vellum and the patrol swings wider.",
+        "line": "Warrant mark off Vellum. Compact patrol widened.",
+        "beacon": {
+          "name": "Warrant mark",
+          "at": "vellum",
+          "offset": [180, -120],
+          "line": "Refused the hail."
+        },
+        "patrol": { "team": "vellum_compact", "radius_mul": 1.25 }
+      }
+    }
   }
 }

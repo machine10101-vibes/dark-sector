@@ -671,8 +671,108 @@ func damage_unit(unit: Dictionary, amount: float, attacker: String) -> void:
 	unit.hp = float(unit.hp) - amount
 	unit.hurt_cd = 0.4
 	_note_impact(unit, amount)
+	if str(unit.get("agent_id", "")) == "agent:captain" and attacker != "world":
+		_shear(unit)
 	if float(unit.hp) <= 0.0:
 		_kill(unit, attacker)
+
+
+func _shear(unit: Dictionary) -> void:
+	if float(unit.get("shear_cd", 0.0)) > 0.0:
+		return
+	var live: Array = Fit.live_modules(unit)
+	if live.is_empty():
+		return
+	var max_hp := maxf(1.0, float(Fit.stats(defs, unit).hp_max))
+	if float(unit.hp) / max_hp > 0.62:
+		return
+	var module_id := str(live[live.size() - 1])
+	var dark: Array = unit.get("sheared", []).duplicate()
+	dark.append(module_id)
+	unit.sheared = dark
+	unit.shear_cd = 14.0
+	var part := str(defs.modules.get(module_id, {}).get("name", module_id))
+	say("%s shears off the bus. Seat it inside Hollow Latch." % part)
+	banner = "%s is dark." % part
+	banner_t = 0.0
+
+
+func seat_module(module_id: String) -> void:
+	var dark: Array = player.get("sheared", [])
+	if not dark.has(module_id):
+		return
+	var part := str(defs.modules.get(module_id, {}).get("name", module_id))
+	if zone_at(player.pos) != "pocket":
+		say("%s stays dark outside Hollow Latch." % part)
+		return
+	dark.erase(module_id)
+	player.sheared = dark
+	say("%s seated. The bus is live." % part)
+	sfx("install")
+
+
+func fine_amount() -> int:
+	return maxi(12, int(ceil(float(heat.get("vellum_compact", 0.0)) * 3.0)))
+
+
+func hail_open() -> bool:
+	if player.is_empty() or not bool(player.get("alive", false)):
+		return false
+	if str(quest_flags.get("compact_hail", "")) == "done":
+		return false
+	if memory.get("vellum_compact", []).has("killed_patrol"):
+		return false
+	if not hailed and not pdo_alert and float(heat.get("vellum_compact", 0.0)) < 1.0:
+		return false
+	for actor in actors:
+		if str(actor.team) == "vellum_compact" and bool(actor.alive) and player.pos.distance_to(actor.pos) < 1100.0:
+			return true
+	return hailed
+
+
+func answer_hail(choice: String) -> void:
+	if not hail_open():
+		say("No Compact channel is open.")
+		return
+	quest_flags["compact_hailed"] = true
+	var heat_v := float(heat.get("vellum_compact", 0.0))
+	if choice == "submit":
+		if player.vel.length() > 40.0 and heat_v >= 8.0:
+			say("Heave to. The Compact will not take a submit at speed.")
+			return
+		heat["vellum_compact"] = 0.0
+		pdo_alert = false
+		quest_flags["compact_submitted"] = true
+		quest_flags["compact_hail"] = "done"
+		banner = "Vellum Compact: \"Guns stowed. The slate is clean.\""
+		banner_t = 0.0
+		say("You submitted. Compact heat is off the slate.")
+	elif choice == "pay":
+		var fine := fine_amount()
+		var purse := int(player.get("scrip", 0))
+		if purse < fine:
+			say("The fine is %d scrip. The purse holds %d." % [fine, purse])
+			return
+		player.scrip = purse - fine
+		heat["vellum_compact"] = 0.0
+		pdo_alert = false
+		quest_flags["compact_paid"] = true
+		quest_flags["compact_hail"] = "done"
+		banner = "Vellum Compact: \"Fine received. Peel off.\""
+		banner_t = 0.0
+		say("You paid %d scrip. The cutter leaves the channel." % fine)
+	elif choice == "refuse":
+		heat["vellum_compact"] = maxf(heat_v, 40.0)
+		pdo_alert = true
+		quest_flags["compact_refused"] = true
+		quest_flags["compact_hail"] = "done"
+		banner = "Vellum Compact: \"Then we cut.\""
+		banner_t = 0.0
+		say("You refused. The patrol is weapons-free.")
+	else:
+		return
+	hailed = true
+	sfx("hail")
 
 
 func _note_impact(unit: Dictionary, amount: float) -> void:
@@ -851,6 +951,7 @@ func _step(dt: float, cmd: Dictionary) -> void:
 func _step_player(dt: float, cmd: Dictionary) -> void:
 	player.fire_cd = maxf(0.0, float(player.fire_cd) - dt)
 	player.hurt_cd = maxf(0.0, float(player.hurt_cd) - dt)
+	player.shear_cd = maxf(0.0, float(player.get("shear_cd", 0.0)) - dt)
 	if not bool(player.alive):
 		player.thrusting = false
 		player.pos += player.vel * dt
@@ -913,7 +1014,9 @@ func _step_npc(actor: Dictionary, dt: float) -> void:
 		var hailing = str(actor.team) == "vellum_compact" and heat_v < 40.0 and not memory.get("vellum_compact", []).has("killed_patrol")
 		if hailing and dist < 780.0 and not bool(actor.ai.get("said_hail", false)):
 			actor.ai.said_hail = true
-			banner = "Vellum Compact cutter: \"You are in the green. Stow the guns.\""
+			hailed = true
+			quest_flags["compact_hailed"] = true
+			banner = "Vellum Compact cutter: \"You are in the green. Submit, pay, or refuse.\""
 			banner_t = 0.0
 			sfx("hail")
 		if dist < float(gun.range) and aligned and not hailing:
@@ -1131,6 +1234,8 @@ func _blank_ship(class_id: String, ship_name: String, agent_id: String, controll
 		"hp": int(stats.hp_max),
 		"max_hp": int(stats.hp_max),
 		"modules": [],
+		"sheared": [],
+		"shear_cd": 0.0,
 		"cargo": {},
 		"scrip": 0,
 		"yard": [],

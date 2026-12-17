@@ -63,7 +63,12 @@ static func advance(sim) -> void:
 			sim.quest_flags[quest_id] = "open"
 			continue
 		sim.quest_flags[quest_id] = "done"
-		_reward(sim, quest.get("reward", {}))
+		var reward: Dictionary = quest.get("reward", {})
+		for flag in quest.get("reward_if", {}).keys():
+			if bool(sim.quest_flags.get(str(flag), false)):
+				reward = quest.reward_if[flag]
+				break
+		_reward(sim, reward)
 
 
 static func _note_travel(sim) -> void:
@@ -84,9 +89,32 @@ static func _met(sim, need: Dictionary) -> bool:
 			return false
 	if need.has("flag") and not bool(sim.quest_flags.get(str(need.flag), false)):
 		return false
+	var any: Array = need.get("any", [])
+	if not any.is_empty():
+		var hit := false
+		for flag in any:
+			if bool(sim.quest_flags.get(str(flag), false)):
+				hit = true
+				break
+		if not hit:
+			return false
 	if need.has("claim") and not bool(sim.claim.get(str(need.claim), false)):
 		return false
 	return true
+
+
+static func headline(defs: Dictionary, sim) -> String:
+	var dormant := ""
+	for entry in entries(defs, sim):
+		var objective := str(entry.get("objective", ""))
+		if objective == "":
+			continue
+		var line := "%s — %s" % [entry.title, objective]
+		if str(entry.state) == "open":
+			return line
+		if str(entry.state) == "dormant" and str(entry.id).begins_with("origin_") and dormant == "":
+			dormant = line
+	return dormant
 
 
 static func _reward(sim, reward: Dictionary) -> void:
