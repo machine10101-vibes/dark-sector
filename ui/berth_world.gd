@@ -9,10 +9,12 @@ var clock := 0.0
 var mode := "title"
 var shown := "kestrel"
 var hub: Node3D
+var latch_half := Vector3.ZERO
 var rings: Array = []
 var lamps: Array = []
 var gantry: Node3D
 var pod: Node3D
+var beacon: MeshInstance3D
 var planet: MeshInstance3D
 var debris: Array = []
 var traffic: Node3D
@@ -36,9 +38,7 @@ func set_mode(next: String) -> void:
 	hub.position = Vector3.ZERO
 	hub.scale = Vector3.ONE * 1.35
 	if mode == "title":
-		_seat("vesper", Vector3(-34, 6, -18), 9.0, false)
-		_seat("anvil", Vector3(8, -2, 16), 11.0, false)
-		_seat("kestrel", Vector3(14, 1.5, 4), 12.0, true)
+		_moor_title()
 		_refit(hulls.kestrel, _signature("kestrel"))
 	elif mode == "select":
 		var seats := {"vesper": -15.0, "anvil": 0.0, "kestrel": 15.0}
@@ -65,29 +65,41 @@ func _process(delta: float) -> void:
 		return
 	clock += delta
 	var t := clock
+	var show_rings := mode != "title"
 	for spin in rings:
-		spin.rotation.y = t * float(spin.get_meta("speed"))
+		spin.visible = show_rings
+		if show_rings:
+			spin.rotation.y = t * float(spin.get_meta("speed"))
 	for lamp in lamps:
-		var blink := sin(t * float(lamp.rate) + float(lamp.phase))
-		var node: MeshInstance3D = lamp.node
-		node.visible = blink > -0.15
+		var bulb: MeshInstance3D = lamp.node
+		if not show_rings:
+			bulb.visible = false
+		else:
+			var blink := sin(t * float(lamp.rate) + float(lamp.phase))
+			bulb.visible = blink > -0.15
+	var dress := mode != "title"
 	if gantry != null:
+		gantry.visible = dress
 		gantry.rotation.y = sin(t * 0.33) * 0.75
 		gantry.position.y = 2.4 + sin(t * 0.5) * 0.35
 	if pod != null:
+		pod.visible = dress
 		var swing := t * 0.28
 		pod.position = Vector3(cos(swing) * 24.0, 4.2 + sin(t * 0.9) * 1.6, sin(swing) * 24.0)
+	if beacon != null:
+		beacon.visible = dress
 	if planet != null:
 		planet.rotation.y = t * 0.05
 	for chunk in debris:
 		var ang := t * float(chunk.speed) + float(chunk.phase)
 		var node: Node3D = chunk.node
-		node.visible = mode != "select"
+		node.visible = mode == "keel"
 		var reach := float(chunk.radius)
 		node.position = Vector3(cos(ang) * reach, float(chunk.height) + sin(ang * 2.0) * 1.4, sin(ang) * reach - 8.0)
 		node.rotation = Vector3(t * 0.4, ang, t * 0.2)
 	if traffic != null:
 		var lap := t * 0.22
+		traffic.visible = mode != "title"
 		if mode == "select":
 			traffic.position = Vector3(28.0, 15.0 + sin(t * 0.8) * 0.8, -22.0)
 			traffic.rotation.y = -0.4
@@ -100,12 +112,16 @@ func _process(delta: float) -> void:
 		if not root.visible:
 			continue
 		var phase := float(entry.phase)
-		root.position = entry.base + Vector3(0, sin(t * 0.65 + phase) * 0.55, 0)
-		if mode == "select":
-			root.rotation.y = 0.65 + sin(t * 0.45 + phase) * 0.22
+		if mode == "title":
+			root.position = entry.base
+			root.rotation = entry.moor
 		else:
-			root.rotation.y = t * float(entry.spin) + phase
-		root.rotation.z = sin(t * 0.4 + phase) * 0.05
+			root.position = entry.base + Vector3(0, sin(t * 0.65 + phase) * 0.55, 0)
+			if mode == "select":
+				root.rotation.y = 0.65 + sin(t * 0.45 + phase) * 0.22
+			else:
+				root.rotation.y = t * float(entry.spin) + phase
+			root.rotation.z = sin(t * 0.4 + phase) * 0.05
 		var glow: MeshInstance3D = entry.glow
 		glow.scale = Vector3.ONE * (0.75 + sin(t * 6.0 + phase) * 0.18)
 		var i := 0
@@ -119,10 +135,11 @@ func _process(delta: float) -> void:
 func _frame() -> void:
 	var drift := sin(clock * 0.17) * 1.6
 	if mode == "title":
-		var ang := 0.42 + sin(clock * 0.13) * 0.48
-		camera.fov = 46
-		camera.position = Vector3(sin(ang) * 50.0, 13.0 + sin(clock * 0.21) * 2.2, cos(ang) * 42.0)
-		camera.look_at(Vector3(2, 3, 0))
+		var face := latch_half.z * hub.scale.z
+		var sway := sin(clock * 0.1) * 2.5
+		camera.fov = 50
+		camera.position = Vector3(12.0 + sway, 13.0, face + 54.0)
+		camera.look_at(Vector3(16.0, 4.5, 18.0))
 	elif mode == "select":
 		camera.fov = 42
 		camera.position = Vector3(drift, 6.2, 36.0)
@@ -131,6 +148,23 @@ func _frame() -> void:
 		camera.fov = 34
 		camera.position = Vector3(-11.0 + drift * 0.25, 4.8, 16.0)
 		camera.look_at(Vector3(0, 0.4, 0))
+
+
+func _moor_title() -> void:
+	var face := latch_half.z * hub.scale.z
+	var slips := {
+		"vesper": Vector2(-4.0, 5.0),
+		"anvil": Vector2(16.0, 4.2),
+		"kestrel": Vector2(34.0, 5.0),
+	}
+	var lengths := {"vesper": 26.0, "anvil": 30.0, "kestrel": 26.0}
+	for id in HULLS:
+		var slip: Vector2 = slips[id]
+		_seat(id, Vector3.ZERO, float(lengths[id]), true)
+		var hull: MeshInstance3D = hulls[id].hull
+		var half_z := hull.mesh.get_aabb().size.z * absf(hull.scale.z) * 0.5
+		hulls[id].base = Vector3(slip.x, slip.y, face + half_z * 0.35)
+		hulls[id].moor = Vector3.ZERO
 
 
 func _seat(id: String, base: Vector3, length: float, visible: bool) -> void:
@@ -182,6 +216,7 @@ func _make_hull(id: String) -> Dictionary:
 		"lights": lights,
 		"glow": glow,
 		"base": Vector3.ZERO,
+		"moor": Vector3.ZERO,
 		"phase": float(HULLS.find(id)) * 2.1,
 		"spin": 0.16 + float(HULLS.find(id)) * 0.05,
 	}
@@ -220,6 +255,7 @@ func _hub() -> void:
 	add_child(hub)
 	var body := _place(hub, _mesh("latch"), Vector3.ZERO, 1.0)
 	body.position = -body.mesh.get_aabb().get_center()
+	latch_half = body.mesh.get_aabb().size * 0.5
 	var colors: Array[Color] = [Color("7ee7ff"), Color("ffd27a"), Color("ff6a4a")]
 	var radii := [15.5, 22.4, 29.2]
 	var speeds := [0.22, -0.14, 0.08]
@@ -271,11 +307,11 @@ func _hub() -> void:
 	pod_mesh.radial_segments = 12
 	pod_mesh.material = _emissive(Color("d7e6ff"))
 	_place(pod, pod_mesh, Vector3.ZERO, 1.0)
-	var beacon := SphereMesh.new()
-	beacon.radius = 0.8
-	beacon.height = 1.6
-	beacon.material = _emissive(Color("ffd27a"))
-	_place(hub, beacon, Vector3(0, body.mesh.get_aabb().size.y * 0.42, 0), 1.2)
+	var beacon_mesh := SphereMesh.new()
+	beacon_mesh.radius = 0.8
+	beacon_mesh.height = 1.6
+	beacon_mesh.material = _emissive(Color("ffd27a"))
+	beacon = _place(hub, beacon_mesh, Vector3(0, body.mesh.get_aabb().size.y * 0.42, 0), 1.2)
 
 
 func _planet() -> void:
