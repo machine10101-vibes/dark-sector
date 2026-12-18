@@ -591,6 +591,7 @@ static func _defend(sim, rules: Dictionary, dt: float) -> void:
 		"team": "captain",
 		"ttl": float(gun.ttl),
 		"agent_id": "agent:claim:%s" % sim.claim.pocket_id,
+		"style": "stake",
 	})
 	defense.cooldown = float(gun.cooldown)
 	sim.say("Stake turret fires on %s." % str(hostile.name))

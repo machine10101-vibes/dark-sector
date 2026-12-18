@@ -25,6 +25,25 @@ var plume := CylinderMesh.new()
 var muzzle := SphereMesh.new()
 var muzzle_mat := StandardMaterial3D.new()
 var flames := {}
+var hub_rings: Array = []
+var hub_lamps: Array = []
+var hub_gantry: Node3D
+var hub_pod: Node3D
+var city_spin: Node3D
+var city_inner: Node3D
+var city_windows: Array = []
+var city_tram: Node3D
+var ring_bands: Array = []
+var bolt_pool: Array = []
+var blast_pool: Array = []
+var spark_pool: Array = []
+var bolt_shader: Shader
+var wear_shader: Shader
+var fire_shader: Shader
+var shock_shader: Shader
+var smoke_shader: Shader
+var streak_shader: Shader
+var plate_mat: StandardMaterial3D
 
 
 func _ready() -> void:
@@ -62,6 +81,15 @@ func _ready() -> void:
 		flame.shader = preload("res://world/exhaust.gdshader")
 		flame.set_shader_parameter("tint", Color("ff823c") if warm else Color("47caff"))
 		flames[warm] = flame
+	bolt_shader = preload("res://world/bolt.gdshader")
+	wear_shader = preload("res://world/wear.gdshader")
+	fire_shader = preload("res://world/fire.gdshader")
+	shock_shader = preload("res://world/shock.gdshader")
+	smoke_shader = preload("res://world/smoke.gdshader")
+	streak_shader = preload("res://world/streak.gdshader")
+	plate_mat = StandardMaterial3D.new()
+	plate_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	plate_mat.albedo_color = Color("3a3338")
 
 
 func _light(angles: Vector3, color: Color, power: float, shadows := false) -> void:
@@ -108,6 +136,8 @@ func build(sim) -> void:
 			else:
 				sat.position = globe.position + Vector3(float(body.radius) * 1.35, float(body.radius) * 0.08, 0.0)
 		if body.ring:
+			var spin := Node3D.new()
+			globe.add_child(spin)
 			var rings := PlaneMesh.new()
 			rings.size = Vector2.ONE * body.radius * 4
 			var ice := StandardMaterial3D.new()
@@ -115,8 +145,9 @@ func build(sim) -> void:
 			ice.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 			ice.cull_mode = BaseMaterial3D.CULL_DISABLED
 			rings.material = ice
-			var band := _instance(globe, rings)
+			var band := _instance(spin, rings)
 			band.rotation = Vector3(-0.24, 0, 0.28)
+			ring_bands.append(spin)
 		if body.junk:
 			for i in 6:
 				var chunk := _instance(self, model(BodyRender.DEBRIS[i % 3]), globe.position, 0.72)
@@ -127,6 +158,7 @@ func build(sim) -> void:
 	sun.pixel_size = sim.defs.system.star.radius * 3.32 / sun.texture.get_width()
 	add_child(sun)
 	station = _instance(self, model("latch"), Eye.world(sim.pocket_pos, LATCH_Y), LATCH_SCALE)
+	_dress_hub()
 	_raise_city(sim)
 	for id in DOCK_ANGLES:
 		var center := Vector2.from_angle(-deg_to_rad(DOCK_ANGLES[id])) * 22.5
@@ -187,8 +219,19 @@ func _raise_city(sim) -> void:
 	ring.inner_radius = 470.0
 	ring.outer_radius = 640.0
 	ring.material = dark
-	var halo := _instance(city, ring, Vector3(0, 46, 0))
+	city_spin = Node3D.new()
+	city_spin.position = Vector3(0, 46, 0)
+	city.add_child(city_spin)
+	var halo := _instance(city_spin, ring)
 	halo.rotation.x = PI * 0.5
+	var inner := TorusMesh.new()
+	inner.inner_radius = 280.0
+	inner.outer_radius = 310.0
+	inner.material = dark
+	city_inner = Node3D.new()
+	city.add_child(city_inner)
+	var inner_band := _instance(city_inner, inner, Vector3(0, 58, 0))
+	inner_band.rotation.x = PI * 0.5
 	var spire_mesh := CylinderMesh.new()
 	spire_mesh.top_radius = 16.0
 	spire_mesh.bottom_radius = 54.0
@@ -210,7 +253,12 @@ func _raise_city(sim) -> void:
 		var window := BoxMesh.new()
 		window.size = Vector3(8, 18, 8)
 		window.material = warm
-		_instance(city, window, Vector3(cos(ang) * 500.0, 70.0 + float(i % 3) * 24.0, sin(ang) * 500.0))
+		var window_lamp := _instance(city, window, Vector3(cos(ang) * 500.0, 70.0 + float(i % 3) * 24.0, sin(ang) * 500.0))
+		city_windows.append({"node": window_lamp, "phase": float(i) * 0.7, "rate": 1.4 + float(i % 4) * 0.35})
+	var tram := BoxMesh.new()
+	tram.size = Vector3(36, 14, 18)
+	tram.material = warm
+	city_tram = _instance(city, tram, Vector3(520, 78, 0))
 
 
 func _planet(id: String, radius: float, pos: Vector2, style: String = "") -> MeshInstance3D:
@@ -275,8 +323,11 @@ func _ship(key: String, hull: String, unit: Dictionary, shapes: Array, wreck := 
 		for shape in shapes:
 			var part := _instance(ship, model(Silhouette.fitting_id(hull, shape)))
 			part.transform = Silhouette.mount(hull, shape)
+			part.set_meta("shape", shape)
+			part.set_meta("rest", part.transform)
 		var jets := Node3D.new()
 		ship.add_child(jets)
+		var glows: Array = []
 		for jet in Silhouette.exhaust_seats(hull, shapes):
 			# Pulse around the nozzle, not the ship pivot.
 			var seat := Node3D.new()
@@ -287,10 +338,23 @@ func _ship(key: String, hull: String, unit: Dictionary, shapes: Array, wreck := 
 			tail.scale = Vector3(1, 3, 1) * float(jet[2])
 			tail.material_override = flames[Silhouette.warm_jet(hull, jet)]
 			tail.set_meta("rest", tail.scale)
+			var glow := _instance(seat, muzzle, Vector3.ZERO, 0.35)
+			glow.material_override = _bolt_mat(Color("ffb15a") if Silhouette.warm_jet(hull, jet) else Color("7ee7ff"))
+			glows.append(glow)
 		var flash := _instance(ship, muzzle, Vector3(30, 1.2, 0), 0.85)
-		flash.material_override = muzzle_mat
+		var flash_mat := muzzle_mat.duplicate()
+		flash.material_override = flash_mat
 		flash.visible = false
-		fleet[key] = {"obj": ship, "hull": hull, "shapes": shapes, "jets": jets, "flash": flash}
+		var wear := ShaderMaterial.new()
+		wear.shader = wear_shader
+		var lights := _nav_lights(ship)
+		var sparks := _spark_points(ship)
+		var halo := _boss_halo(ship)
+		fleet[key] = {
+			"obj": ship, "hull": hull, "shapes": shapes, "jets": jets, "flash": flash,
+			"wear": wear, "lights": lights, "sparks": sparks, "halo": halo, "glows": glows,
+			"flash_mat": flash_mat,
+		}
 	var entry: Dictionary = fleet[key]
 	var obj: MeshInstance3D = entry.obj
 	obj.visible = true
@@ -308,16 +372,27 @@ func _ship(key: String, hull: String, unit: Dictionary, shapes: Array, wreck := 
 				tail.scale = tail.get_meta("rest") * clampf(spool, 0.2, 1.0)
 	var flash: MeshInstance3D = entry.flash
 	var flare := float(unit.get("flash", 0.0))
+	var phase := float(absi(str(unit.get("agent_id", key)).hash()) % 628) * 0.01
+	var clock := float(Game.sim.time)
 	flash.visible = flare > 0.05 and not wreck
 	flash.scale = Vector3.ONE * (0.45 + flare * 1.35)
+	var boss := SectorSim.is_boss(unit)
+	var wear_amt := 1.0
+	if unit.has("hp") and unit.has("max_hp") and not wreck:
+		wear_amt = clampf(1.0 - float(unit.hp) / maxf(1.0, float(unit.max_hp)), 0.0, 1.0)
 	if wreck:
-		obj.rotation.z = 0.48
+		obj.rotation.x = sin(clock * 0.35 + phase) * 0.28
+		obj.rotation.y = -facing + clock * 0.18
+		obj.rotation.z = 0.48 + sin(clock * 0.22 + phase) * 0.12
 		obj.scale = Vector3.ONE * 0.7
 		obj.material_override = soot
 	else:
-		obj.rotation.z = float(unit.get("bank", 0.0))
-		obj.scale = Vector3.ONE
+		var breath := 0.85 if boss else 0.42
+		obj.position.y += sin(clock * (0.85 if boss else 1.25) + phase) * breath
+		obj.rotation.z = float(unit.get("bank", 0.0)) + sin(clock * 0.7 + phase) * (0.05 if boss else 0.03)
+		obj.scale = Vector3.ONE * (1.08 if boss else 1.0)
 		obj.material_override = null
+	_paint_life(entry, unit, wear_amt, wreck, boss, clock, phase, flare)
 	var size := obj.mesh.get_aabb().size * obj.scale
 	_target(unit.pos, obj.position, maxf(size.x, size.z) * 0.44, maxf(4, size.y * 0.55))
 
@@ -341,6 +416,7 @@ func sync(sim, cam: Eye) -> void:
 		piece.obj.position = Eye.world(piece.body.pos + Vector2.from_angle(angle) * radius, sin(angle) * 14)
 		piece.obj.rotation.y = angle * 2
 	_homestead(sim)
+	_sync_station(sim)
 	_target(sim.pocket_pos, station.position, SectorSim.LATCH_RADIUS, 22)
 	if city != null:
 		_target(sim.city_pos, city.position, float(sim.defs.system.city.radius), 220.0)
@@ -357,6 +433,7 @@ func sync(sim, cam: Eye) -> void:
 			_ship(item.uid, item.def_id, item, [])
 	for wreck in sim.wrecks:
 		_ship(wreck.id, Silhouette.hull_of(wreck), wreck, [], true)
+	_sync_fire(sim, cam)
 	_sync_fields(sim, cam)
 
 
@@ -467,3 +544,773 @@ func _rock(id: String, segments := 32) -> Mesh:
 	stone.set_shader_parameter("distant", segments < 32)
 	result.surface_set_material(0, stone)
 	return result
+
+
+func _dress_hub() -> void:
+	var colors: Array[Color] = [Color("7ee7ff"), Color("ffd27a"), Color("ff6a4a")]
+	var radii := [15.5, 22.4, 29.2]
+	var speeds := [0.18, -0.11, 0.06]
+	var tilts := [-0.08, 0.035, 0.11]
+	for i in 3:
+		var spin := Node3D.new()
+		station.add_child(spin)
+		spin.set_meta("speed", speeds[i])
+		var mesh := TorusMesh.new()
+		mesh.inner_radius = radii[i] - 0.32
+		mesh.outer_radius = radii[i] + 0.32
+		mesh.ring_segments = 56
+		mesh.rings = 8
+		var glow := _emissive(colors[i])
+		glow.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		glow.albedo_color.a = 0.82
+		mesh.material = glow
+		var band := _instance(spin, mesh)
+		band.rotation.x = PI * 0.5
+		band.rotation.z = tilts[i]
+		hub_rings.append(spin)
+		for n in 6:
+			var bulb := SphereMesh.new()
+			bulb.radius = 0.42
+			bulb.height = 0.84
+			bulb.radial_segments = 8
+			bulb.rings = 4
+			bulb.material = _emissive(colors[i])
+			var ang := TAU * float(n) / 6.0
+			var lamp := _instance(spin, bulb, Vector3(cos(ang) * radii[i], 0.8, sin(ang) * radii[i]))
+			hub_lamps.append({"node": lamp, "phase": ang + float(i), "rate": 2.1 + float(i) * 0.45 + float(n) * 0.17})
+	hub_gantry = Node3D.new()
+	hub_gantry.position = Vector3(22.4, 2.4, 0)
+	station.add_child(hub_gantry)
+	var steel := StandardMaterial3D.new()
+	steel.albedo_color = Color("b7c0c4")
+	steel.metallic = 0.62
+	steel.roughness = 0.34
+	var arm := BoxMesh.new()
+	arm.size = Vector3(11, 0.55, 0.55)
+	arm.material = steel
+	_instance(hub_gantry, arm, Vector3(5.5, 0, 0))
+	var claw := BoxMesh.new()
+	claw.size = Vector3(0.7, 2.6, 0.7)
+	claw.material = steel
+	_instance(hub_gantry, claw, Vector3(11, -1.3, 0))
+	hub_pod = Node3D.new()
+	station.add_child(hub_pod)
+	var pod := SphereMesh.new()
+	pod.radius = 1.15
+	pod.height = 2.3
+	pod.radial_segments = 12
+	pod.material = _emissive(Color("d7e6ff"))
+	_instance(hub_pod, pod)
+
+
+func _sync_station(sim) -> void:
+	var t := float(sim.time)
+	for spin in hub_rings:
+		spin.rotation.y = t * float(spin.get_meta("speed"))
+	for lamp in hub_lamps:
+		var blink := sin(t * float(lamp.rate) + float(lamp.phase))
+		var node: MeshInstance3D = lamp.node
+		node.visible = blink > -0.05
+		var mat := node.mesh.surface_get_material(0) as StandardMaterial3D
+		if mat != null:
+			mat.emission_energy_multiplier = 0.35 if blink < 0.25 else 4.2
+	if hub_gantry != null:
+		hub_gantry.rotation.y = sin(t * 0.33) * 0.75
+		hub_gantry.position.y = 2.4 + sin(t * 0.5) * 0.35
+	if hub_pod != null:
+		var ang := t * 0.22
+		hub_pod.position = Vector3(cos(ang) * 26.0, 3.4 + sin(t * 0.9) * 1.5, sin(ang) * 26.0)
+	var frozen := bool(sim.claim.get("frozen", false))
+	if not frozen and docks.has("hen") and docks.hen.visible:
+		docks.hen.rotation.y = sin(t * 1.7) * 0.55
+		docks.hen.position.y = 4.2 + absf(sin(t * 3.2)) * 0.2
+	if not frozen and docks.has("moth") and docks.moth.visible:
+		docks.moth.position.y = 5.6 + sin(t * 2.6) * 0.4
+		docks.moth.rotation.y = t * 0.9
+	if not frozen and docks.has("newt") and docks.newt.visible:
+		docks.newt.rotation.y = sin(t * 2.1) * 0.4
+	if docks.has("sentinel") and docks.sentinel.visible:
+		docks.sentinel.rotation.y = sin(t * 0.45) * 0.9
+	if not frozen and docks.has("kale") and docks.kale.visible:
+		docks.kale.rotation.z = sin(t * 1.15) * 0.09
+	for band in ring_bands:
+		band.rotation.y = t * 0.045
+	if city_spin != null:
+		city_spin.rotation.y = t * 0.07
+	if city_inner != null:
+		city_inner.rotation.y = -t * 0.12
+	for window in city_windows:
+		var glow: MeshInstance3D = window.node
+		glow.visible = sin(t * float(window.rate) + float(window.phase)) > -0.2
+	if city_tram != null:
+		var tram_ang := t * 0.15
+		city_tram.position = Vector3(cos(tram_ang) * 520.0, 78.0 + sin(t * 1.4) * 4.0, sin(tram_ang) * 520.0)
+		city_tram.rotation.y = -tram_ang
+
+
+func _nav_lights(ship: MeshInstance3D) -> Array:
+	var aabb := ship.mesh.get_aabb()
+	var seats := [
+		[Vector3(aabb.position.x + aabb.size.x * 0.86, aabb.size.y * 0.55, 0.0), Color("f7fbff")],
+		[Vector3(aabb.get_center().x, aabb.size.y * 0.42, -aabb.size.z * 0.46), Color("ff3b3b")],
+		[Vector3(aabb.get_center().x, aabb.size.y * 0.42, aabb.size.z * 0.46), Color("3dff7a")],
+	]
+	var bulb_scale := clampf(aabb.size.length() * 0.015, 0.9, 2.8)
+	var lights: Array = []
+	for seat in seats:
+		var bulb := SphereMesh.new()
+		bulb.radius = 0.48
+		bulb.height = 0.96
+		bulb.radial_segments = 8
+		bulb.rings = 4
+		bulb.material = _emissive(seat[1])
+		lights.append(_instance(ship, bulb, seat[0], bulb_scale))
+	return lights
+
+
+func _spark_points(ship: MeshInstance3D) -> Array:
+	var aabb := ship.mesh.get_aabb()
+	var points: Array = []
+	for i in 5:
+		var u := float((i * 37) % 10) / 10.0
+		var v := float((i * 19) % 10) / 10.0
+		var at := Vector3(
+			aabb.position.x + aabb.size.x * (0.15 + u * 0.7),
+			aabb.position.y + aabb.size.y * (0.25 + v * 0.5),
+			aabb.position.z + aabb.size.z * (0.15 + float(i % 3) * 0.28)
+		)
+		var bulb := SphereMesh.new()
+		bulb.radius = 0.32
+		bulb.height = 0.64
+		bulb.radial_segments = 6
+		bulb.material = _emissive(Color("ff7a32"))
+		var node := _instance(ship, bulb, at)
+		node.visible = false
+		node.set_meta("rest", at)
+		points.append(node)
+	return points
+
+
+func _boss_halo(ship: MeshInstance3D) -> Node3D:
+	var aabb := ship.mesh.get_aabb()
+	var reach := maxf(aabb.size.x, aabb.size.z) * 0.52
+	var mesh := TorusMesh.new()
+	mesh.inner_radius = reach
+	mesh.outer_radius = reach + 0.7
+	mesh.ring_segments = 48
+	mesh.rings = 16
+	var mat := _emissive(Color("ffb15a"))
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color.a = 0.85
+	mesh.material = mat
+	var spin := Node3D.new()
+	spin.position = Vector3(0, aabb.size.y * 0.42, 0)
+	ship.add_child(spin)
+	_instance(spin, mesh)
+	spin.visible = false
+	return spin
+
+
+func _paint_life(entry: Dictionary, unit: Dictionary, wear_amt: float, wreck: bool, boss: bool, clock: float, phase: float, flare: float) -> void:
+	var wear: ShaderMaterial = entry.wear
+	var hit := clampf(float(unit.get("hurt_cd", 0.0)) / 0.4, 0.0, 1.0)
+	wear.set_shader_parameter("wear", wear_amt)
+	wear.set_shader_parameter("hit", hit)
+	var show_wear := (wear_amt > 0.04 or hit > 0.02) and not wreck
+	var root: MeshInstance3D = entry.obj
+	if not wreck:
+		root.scale *= 1.0 + hit * 0.03
+	root.material_overlay = wear if show_wear else null
+	for child in root.get_children():
+		if child is MeshInstance3D and str(child.get_meta("shape", "")) != "":
+			(child as MeshInstance3D).material_overlay = wear if show_wear else null
+			if DisplayServer.get_name() != "headless":
+				_flex_part(child, unit, clock, phase)
+	var i := 0
+	for lamp in entry.lights:
+		lamp.visible = not wreck and sin(clock * (2.2 + float(i) * 0.65) + phase + float(i)) > (-0.35 if boss else -0.15)
+		i += 1
+	i = 0
+	for spark in entry.sparks:
+		var gate := 0.62 - wear_amt
+		spark.visible = not wreck and wear_amt > 0.16 and sin(clock * (16.0 + float(i) * 2.5) + phase) > gate
+		spark.position = spark.get_meta("rest") + Vector3(0, sin(clock * 22.0 + float(i)) * 0.18, 0)
+		i += 1
+	var halo: Node3D = entry.halo
+	halo.visible = boss and not wreck
+	if halo.visible:
+		halo.rotation = Vector3(0, clock * (0.35 if str(unit.get("team", "")) == "vellum_compact" else 0.55), 0)
+	var spool := float(unit.get("spool", 0.0))
+	for glow in entry.glows:
+		glow.visible = not wreck
+		glow.scale = Vector3.ONE * (0.18 + spool * 0.55 + sin(clock * 9.0 + phase) * 0.05)
+	if flare > 0.05 and not wreck:
+		var tint := _weapon_color(SectorSim.gun_style(unit))
+		var flash_mat: StandardMaterial3D = entry.flash_mat
+		flash_mat.albedo_color = tint
+		flash_mat.emission = tint
+		var flash: MeshInstance3D = entry.flash
+		var style := SectorSim.gun_style(unit)
+		var punch := 1.55 if style.begins_with("boss") else 1.0
+		if style == "lance":
+			flash.scale = Vector3(0.42, 0.42, 1.7) * (0.5 + flare * 1.6) * punch
+		elif style == "coil":
+			flash.scale = Vector3.ONE * (0.7 + flare * 1.8)
+		else:
+			flash.scale = Vector3.ONE * (0.45 + flare * 1.35) * punch
+
+
+func _flex_part(part: MeshInstance3D, unit: Dictionary, clock: float, phase: float) -> void:
+	var shape := str(part.get_meta("shape"))
+	var rest: Transform3D = part.get_meta("rest")
+	if shape == "mast":
+		part.transform = rest * Transform3D(Basis(Vector3.FORWARD, sin(clock * 1.25 + phase) * 0.07), Vector3.ZERO)
+	elif shape in ["coil", "lance", "sponson"]:
+		var aim := sin(clock * 0.55 + phase) * 0.12
+		if str(unit.get("agent_id", "")) == str(Game.sim.player.get("agent_id", "")) and Game.sim.focus.has("pos"):
+			var to: Vector2 = Game.sim.focus.pos - unit.pos
+			if to.length() > 8.0:
+				aim = clampf(wrapf(to.angle() - float(unit.rot), -PI, PI), -0.42, 0.42)
+		part.transform = rest * Transform3D(Basis(Vector3.UP, aim), Vector3.ZERO)
+	elif shape in ["blister", "plate", "composite"]:
+		part.transform = rest * Transform3D(Basis(Vector3.RIGHT, sin(clock * 0.8 + phase) * 0.015), Vector3.ZERO)
+
+
+func _sync_fire(sim, cam: Camera3D) -> void:
+	while bolt_pool.size() < sim.projectiles.size():
+		bolt_pool.append(_make_bolt())
+	for i in bolt_pool.size():
+		bolt_pool[i].root.visible = i < sim.projectiles.size()
+	for i in sim.projectiles.size():
+		_place_bolt(bolt_pool[i], sim.projectiles[i], sim.time)
+	while blast_pool.size() < sim.blasts.size():
+		blast_pool.append(_make_blast())
+	for i in blast_pool.size():
+		blast_pool[i].root.visible = i < sim.blasts.size()
+	for i in sim.blasts.size():
+		_place_blast(blast_pool[i], sim.blasts[i], cam)
+	while spark_pool.size() < sim.impacts.size():
+		spark_pool.append(_make_hit())
+	for i in spark_pool.size():
+		spark_pool[i].root.visible = i < sim.impacts.size()
+	for i in sim.impacts.size():
+		_place_hit(spark_pool[i], sim.impacts[i], cam)
+
+
+func _make_bolt() -> Dictionary:
+	var root := Node3D.new()
+	add_child(root)
+	var cyl := CylinderMesh.new()
+	cyl.radial_segments = 8
+	var body := _instance(root, cyl)
+	body.rotation.x = PI * 0.5
+	var sheath_mesh := CylinderMesh.new()
+	sheath_mesh.radial_segments = 8
+	var sheath := _instance(root, sheath_mesh)
+	sheath.rotation.x = PI * 0.5
+	var head_mesh := SphereMesh.new()
+	head_mesh.radial_segments = 10
+	head_mesh.rings = 6
+	var head := _instance(root, head_mesh)
+	var ring_mesh := TorusMesh.new()
+	ring_mesh.inner_radius = 0.72
+	ring_mesh.outer_radius = 1.05
+	ring_mesh.ring_segments = 20
+	var ring := _instance(root, ring_mesh)
+	ring.rotation.x = PI * 0.5
+	var ring2 := _instance(root, ring_mesh)
+	ring2.rotation.x = PI * 0.5
+	var twin_mesh := CylinderMesh.new()
+	twin_mesh.radial_segments = 8
+	var twin := _instance(root, twin_mesh)
+	twin.rotation.x = PI * 0.5
+	var mat := ShaderMaterial.new()
+	mat.shader = bolt_shader
+	var sheath_mat := ShaderMaterial.new()
+	sheath_mat.shader = bolt_shader
+	body.material_override = mat
+	head.material_override = mat
+	ring.material_override = mat
+	ring2.material_override = sheath_mat
+	twin.material_override = mat
+	sheath.material_override = sheath_mat
+	var trails: Array = []
+	for i in 4:
+		var streak := CylinderMesh.new()
+		streak.top_radius = 0.22
+		streak.bottom_radius = 0.55
+		streak.height = 1.0
+		streak.radial_segments = 6
+		var node := _instance(root, streak)
+		node.rotation.x = PI * 0.5
+		var trail_mat := ShaderMaterial.new()
+		trail_mat.shader = bolt_shader
+		node.material_override = trail_mat
+		trails.append({"node": node, "mat": trail_mat})
+	root.visible = false
+	return {
+		"root": root, "body": body, "head": head, "ring": ring, "ring2": ring2,
+		"twin": twin, "sheath": sheath, "mat": mat, "sheath_mat": sheath_mat,
+		"cyl": cyl, "twin_cyl": twin_mesh, "sheath_cyl": sheath_mesh, "trails": trails,
+	}
+
+
+func _place_bolt(bolt: Dictionary, shot: Dictionary, time: float) -> void:
+	var style := str(shot.get("style", "pulse"))
+	var look := _bolt_look(style)
+	var vel := Vector3(float(shot.vel.x), 0.0, float(shot.vel.y))
+	if vel.length() < 1.0:
+		vel = Vector3.RIGHT
+	var root: Node3D = bolt.root
+	root.position = Eye.world(shot.pos, 2.4)
+	if style in ["raider", "boss_raider"]:
+		root.position.y += sin(time * 16.0) * 0.55
+	root.basis = Basis.looking_at(vel.normalized(), Vector3.UP)
+	var length: float = look.length
+	var radius: float = look.radius
+	var cyl: CylinderMesh = bolt.cyl
+	cyl.height = length
+	cyl.top_radius = radius * (0.22 if style == "lance" else 0.38)
+	cyl.bottom_radius = radius
+	var body: MeshInstance3D = bolt.body
+	var jitter := 0.0
+	if style == "coil":
+		jitter = sin(time * 54.0) * radius * 0.85
+	body.position = Vector3((-1.5 if bool(look.twin) else 0.0) + jitter, cos(time * 47.0) * jitter, -length * 0.42)
+	var sheath: CylinderMesh = bolt.sheath_cyl
+	sheath.height = length * 0.72
+	sheath.top_radius = radius * 1.7
+	sheath.bottom_radius = radius * 2.3
+	var sheath_node: MeshInstance3D = bolt.sheath
+	sheath_node.position = Vector3(0, 0, -length * 0.36)
+	if style == "lance":
+		cyl.top_radius = radius * 0.08
+		cyl.bottom_radius = radius * 0.45
+	elif style in ["raider", "boss_raider"]:
+		cyl.height = length * 0.48
+		cyl.top_radius = radius * 0.85
+		cyl.bottom_radius = radius * 1.45
+	elif style == "coil":
+		cyl.top_radius = radius * 0.15
+		cyl.bottom_radius = radius * 0.55
+	var head: MeshInstance3D = bolt.head
+	head.position = Vector3(0, 0, -length * 0.9)
+	var head_scale := 2.2
+	if style == "lance":
+		head_scale = 1.5
+	elif style in ["raider", "boss_raider"]:
+		head_scale = 4.4
+	elif style == "coil":
+		head_scale = 1.7
+	head.scale = Vector3.ONE * radius * head_scale
+	var ring: MeshInstance3D = bolt.ring
+	ring.visible = bool(look.ring)
+	ring.position = Vector3(0, 0, -length * 0.28)
+	ring.scale = Vector3.ONE * (1.15 + radius)
+	ring.rotation.y = time * 9.0
+	var ring2: MeshInstance3D = bolt.ring2
+	ring2.visible = style in ["coil", "boss_raider", "boss_patrol"]
+	ring2.position = Vector3(0, 0, -length * 0.55)
+	ring2.scale = Vector3.ONE * (1.7 + radius)
+	ring2.rotation.y = -time * 6.5
+	var twin_cyl: CylinderMesh = bolt.twin_cyl
+	twin_cyl.height = length * 0.85
+	twin_cyl.top_radius = radius * 0.35
+	twin_cyl.bottom_radius = radius * 0.85
+	var twin: MeshInstance3D = bolt.twin
+	twin.visible = bool(look.twin)
+	twin.position = Vector3(1.5, 0, -length * 0.4)
+	var flicker: float = look.flicker
+	var mat: ShaderMaterial = bolt.mat
+	mat.set_shader_parameter("tint", look.color)
+	mat.set_shader_parameter("heat", 0.78 + sin(time * flicker) * 0.22)
+	var sheath_mat: ShaderMaterial = bolt.sheath_mat
+	var glow := 0.34 if style in ["raider", "boss_raider"] else 0.08 if style == "lance" else 0.2
+	sheath_mat.set_shader_parameter("tint", look.color)
+	sheath_mat.set_shader_parameter("heat", glow + sin(time * flicker * 0.5) * 0.05)
+	var i := 0
+	for trail in bolt.trails:
+		var mote: MeshInstance3D = trail.node
+		var back := length * (0.42 + float(i) * 0.3)
+		mote.position = Vector3(0, 0, back)
+		mote.rotation = Vector3(PI * 0.5, 0, 0)
+		var thin := radius * (1.15 - float(i) * 0.22)
+		mote.scale = Vector3(thin, length * 0.26, thin)
+		var trail_mat: ShaderMaterial = trail.mat
+		trail_mat.set_shader_parameter("tint", look.color)
+		trail_mat.set_shader_parameter("heat", 0.62 - float(i) * 0.14)
+		i += 1
+
+
+func _bolt_look(style: String) -> Dictionary:
+	match style:
+		"coil":
+			return {"color": Color("7ee7ff"), "length": 18.0, "radius": 0.42, "ring": true, "twin": false, "flicker": 46.0}
+		"lance":
+			return {"color": Color("d7c6ff"), "length": 36.0, "radius": 0.16, "ring": false, "twin": false, "flicker": 10.0}
+		"sponson":
+			return {"color": Color("ffb15a"), "length": 10.0, "radius": 0.48, "ring": false, "twin": true, "flicker": 22.0}
+		"fighter":
+			return {"color": Color("f4f7ff"), "length": 8.0, "radius": 0.24, "ring": false, "twin": false, "flicker": 30.0}
+		"raider":
+			return {"color": Color("ff5a3c"), "length": 12.0, "radius": 0.7, "ring": false, "twin": false, "flicker": 14.0}
+		"boss_raider":
+			return {"color": Color("ff2a18"), "length": 22.0, "radius": 0.95, "ring": true, "twin": false, "flicker": 11.0}
+		"patrol":
+			return {"color": Color("b7f0c8"), "length": 14.0, "radius": 0.3, "ring": false, "twin": false, "flicker": 24.0}
+		"boss_patrol":
+			return {"color": Color("7dffb0"), "length": 24.0, "radius": 0.52, "ring": true, "twin": false, "flicker": 16.0}
+		"stake":
+			return {"color": Color("ffd27a"), "length": 12.0, "radius": 0.46, "ring": false, "twin": false, "flicker": 18.0}
+		"scrape":
+			return {"color": Color("c47a55"), "length": 3.5, "radius": 0.9, "ring": false, "twin": false, "flicker": 6.0}
+		_:
+			return {"color": Color("ffe2a4"), "length": 9.0, "radius": 0.38, "ring": false, "twin": false, "flicker": 28.0}
+
+
+func _weapon_color(style: String) -> Color:
+	return _bolt_look(style).color
+
+
+func _make_card(parent: Node3D, shader: Shader) -> Dictionary:
+	var quad := QuadMesh.new()
+	quad.size = Vector2(2, 2)
+	var node := _instance(parent, quad)
+	var mat := ShaderMaterial.new()
+	mat.shader = shader
+	node.material_override = mat
+	return {"node": node, "mat": mat}
+
+
+func _make_streak(parent: Node3D) -> Dictionary:
+	var streak := CylinderMesh.new()
+	streak.top_radius = 0.08
+	streak.bottom_radius = 0.22
+	streak.height = 1.0
+	streak.radial_segments = 5
+	var node := _instance(parent, streak)
+	var mat := ShaderMaterial.new()
+	mat.shader = streak_shader
+	node.material_override = mat
+	return {"node": node, "mat": mat}
+
+
+func _aim_streak(node: MeshInstance3D, dir: Vector3, length: float, thick: float) -> void:
+	if dir.length_squared() < 0.0004:
+		dir = Vector3.UP
+	dir = dir.normalized()
+	node.position = dir * length * 0.45
+	node.scale = Vector3.ONE
+	var up := Vector3.UP
+	if absf(dir.dot(up)) > 0.92:
+		up = Vector3.FORWARD
+	var world_dir := (node.get_parent_node_3d().global_transform.basis * dir).normalized()
+	if world_dir.length_squared() < 0.0004:
+		world_dir = Vector3.UP
+	node.look_at(node.global_position + world_dir, up)
+	node.rotate_object_local(Vector3.RIGHT, PI * 0.5)
+	node.scale = Vector3(thick, maxf(0.4, length), thick)
+
+
+func _make_blast() -> Dictionary:
+	var root := Node3D.new()
+	add_child(root)
+	var fires: Array = []
+	for i in 4:
+		fires.append(_make_card(root, fire_shader))
+	var shocks: Array = []
+	for i in 2:
+		var card := _make_card(root, shock_shader)
+		card.node.rotation.x = PI * 0.5
+		shocks.append(card)
+	var smokes: Array = []
+	for i in 5:
+		smokes.append(_make_card(root, smoke_shader))
+	var core_mesh := SphereMesh.new()
+	core_mesh.radial_segments = 12
+	core_mesh.rings = 8
+	var core := _instance(root, core_mesh)
+	var core_mat := ShaderMaterial.new()
+	core_mat.shader = bolt_shader
+	core.material_override = core_mat
+	var embers: Array = []
+	for i in 10:
+		embers.append(_make_streak(root))
+	var cinders: Array = []
+	for i in 8:
+		var mote := SphereMesh.new()
+		mote.radius = 0.22
+		mote.height = 0.44
+		mote.radial_segments = 6
+		mote.rings = 3
+		var node := _instance(root, mote)
+		var mat := ShaderMaterial.new()
+		mat.shader = bolt_shader
+		node.material_override = mat
+		cinders.append({"node": node, "mat": mat})
+	var plates: Array = []
+	for i in 6:
+		var box := BoxMesh.new()
+		box.size = Vector3(2.2 + float(i % 3) * 0.7, 0.28, 1.05 + float(i % 2) * 0.45)
+		var plate := _instance(root, box)
+		plate.material_override = plate_mat
+		var edge := BoxMesh.new()
+		edge.size = Vector3(0.18, 0.42, 0.9)
+		var hot := _instance(plate, edge, Vector3(0.9, 0.12, 0))
+		var mat := ShaderMaterial.new()
+		mat.shader = bolt_shader
+		hot.material_override = mat
+		var trail := _make_streak(root)
+		plates.append({"plate": plate, "hot": hot, "mat": mat, "trail": trail})
+	root.visible = false
+	return {
+		"root": root, "fires": fires, "shocks": shocks, "smokes": smokes,
+		"core": core, "core_mat": core_mat, "embers": embers, "cinders": cinders, "plates": plates,
+	}
+
+
+func _face(node: Node3D, cam: Camera3D) -> void:
+	if cam == null:
+		return
+	var at := node.global_position
+	var dir := at - cam.global_position
+	if dir.length_squared() < 0.04:
+		return
+	var up := Vector3.UP
+	if absf(dir.normalized().dot(up)) > 0.92:
+		up = Vector3.FORWARD
+	node.look_at(at + dir, up)
+
+
+func _place_blast(node: Dictionary, blast: Dictionary, cam: Camera3D) -> void:
+	var life := maxf(0.2, float(blast.life))
+	var k := clampf(float(blast.age) / life, 0.0, 1.0)
+	var power := float(blast.power)
+	var boss := bool(blast.get("boss", false))
+	var style := str(blast.get("style", "pulse"))
+	var reach := clampf((28.0 + power * 0.62) * (0.4 + k * 1.25), 22.0, 150.0)
+	if boss:
+		reach *= 1.25
+	var tint: Color = _weapon_color(style)
+	var root: Node3D = node.root
+	root.position = Eye.world(blast.pos, 2.0 + k * 4.0)
+	var bloom := reach * (0.28 + smoothstep(0.0, 0.22, k) * 0.62)
+	var heat := pow(1.0 - k, 1.05) * (1.25 if boss else 1.0)
+	var core: MeshInstance3D = node.core
+	core.visible = k < 0.12 and style != "scrape"
+	core.scale = Vector3.ONE * bloom * 0.07
+	var core_mat: ShaderMaterial = node.core_mat
+	core_mat.set_shader_parameter("tint", Color("fff6e8"))
+	core_mat.set_shader_parameter("heat", (1.0 - k * 4.0) * (1.4 if boss else 1.0))
+	var i := 0
+	for fire in node.fires:
+		var card: MeshInstance3D = fire.node
+		var ang := float(i) * 1.4
+		var lobe := bloom * (0.06 + k * 0.2)
+		card.position = Vector3(cos(ang) * lobe, sin(float(i)) * lobe * 0.35, sin(ang) * lobe * 0.7)
+		_face(card, cam)
+		card.rotate_object_local(Vector3.BACK, float(i) * 0.85 + k)
+		var layers: Array[float] = [0.46, 0.72, 0.95, 1.18]
+		var wide := bloom * layers[i]
+		if style == "lance" and i == 0:
+			card.scale = Vector3(wide * 0.32, wide * 1.45, 1.0)
+		elif style == "sponson":
+			card.scale = Vector3(wide * 1.35, wide * 0.7, 1.0)
+		elif style == "scrape":
+			card.scale = Vector3.ONE * wide * 0.35
+		else:
+			card.scale = Vector3.ONE * wide
+		var mat: ShaderMaterial = fire.mat
+		mat.set_shader_parameter("tint", tint.lerp(Color("fff1d4"), 0.55 if i == 0 else 0.12))
+		mat.set_shader_parameter("heat", heat * (1.05 if i < 2 else 0.5) * (0.25 if style == "scrape" else 1.0))
+		mat.set_shader_parameter("age", k)
+		mat.set_shader_parameter("seed", float(i) * 2.1 + power * 0.01)
+		i += 1
+	i = 0
+	for shock in node.shocks:
+		var card: MeshInstance3D = shock.node
+		var wave := k if i == 0 else maxf(0.0, k - 0.12)
+		var span := reach * (0.18 + wave * 1.55)
+		card.position = Vector3(0, 0.4 + float(i) * 0.6, 0)
+		card.rotation.x = PI * 0.5
+		card.scale = Vector3(span, span, 1.0)
+		card.visible = wave > 0.01 and wave < 0.92
+		var mat: ShaderMaterial = shock.mat
+		mat.set_shader_parameter("tint", tint.lerp(Color("fff4dd"), 0.35))
+		mat.set_shader_parameter("heat", (1.0 - wave) * (0.7 if i == 0 else 0.35) * (0.2 if style == "scrape" else 1.0))
+		mat.set_shader_parameter("seed", float(i) * 1.7 + power * 0.01)
+		i += 1
+	i = 0
+	for smoke in node.smokes:
+		var card: MeshInstance3D = smoke.node
+		var ang := TAU * float(i) / 5.0 + 0.4
+		var lift := k * reach * (0.28 + float(i) * 0.04)
+		card.position = Vector3(cos(ang) * reach * 0.28 * k, reach * 0.08 + lift, sin(ang) * reach * 0.28 * k)
+		_face(card, cam)
+		card.rotate_object_local(Vector3.BACK, ang)
+		if cam != null:
+			var toward := cam.global_position - card.global_position
+			if toward.length_squared() > 1.0:
+				card.global_position += toward.normalized() * (8.0 + float(i) * 2.0)
+		card.scale = Vector3.ONE * reach * (0.36 + k * 0.55)
+		card.visible = k > 0.08
+		var mat: ShaderMaterial = smoke.mat
+		mat.set_shader_parameter("tint", tint)
+		mat.set_shader_parameter("heat", 1.0 - k)
+		mat.set_shader_parameter("age", k)
+		mat.set_shader_parameter("seed", float(i) + 0.3)
+		i += 1
+	i = 0
+	for ember in node.embers:
+		var ang := TAU * float(i) / 10.0
+		var dir := Vector3(cos(ang), sin(float(i) * 1.7) * 0.35, sin(ang))
+		if style == "lance":
+			dir = Vector3(0.15, (float(i) - 5.0) * 0.12, 1.0)
+		elif style == "coil":
+			dir = Vector3(cos(ang), 0.05, sin(ang))
+		var fly := reach * (0.48 + k * 0.4) * (0.5 + float(i % 4) * 0.12)
+		var mote: MeshInstance3D = ember.node
+		mote.visible = i < (6 if boss else 4) and style != "scrape"
+		_aim_streak(mote, dir, minf(fly * (0.18 + (1.0 - k) * 0.12), 7.0), 0.14 + power * 0.0015)
+		var mat: ShaderMaterial = ember.mat
+		mat.set_shader_parameter("tint", tint.lerp(Color("fff1c8"), 0.22))
+		mat.set_shader_parameter("heat", (1.0 - k) * 1.15)
+		i += 1
+	i = 0
+	for cinder in node.cinders:
+		var ang := TAU * float(i) / 8.0 + 0.3
+		var fly := reach * (0.22 + k * 0.62) * (0.65 + float(i % 3) * 0.12)
+		var mote: MeshInstance3D = cinder.node
+		mote.position = Vector3(cos(ang) * fly, sin(float(i) + k * 4.0) * reach * 0.06, sin(ang) * fly)
+		mote.scale = Vector3.ONE * (0.55 + float(i % 3) * 0.25) * (1.15 - k * 0.7)
+		mote.visible = style != "scrape"
+		var mat: ShaderMaterial = cinder.mat
+		mat.set_shader_parameter("tint", tint)
+		mat.set_shader_parameter("heat", (1.0 - k) * 0.85)
+		i += 1
+	i = 0
+	for plate in node.plates:
+		var ang := TAU * float(i) / 6.0 + 0.4
+		var ease := 1.0 - pow(1.0 - k, 2.0)
+		var fly := reach * (0.08 + ease * 0.72) * (0.7 + float(i % 4) * 0.08)
+		var chunk: MeshInstance3D = plate.plate
+		chunk.position = Vector3(cos(ang) * fly, sin(ang * 2.0) * reach * 0.08 * ease, sin(ang) * fly)
+		chunk.rotation = Vector3(k * (2.2 + float(i) * 0.3), ang + k * 1.4, k * 0.8)
+		chunk.scale = Vector3(1.5, 0.45, 0.9) * (1.8 + power * 0.015) * (1.0 - k * 0.1)
+		chunk.visible = style != "scrape"
+		var mat: ShaderMaterial = plate.mat
+		mat.set_shader_parameter("tint", tint)
+		mat.set_shader_parameter("heat", (1.0 - k) * 0.9)
+		var trail_node: MeshInstance3D = plate.trail.node
+		var away: Vector3 = chunk.position
+		if away.length_squared() < 0.04:
+			away = Vector3.RIGHT
+		var lick := clampf(away.length() * 0.18, 1.1, 5.5)
+		trail_node.visible = chunk.visible
+		_aim_streak(trail_node, -away.normalized(), lick, 0.22)
+		trail_node.position += chunk.position
+		var trail_mat: ShaderMaterial = plate.trail.mat
+		trail_mat.set_shader_parameter("tint", tint)
+		trail_mat.set_shader_parameter("heat", (1.0 - k) * 0.7)
+		i += 1
+
+
+func _make_hit() -> Dictionary:
+	var root := Node3D.new()
+	add_child(root)
+	var flash := _make_card(root, fire_shader)
+	var ring := _make_card(root, shock_shader)
+	ring.node.rotation.x = PI * 0.5
+	var puff := _make_card(root, smoke_shader)
+	var sparks: Array = []
+	for i in 7:
+		sparks.append(_make_streak(root))
+	root.visible = false
+	return {"root": root, "flash": flash, "ring": ring, "puff": puff, "sparks": sparks}
+
+
+func _place_hit(node: Dictionary, hit: Dictionary, cam: Camera3D) -> void:
+	var frac := float(hit.get("frac", 0.2))
+	var age := float(hit.age)
+	var fade := clampf(1.0 - age / 1.15, 0.0, 1.0)
+	var style := str(hit.get("style", "pulse"))
+	var tint: Color = _weapon_color(style)
+	var punch := 1.6 + frac * 18.0
+	if style.begins_with("boss"):
+		punch *= 1.35
+	var root: Node3D = node.root
+	root.position = Eye.world(hit.pos, 1.4 + age * (2.0 + frac * 6.0))
+	var flash: MeshInstance3D = node.flash.node
+	flash.position = Vector3.ZERO
+	_face(flash, cam)
+	if style == "lance":
+		flash.scale = Vector3(punch * 0.28, punch * (0.7 + fade), 1.0)
+	elif style == "sponson":
+		flash.scale = Vector3(punch * 1.2, punch * 0.55, 1.0) * (0.45 + fade)
+	elif style == "scrape":
+		flash.scale = Vector3.ONE * punch * 0.35 * fade
+	else:
+		flash.scale = Vector3.ONE * punch * (0.4 + fade * 0.7)
+	var flash_mat: ShaderMaterial = node.flash.mat
+	flash_mat.set_shader_parameter("tint", tint)
+	flash_mat.set_shader_parameter("heat", fade * (0.45 + frac * 1.3))
+	flash_mat.set_shader_parameter("age", clampf(age / 1.15, 0.0, 1.0))
+	flash_mat.set_shader_parameter("seed", frac * 4.0)
+	var ring: MeshInstance3D = node.ring.node
+	var wave := age * (2.2 + frac * 4.0)
+	ring.rotation.x = PI * 0.5
+	ring.scale = Vector3.ONE * punch * (0.35 + wave)
+	ring.visible = style in ["coil", "boss_patrol"] or (frac > 0.28 and style not in ["lance", "scrape"])
+	var ring_mat: ShaderMaterial = node.ring.mat
+	ring_mat.set_shader_parameter("tint", tint.lerp(Color("fff4dd"), 0.25))
+	ring_mat.set_shader_parameter("heat", fade * (0.2 + frac * 0.8))
+	ring_mat.set_shader_parameter("seed", frac * 5.0)
+	var puff: MeshInstance3D = node.puff.node
+	puff.position = Vector3(0, age * (3.0 + frac * 8.0), 0)
+	_face(puff, cam)
+	puff.scale = Vector3.ONE * punch * (0.3 + age * 1.4)
+	puff.visible = style in ["scrape", "raider", "boss_raider"] or frac > 0.3
+	var puff_mat: ShaderMaterial = node.puff.mat
+	puff_mat.set_shader_parameter("tint", tint)
+	puff_mat.set_shader_parameter("heat", fade)
+	puff_mat.set_shader_parameter("age", clampf(age / 1.15, 0.0, 1.0))
+	puff_mat.set_shader_parameter("seed", 0.6)
+	var shown := clampi(int(ceil(2.0 + frac * 6.0)), 2, 7)
+	var i := 0
+	for spark in node.sparks:
+		var ang := TAU * float(i) / 7.0
+		var dist := punch * (0.55 + age * (1.8 + frac * 2.4))
+		var dir := Vector3(cos(ang), sin(float(i) * 1.3) * 0.28, sin(ang))
+		if style == "lance":
+			dir = Vector3((float(i) - 3.0) * 0.18, sin(ang) * 0.08, 1.0)
+		elif style == "sponson":
+			dir = Vector3(-1.0 if i < 3 else 1.0, sin(ang) * 0.2, cos(ang) * 0.4)
+		elif style == "coil":
+			dir = Vector3(cos(ang), 0.08, sin(ang))
+		elif style == "scrape":
+			dir = Vector3(cos(ang) * 0.4, 0.15, sin(ang) * 0.4)
+		var mote: MeshInstance3D = spark.node
+		mote.visible = i < shown
+		_aim_streak(mote, dir, dist * (0.45 + frac * 0.5) * fade, 0.12 + frac * 0.55)
+		var mat: ShaderMaterial = spark.mat
+		mat.set_shader_parameter("tint", tint.lerp(Color("fff6e0"), 0.35))
+		mat.set_shader_parameter("heat", fade * (0.55 + frac * 1.2))
+		i += 1
+
+
+func _bolt_mat(tint: Color) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = bolt_shader
+	mat.set_shader_parameter("tint", tint)
+	mat.set_shader_parameter("heat", 1.0)
+	return mat
+
+
+func _emissive(color: Color) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = color
+	mat.emission_enabled = true
+	mat.emission = color
+	mat.emission_energy_multiplier = 2.8
+	return mat

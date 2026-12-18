@@ -6,11 +6,9 @@ signal back
 
 const ORDER := ["vesper", "anvil", "kestrel"]
 
+const Yard := preload("res://ui/berth_world.gd")
 var viewport: SubViewport
 var world: Node3D
-var camera: Camera3D
-var meshes: Dictionary = {}
-var rig: Node3D
 var shown := ""
 var list: VBoxContainer
 var callsign: Label
@@ -28,13 +26,14 @@ func _ready() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
 	viewport = SubViewport.new()
+	viewport.own_world_3d = true
 	viewport.transparent_bg = false
+	viewport.handle_input_locally = false
 	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	viewport.size = Vector2i(1280, 720)
 	root.add_child(viewport)
-	world = Node3D.new()
+	world = Yard.new()
 	viewport.add_child(world)
-	_sky()
 	var plate := TextureRect.new()
 	plate.name = "plate"
 	plate.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -157,7 +156,7 @@ func _show_keel(class_id: String) -> void:
 	callsign.text = str(hull.callsign)
 	detail.text = str(hull.get("class_name", ""))
 	blurb.text = str(hull.get("select_blurb", ""))
-	_mount(class_id, Game.sim.player.modules)
+	world.show_keel(class_id, Game.sim.player.modules)
 	_fill()
 
 
@@ -165,77 +164,6 @@ func _commission(class_id: String) -> void:
 	if Game.sim.commission(class_id):
 		Game.write_save()
 		_show_keel(class_id)
-
-
-func _mount(class_id: String, modules: Array) -> void:
-	if rig != null:
-		rig.queue_free()
-	rig = Node3D.new()
-	world.add_child(rig)
-	var hull := MeshInstance3D.new()
-	hull.mesh = _mesh(class_id)
-	rig.add_child(hull)
-	var shapes := Silhouette.shapes_of(Game.sim.defs, modules)
-	var bounds := hull.get_aabb()
-	for shape in shapes:
-		var part := MeshInstance3D.new()
-		part.mesh = _mesh(Silhouette.fitting_id(class_id, shape))
-		part.transform = Silhouette.mount(class_id, shape)
-		hull.add_child(part)
-		bounds = bounds.merge(part.transform * part.get_aabb())
-	var center: Vector3 = bounds.get_center()
-	var extent: float = maxf(bounds.size.length(), 18.0)
-	camera.fov = 38
-	camera.position = center + Vector3(-extent * 0.72, extent * 0.28, extent * 0.95)
-	camera.look_at(center)
-
-
-func _mesh(id: String) -> Mesh:
-	if not meshes.has(id):
-		var packed: PackedScene = load("res://world/models/%s.glb" % id)
-		var node := packed.instantiate()
-		var parts: Array = node.find_children("*", "MeshInstance3D", true, false)
-		var found: MeshInstance3D = parts[0]
-		meshes[id] = found.mesh
-		node.free()
-	return meshes[id]
-
-
-func _sky() -> void:
-	var env := WorldEnvironment.new()
-	var world_env := Environment.new()
-	var sky := Sky.new()
-	var material := ShaderMaterial.new()
-	material.shader = load("res://world/reach.gdshader")
-	material.set_shader_parameter("nebula", SectorArt.texture("reach"))
-	sky.sky_material = material
-	world_env.background_mode = Environment.BG_SKY
-	world_env.sky = sky
-	world_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	world_env.ambient_light_color = Color("6e84c4")
-	world_env.ambient_light_energy = 0.55
-	env.environment = world_env
-	world.add_child(env)
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-28, -36, 0)
-	sun.light_color = Color("ffe2c4")
-	sun.light_energy = 2.4
-	world.add_child(sun)
-	var rim := DirectionalLight3D.new()
-	rim.rotation_degrees = Vector3(12, 150, 0)
-	rim.light_color = Color("7eb6ff")
-	rim.light_energy = 1.1
-	world.add_child(rim)
-	camera = Camera3D.new()
-	camera.current = true
-	world.add_child(camera)
-
-
-func _process(delta: float) -> void:
-	if rig == null or not visible:
-		return
-	rig.rotation.y += delta * 0.22
-	rig.position.y = sin(Time.get_ticks_msec() * 0.001) * 1.4
 
 
 func _fit() -> void:

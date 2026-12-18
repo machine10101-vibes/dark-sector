@@ -13,12 +13,28 @@ var continue_button: Button
 
 
 var backdrop: Control
-var station := TextureRect.new()
 var root: Control
+const Yard := preload("res://ui/berth_world.gd")
+var stage_host: SubViewportContainer
+var stage_view: SubViewport
+var stage: Node3D
 
 
 func _ready() -> void:
 	layer = 30
+	stage_host = SubViewportContainer.new()
+	stage_host.stretch = true
+	stage_host.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(stage_host)
+	stage_view = SubViewport.new()
+	stage_view.own_world_3d = true
+	stage_view.transparent_bg = false
+	stage_view.handle_input_locally = false
+	stage_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	stage_view.size = Vector2i(1280, 720)
+	stage_host.add_child(stage_view)
+	stage = Yard.new()
+	stage_view.add_child(stage)
 	backdrop = Backdrop.new()
 	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(backdrop)
@@ -27,13 +43,7 @@ func _ready() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.theme = ThemeKit.build()
 	add_child(root)
-	station.texture = SectorArt.texture("latch")
-	station.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	station.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	station.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(station)
 	root_box = VBoxContainer.new()
-	root_box.visibility_changed.connect(func(): station.visible = root_box.visible)
 	root_box.custom_minimum_size = Vector2(520, 280)
 	root_box.add_theme_constant_override("separation", 10)
 	root.add_child(root_box)
@@ -61,9 +71,12 @@ func _ready() -> void:
 	select_box.visible = false
 	root.add_child(select_box)
 	select_box.add_child(ThemeKit.label("Choose the keel. The other two stay in someone else's yard.", 16, Color("cbb892")))
+	var spacer := Control.new()
+	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	select_box.add_child(spacer)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
-	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	select_box.add_child(row)
 	for class_id in ["vesper", "anvil", "kestrel"]:
 		row.add_child(_card(class_id))
@@ -90,14 +103,15 @@ func _fit() -> void:
 	var screen := get_viewport().get_visible_rect().size
 	if screen.x < 64.0:
 		screen = Vector2(1280, 720)
+	stage_host.position = Vector2.ZERO
+	stage_host.size = screen
+	stage_view.size = Vector2i(mini(1600, int(screen.x)), mini(900, int(screen.y)))
 	backdrop.position = Vector2.ZERO
 	backdrop.size = screen
 	root.position = Vector2.ZERO
 	root.size = screen
 	root_box.position = Vector2(screen.x * 0.05, (screen.y - 430.0) * 0.5)
 	root_box.size = Vector2(520, 430)
-	station.position = Vector2(root_box.position.x + 534, 46)
-	station.size = screen - station.position - Vector2(42, 46)
 	select_box.position = Vector2(28, 18)
 	select_box.size = screen - Vector2(56, 32)
 	register.position = Vector2(36, 36)
@@ -117,6 +131,10 @@ func _show_root() -> void:
 	select_box.hide()
 	register.hide()
 	chart.hide()
+	backdrop.wash = "left"
+	backdrop.queue_redraw()
+	stage.set_mode("title")
+	_stage_live(true)
 	var has := Game.has_save()
 	continue_button.disabled = not has
 	continue_button.text = "Continue log" if has else "No log on the slate"
@@ -127,6 +145,10 @@ func _show_select() -> void:
 	register.hide()
 	chart.hide()
 	select_box.show()
+	backdrop.wash = "bottom"
+	backdrop.queue_redraw()
+	stage.set_mode("select")
+	_stage_live(true)
 
 
 func _show_register() -> void:
@@ -134,6 +156,7 @@ func _show_register() -> void:
 	select_box.hide()
 	chart.hide()
 	register.show()
+	_stage_live(false)
 
 
 func _show_chart() -> void:
@@ -141,6 +164,11 @@ func _show_chart() -> void:
 	select_box.hide()
 	register.hide()
 	chart.open()
+	_stage_live(false)
+
+
+func _stage_live(live: bool) -> void:
+	stage_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS if live else SubViewport.UPDATE_DISABLED
 
 
 func _choose(class_id: String) -> void:
@@ -157,19 +185,9 @@ func _card(class_id: String) -> PanelContainer:
 	card.add_child(box)
 	box.add_child(ThemeKit.label(str(hull.callsign), 22))
 	box.add_child(ThemeKit.label(str(hull.class_name), 13, Color("8a7344")))
-	var portrait := TextureRect.new()
-	portrait.texture = Silhouette.portrait(class_id)
-	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	portrait.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	box.add_child(portrait)
-	var previews := HBoxContainer.new()
-	previews.add_theme_constant_override("separation", 4)
-	previews.add_child(_preview(class_id, [], "As launched"))
 	var yard: Array = hull.yard
 	if not yard.is_empty():
-		previews.add_child(_preview(class_id, [str(yard[0])], "+ " + str(Game.defs.modules[yard[0]].name)))
-	box.add_child(previews)
+		box.add_child(ThemeKit.label("Yard: " + str(Game.defs.modules[yard[0]].name), 13, Color("9fd0c8")))
 	box.add_child(ThemeKit.label(str(hull.select_blurb), 13, Color("d9d0c2")))
 	var stats := Fit.stats(Game.defs, {"class_id": class_id, "modules": []})
 	box.add_child(ThemeKit.label(
@@ -187,39 +205,14 @@ func _card(class_id: String) -> PanelContainer:
 	return card
 
 
-func _preview(class_id: String, modules: Array, caption: String) -> VBoxContainer:
-	var col := VBoxContainer.new()
-	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var preview := KeelPreview.new()
-	preview.class_id = class_id
-	preview.modules = modules
-	preview.custom_minimum_size = Vector2(140, 110)
-	preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	col.add_child(preview)
-	var label := ThemeKit.label(caption, 12, Color("cbb892"))
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	col.add_child(label)
-	return col
-
-
 class Backdrop extends Control:
+	var wash := "left"
+
 	func _draw() -> void:
-		SectorArt.sky(self, Rect2(Vector2.ZERO, size))
+		if wash == "bottom":
+			draw_rect(Rect2(0, 0, size.x, 72), Color(0.02, 0.03, 0.05, 0.5))
+			draw_rect(Rect2(0, size.y * 0.5, size.x, size.y * 0.5), Color(0.02, 0.03, 0.05, 0.55))
+		else:
+			draw_rect(Rect2(0, 0, minf(560, size.x * 0.46), size.y), Color(0.02, 0.03, 0.05, 0.42))
 		draw_line(Vector2(40, 22), Vector2(size.x - 40, 22), Color("8a7344"), 1.0)
 		draw_line(Vector2(40, size.y - 22), Vector2(size.x - 40, size.y - 22), Color("8a7344"), 1.0)
-
-
-class KeelPreview extends Control:
-	var class_id := "vesper"
-	var modules: Array = []
-
-	func _notification(what: int) -> void:
-		if what == NOTIFICATION_RESIZED:
-			queue_redraw()
-
-	func _draw() -> void:
-		if Game.defs.is_empty() or size.x < 4.0:
-			return
-		var shapes: Array = Silhouette.shapes_of(Game.defs, modules)
-		var fitted := Silhouette.shapes_of(Game.defs, Game.defs.ships[class_id].yard)
-		Silhouette.preview(self, class_id, shapes, 1.0, Silhouette.bounds(class_id, fitted).size)

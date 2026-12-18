@@ -123,14 +123,27 @@ func _draw() -> void:
 		_ring(sim.nest_pos, sim.defs.system.zones.amber.radius, Color("c4923a92"))
 	for shot in sim.projectiles:
 		var speed := float(shot.vel.length())
-		var span := 10.0
+		var look := _shot_look(str(shot.get("style", "pulse")))
+		var span: float = look.span
 		if speed > 1.0:
-			span = clampf(speed * 0.02, 10.0, 28.0)
+			span = clampf(speed * 0.018, span * 0.7, span)
 		var dir: Vector2 = shot.vel / speed if speed > 1.0 else Vector2.RIGHT
 		var tail: Vector2 = shot.pos - dir * span
-		var col := Color("e7b15a") if shot.team == "captain" else Color("ff8770")
-		_line(Eye.world(tail), Eye.world(shot.pos), Color(col, 0.35), 3.2)
-		_line(Eye.world(shot.pos - dir * 4.0), Eye.world(shot.pos), col, 2.2)
+		var col: Color = look.color
+		_line(Eye.world(tail), Eye.world(shot.pos), Color(col, 0.22), look.width + 2.2)
+		_line(Eye.world(shot.pos - dir * look.head), Eye.world(shot.pos), col, look.width)
+		var head := Eye.world(shot.pos, 2.4)
+		if not cam.is_position_behind(head):
+			var at := cam.unproject_position(head)
+			draw_circle(at, 2.2 + look.width, Color(col, 0.9))
+			if str(shot.get("style", "")) in ["coil", "boss_raider", "boss_patrol"]:
+				draw_arc(at, 6.0 + look.width, 0, TAU, 20, Color(col, 0.75), 1.3, true)
+		if look.twin:
+			var side: Vector2 = dir.orthogonal() * 3.4
+			_line(Eye.world(tail + side), Eye.world(shot.pos + side), Color(col, 0.55), look.width * 0.8)
+			_line(Eye.world(tail - side), Eye.world(shot.pos - side), Color(col, 0.55), look.width * 0.8)
+	for blast in sim.blasts:
+		_blast_ring(blast)
 	if sim.player.alive:
 		_health(sim.player)
 		_gun_lane(sim)
@@ -265,14 +278,71 @@ func _brackets(mark: Dictionary) -> void:
 		draw_line(origin, origin - Vector2(0, corner.y) * arm, color, 1.6, true)
 
 
+func _shot_look(style: String) -> Dictionary:
+	match style:
+		"coil":
+			return {"color": Color("7ee7ff"), "span": 26.0, "width": 2.6, "head": 7.0, "twin": false}
+		"lance":
+			return {"color": Color("d7c6ff"), "span": 42.0, "width": 1.7, "head": 16.0, "twin": false}
+		"sponson":
+			return {"color": Color("ffb15a"), "span": 16.0, "width": 2.4, "head": 5.0, "twin": true}
+		"fighter":
+			return {"color": Color("f4f7ff"), "span": 12.0, "width": 1.6, "head": 3.5, "twin": false}
+		"raider":
+			return {"color": Color("ff5a3c"), "span": 16.0, "width": 2.8, "head": 4.5, "twin": false}
+		"boss_raider":
+			return {"color": Color("ff2a18"), "span": 24.0, "width": 3.6, "head": 8.0, "twin": false}
+		"patrol":
+			return {"color": Color("b7f0c8"), "span": 18.0, "width": 2.0, "head": 5.0, "twin": false}
+		"boss_patrol":
+			return {"color": Color("7dffb0"), "span": 26.0, "width": 2.6, "head": 8.0, "twin": false}
+		"stake":
+			return {"color": Color("ffd27a"), "span": 16.0, "width": 2.3, "head": 5.0, "twin": false}
+		"scrape":
+			return {"color": Color("c47a55"), "span": 6.0, "width": 3.0, "head": 2.0, "twin": false}
+		_:
+			return {"color": Color("ffe2a4"), "span": 14.0, "width": 2.1, "head": 4.0, "twin": false}
+
+
+func _blast_ring(blast: Dictionary) -> void:
+	var center := Eye.world(blast.pos, 4.0)
+	if cam.is_position_behind(center):
+		return
+	var life := maxf(0.2, float(blast.life))
+	var k := clampf(float(blast.age) / life, 0.0, 1.0)
+	var reach := (28.0 + float(blast.power) * 0.42) * (0.25 + k * 0.85)
+	if bool(blast.get("boss", false)):
+		reach *= 1.25
+	var fade := 1.0 - k
+	var color: Color = _shot_look(str(blast.get("style", "pulse"))).color
+	var px := _pixels(center, reach)
+	var at := cam.unproject_position(center)
+	draw_circle(at, maxf(3.0, px * (0.1 + k * 0.08)), Color(color, fade * 0.14))
+
+
 func _impacts(sim) -> void:
 	for hit in sim.impacts:
 		var center := Eye.world(hit.pos)
 		if cam.is_position_behind(center):
 			continue
-		var pos := cam.unproject_position(center) + Vector2(8, -16.0 - float(hit.age) * 36.0)
-		var fade := 1.0 - float(hit.age) / 1.15
-		_text(pos, "-%d" % int(ceil(float(hit.amount))), Color(1.0, 0.45, 0.35, fade))
+		var frac := float(hit.get("frac", 0.2))
+		var age := float(hit.age)
+		var at := cam.unproject_position(center)
+		var pos := at + Vector2(10, -22.0 - age * (24.0 + frac * 30.0))
+		var fade := 1.0 - age / 1.15
+		var ink := Color(1.0, 0.82, 0.62, fade) if frac < 0.12 else Color(1.0, 0.42, 0.28, fade)
+		_text(pos, "-%d" % int(ceil(float(hit.amount))), ink)
+		var style := str(hit.get("style", "pulse"))
+		var look := _shot_look(style)
+		var spark := (4.0 + frac * 26.0) * (0.35 + age * 1.5)
+		draw_circle(at, maxf(2.0, spark * (0.12 + frac * 0.2)), Color(look.color, fade * (0.12 + frac * 0.28)))
+		if style == "lance":
+			draw_line(at - Vector2(spark * 0.8, 0), at + Vector2(spark * 0.25, -spark * 0.08), Color(look.color, fade * 0.85), 1.5, true)
+		elif style == "coil":
+			draw_arc(at, spark * 0.42, 0, TAU, 28, Color(look.color, fade * 0.7), 1.2, true)
+		elif style == "sponson":
+			draw_circle(at + Vector2(-spark * 0.22, 0), maxf(2.0, spark * 0.1), Color(look.color, fade * 0.4))
+			draw_circle(at + Vector2(spark * 0.22, 0), maxf(2.0, spark * 0.1), Color(look.color, fade * 0.4))
 
 
 func _pointer(mark: Dictionary, color: Color) -> void:

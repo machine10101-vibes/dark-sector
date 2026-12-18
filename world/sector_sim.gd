@@ -19,6 +19,7 @@ var actors: Array = []
 var craft: Array = []
 var projectiles: Array = []
 var impacts: Array = []
+var blasts: Array = []
 var wrecks: Array = []
 var nodes: Array = []
 var belt_marks: Array = []
@@ -68,6 +69,7 @@ func new_game(class_id: String) -> void:
 	ui_open = ""
 	projectiles = []
 	impacts = []
+	blasts = []
 	heat_log = []
 	lines = []
 	banner = ""
@@ -729,6 +731,40 @@ func _pose(ship: Dictionary, dt: float, yaw_rate: float, strafe: float, thrust_o
 	ship.recoil = maxf(0.0, float(ship.get("recoil", 0.0)) - dt * 5.0)
 
 
+static func gun_style(unit: Dictionary) -> String:
+	var modules: Array = unit.get("modules", [])
+	if modules.has("shard_lance"):
+		return "lance"
+	if modules.has("coil_cannon"):
+		return "coil"
+	if modules.has("gun_sponson"):
+		return "sponson"
+	var kind := str(unit.get("def_id", unit.get("class_id", "")))
+	if kind == "fighter":
+		return "fighter"
+	if is_boss(unit):
+		if str(unit.get("team", "")) == "red_keel":
+			return "boss_raider"
+		if str(unit.get("team", "")) == "vellum_compact":
+			return "boss_patrol"
+	if str(unit.get("team", "")) == "red_keel":
+		return "raider"
+	if str(unit.get("team", "")) == "vellum_compact":
+		return "patrol"
+	return "pulse"
+
+
+static func is_boss(unit: Dictionary) -> bool:
+	if bool(unit.get("boss", false)):
+		return true
+	var called := str(unit.get("name", "")).to_lower()
+	if "boss" in called or "flagship" in called or "marauder" in called:
+		return true
+	var id := str(unit.get("agent_id", ""))
+	var team := str(unit.get("team", ""))
+	return id.ends_with(":0") and team in ["red_keel", "vellum_compact"]
+
+
 func try_fire(unit: Dictionary, gun: Dictionary) -> bool:
 	if float(unit.get("fire_cd", 0.0)) > 0.0:
 		return false
@@ -745,6 +781,7 @@ func try_fire(unit: Dictionary, gun: Dictionary) -> bool:
 		"team": unit.team,
 		"ttl": float(gun.get("ttl", 1.1)),
 		"agent_id": unit.agent_id,
+		"style": gun_style(unit),
 	})
 	sfx("gun")
 	if str(unit.team) == "captain":
@@ -752,15 +789,16 @@ func try_fire(unit: Dictionary, gun: Dictionary) -> bool:
 	return true
 
 
-func damage_unit(unit: Dictionary, amount: float, attacker: String) -> void:
+func damage_unit(unit: Dictionary, amount: float, attacker: String, style: String = "pulse") -> void:
 	if unit.has("state"):
 		if str(unit.state) == "docked" or str(unit.state) == "lost":
 			return
 		unit.hp = float(unit.hp) - amount
-		_note_impact(unit, amount)
+		_note_impact(unit, amount, style)
 		if float(unit.hp) <= 0.0:
 			unit.hp = 0.0
 			unit.state = "lost"
+			_note_blast(unit, 0.55, style)
 			say("%s lost. Write it off the board." % unit.name)
 			sfx("destroyed")
 		return
@@ -768,22 +806,41 @@ func damage_unit(unit: Dictionary, amount: float, attacker: String) -> void:
 		return
 	unit.hp = float(unit.hp) - amount
 	unit.hurt_cd = 0.4
-	_note_impact(unit, amount)
+	_note_impact(unit, amount, style)
 	if float(unit.hp) <= 0.0:
-		_kill(unit, attacker)
+		_kill(unit, attacker, style)
 
 
-func _note_impact(unit: Dictionary, amount: float) -> void:
+func _note_impact(unit: Dictionary, amount: float, style: String = "pulse") -> void:
 	if amount <= 0.0 or not unit.has("pos"):
 		return
+	var cap := float(unit.get("max_hp", amount))
 	impacts.append({
 		"pos": unit.pos,
 		"amount": amount,
 		"age": 0.0,
 		"team": str(unit.get("team", "")),
+		"frac": clampf(amount / maxf(1.0, cap), 0.05, 1.0),
+		"style": style,
+		"boss": is_boss(unit),
 	})
 	if impacts.size() > 24:
 		impacts.pop_front()
+
+
+func _note_blast(unit: Dictionary, scale: float = 1.0, style: String = "pulse") -> void:
+	var boss := is_boss(unit)
+	blasts.append({
+		"pos": unit.pos,
+		"age": 0.0,
+		"life": (1.85 if boss else 1.2) * scale,
+		"power": float(unit.get("max_hp", 40.0)) * scale,
+		"boss": boss,
+		"team": str(unit.get("team", "")),
+		"style": style,
+	})
+	if blasts.size() > 8:
+		blasts.pop_front()
 
 
 func say(text: String) -> void:
@@ -911,6 +968,7 @@ func from_dict(data: Dictionary) -> void:
 		craft.append(_craft_in(row))
 	projectiles = []
 	impacts = []
+	blasts = []
 	for row in data.get("projectiles", []):
 		var shot = row.duplicate(true)
 		shot.pos = Serde.vec_in(shot.pos)
@@ -1021,6 +1079,12 @@ func _step(dt: float, cmd: Dictionary) -> void:
 		if float(hit.age) < 1.15:
 			fresh.append(hit)
 	impacts = fresh
+	var live_blasts: Array = []
+	for blast in blasts:
+		blast.age = float(blast.age) + dt
+		if float(blast.age) < float(blast.life):
+			live_blasts.append(blast)
+	blasts = live_blasts
 	banner_t += dt
 	if banner_t > 9.0:
 		banner = ""
@@ -1143,7 +1207,7 @@ func _step_projectiles(dt: float) -> void:
 		shot.pos += shot.vel * dt
 		var hit = _projectile_hit(shot)
 		if hit != null:
-			damage_unit(hit, float(shot.damage), str(shot.agent_id))
+			damage_unit(hit, float(shot.damage), str(shot.agent_id), str(shot.get("style", "pulse")))
 			sfx("hit")
 			continue
 		kept.append(shot)
@@ -1193,15 +1257,16 @@ func _bump_circle(ship: Dictionary, center: Vector2, radius: float, dmg: float) 
 	ship.pos = center + normal * limit
 	ship.vel = ship.vel.slide(normal) * 0.45 - normal * 30.0
 	if dmg > 0.0 and float(ship.hurt_cd) <= 0.0:
-		damage_unit(ship, dmg, "world")
+		damage_unit(ship, dmg, "world", "scrape")
 		if str(ship.agent_id) == str(player.agent_id) and bool(player.alive):
 			say("The keel scrapes. Capital ships stay off the crust.")
 
 
-func _kill(unit: Dictionary, attacker: String) -> void:
+func _kill(unit: Dictionary, attacker: String, style: String = "pulse") -> void:
 	unit.alive = false
 	unit.hp = 0.0
 	unit.thrusting = false
+	_note_blast(unit, 1.0, style)
 	var wreck = {
 		"id": "wreck_%d" % wrecks.size(),
 		"agent_id": unit.agent_id,
@@ -1300,6 +1365,7 @@ func _spawn_factions() -> void:
 		actor.home = planet("vellum").pos
 		actor.pos = actor.home + Vector2.from_angle(ang) * float(defs.system.pdo.radius)
 		actor.rot = ang + PI * 0.5
+		actor.boss = i == 0
 		actor.ai = {"phase": ang, "radius": float(defs.system.pdo.radius), "enraged": false}
 		actor.cargo = {"scrap": 1}
 		actors.append(actor)
@@ -1309,6 +1375,7 @@ func _spawn_factions() -> void:
 		actor.home = nest_pos
 		actor.pos = nest_pos + Vector2.from_angle(ang) * 150.0
 		actor.rot = ang
+		actor.boss = i == 0
 		actor.ai = {"phase": ang, "radius": 180.0, "enraged": false}
 		actor.cargo = {"scrap": 1}
 		actors.append(actor)

@@ -1,0 +1,38 @@
+shader_type spatial;
+render_mode blend_mix, unshaded, cull_disabled;
+
+varying vec3 local_pos;
+uniform float wear : hint_range(0.0, 1.0) = 0.0;
+uniform float hit : hint_range(0.0, 1.0) = 0.0;
+
+float hash(vec3 p) {
+	return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453);
+}
+
+float noise(vec3 p) {
+	vec3 i = floor(p);
+	vec3 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(
+		mix(mix(hash(i), hash(i + vec3(1.0, 0.0, 0.0)), f.x), mix(hash(i + vec3(0.0, 1.0, 0.0)), hash(i + vec3(1.0, 1.0, 0.0)), f.x), f.y),
+		mix(mix(hash(i + vec3(0.0, 0.0, 1.0)), hash(i + vec3(1.0, 0.0, 1.0)), f.x), mix(hash(i + vec3(0.0, 1.0, 1.0)), hash(i + vec3(1.0, 1.0, 1.0)), f.x), f.y),
+		f.z
+	);
+}
+
+void vertex() {
+	local_pos = VERTEX;
+}
+
+void fragment() {
+	float n = noise(local_pos * 0.31);
+	float n2 = noise(local_pos * 0.74 + 3.1);
+	float scorch = smoothstep(0.58 - wear * 0.48, 0.9 - wear * 0.22, n);
+	float seam = smoothstep(0.455, 0.5, abs(fract(local_pos.x * 0.37 + n2 * 0.4) - 0.5));
+	float crack = seam * smoothstep(0.12, 0.7, wear);
+	float hot = crack * (0.45 + wear) + hit * (0.25 + scorch);
+	vec3 ember = mix(vec3(0.62, 0.16, 0.04), vec3(1.0, 0.9, 0.7), clamp(hit, 0.0, 1.0));
+	ALBEDO = mix(vec3(0.07, 0.04, 0.035), vec3(0.012, 0.01, 0.01), scorch);
+	EMISSION = ember * hot * (1.6 + hit * 4.0);
+	ALPHA = clamp(scorch * (0.62 + wear * 0.34) + crack * 0.6 + hit * 0.5, 0.0, 0.94);
+}

@@ -18,6 +18,7 @@ func _init() -> void:
 	_brake()
 	_pose()
 	_lead()
+	_weapons()
 	if fails == 0:
 		print("FLIGHT FEEL PASS")
 	else:
@@ -83,3 +84,53 @@ func _lead() -> void:
 	var lead: Vector2 = solved.lead
 	check(float(solved.lead_m) > 20.0, "a moving hull gets a lead")
 	check(lead.y > foe.pos.y + 10.0, "the lead sits ahead of the skiff")
+
+
+func _weapons() -> void:
+	var sim := make()
+	var gun: Dictionary = Fit.stats(defs, sim.player).gun
+	sim.player.fire_cd = 0.0
+	sim.try_fire(sim.player, gun)
+	check(str(sim.projectiles[0].style) == "pulse", "the stock gun is a pulse")
+	sim.player.modules = ["coil_cannon"]
+	sim.player.fire_cd = 0.0
+	sim.try_fire(sim.player, gun)
+	check(str(sim.projectiles[1].style) == "coil", "a coil cannon throws a coil bolt")
+	sim.player.modules = ["shard_lance"]
+	sim.player.fire_cd = 0.0
+	sim.try_fire(sim.player, gun)
+	check(str(sim.projectiles[2].style) == "lance", "a shard lance throws a lance")
+	sim.player.modules = ["gun_sponson"]
+	sim.player.fire_cd = 0.0
+	sim.try_fire(sim.player, gun)
+	check(str(sim.projectiles[3].style) == "sponson", "a sponson throws a paired bolt")
+	var boss := false
+	var wing := false
+	for actor in sim.actors:
+		if str(actor.team) != "red_keel":
+			continue
+		if bool(actor.boss):
+			boss = true
+			actor.fire_cd = 0.0
+			sim.try_fire(actor, Fit.stats(defs, actor).gun)
+		else:
+			wing = true
+	check(boss and wing, "the Red Keel pack has a boss and wing ships")
+	check(str(sim.projectiles[sim.projectiles.size() - 1].style) == "boss_raider", "the Red Keel boss fires a heavier bolt")
+	var foe: Dictionary = {}
+	for actor in sim.actors:
+		if str(actor.team) == "red_keel" and not bool(actor.boss):
+			foe = actor
+			break
+	var hp := float(foe.max_hp)
+	sim.damage_unit(foe, 6.0, "test", "pulse")
+	check(is_equal_approx(float(sim.impacts[0].frac), 6.0 / hp), "a hit keeps its damage factor")
+	sim.damage_unit(foe, hp, "test", "lance")
+	check(not bool(foe.alive) and sim.blasts.size() == 1, "a kill leaves an explosion")
+	check(float(sim.blasts[0].power) >= hp * 0.9, "the explosion scales with the hull")
+	check(str(sim.blasts[0].style) == "lance", "the killing weapon names the blast")
+	var cutter_boss := false
+	for actor in sim.actors:
+		if str(actor.team) == "vellum_compact" and SectorSim.is_boss(actor):
+			cutter_boss = true
+	check(cutter_boss, "the Compact patrol has a boss cutter")
