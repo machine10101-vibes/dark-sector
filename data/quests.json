@@ -198,5 +198,41 @@
         "line": "A patched stake with a ward and a turret."
       }
     }
+  },
+  "rime_tally": {
+    "id": "rime_tally",
+    "kind": "authored",
+    "ship": "",
+    "title": "The Rime Tally",
+    "state": "dormant",
+    "summary": "The windward face of a live dome stays rime-cold. Rime reed grows there, and the Latch buys the first cutting.",
+    "steps": [
+      {
+        "text": "Plant a Claim Core inside Hollow Latch.",
+        "done": "The stake is live. The windward face can take rime reed.",
+        "need": { "claim": "core" }
+      },
+      {
+        "text": "Sow rime reed on the windward face.",
+        "done": "Rime reed is in the cold. Cut it and sell it at the Latch.",
+        "need": { "flag": "rime_sown" }
+      },
+      {
+        "text": "Sell rime reed to the Hollow Latch chandlery.",
+        "done": "The tally is on the board.",
+        "need": { "flag": "rime_sold" }
+      }
+    ],
+    "reward": {
+      "say": "The Rime Tally is paid. Thirty-two scrip, and a rime mark hangs off the Latch.",
+      "line": "Rime mark off the Latch. Purse paid 32 scrip.",
+      "scrip": 32,
+      "beacon": {
+        "name": "Rime mark",
+        "at": "pocket",
+        "offset": [-80, -150],
+        "line": "The first rime reed tally."
+      }
+    }
   }
 }

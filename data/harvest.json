@@ -42,6 +42,16 @@
       "patina": "c48a48",
       "gloss": 0.3
     },
+    "rime_reed": {
+      "name": "Rime reed",
+      "hardness": 0.45,
+      "albedo": "c5d7e6",
+      "deep": "1c2833",
+      "vein": "e7f4ff",
+      "spec": "ffffff",
+      "patina": "7aa0b8",
+      "gloss": 0.55
+    },
     "lamp_lichen": {
       "name": "Lamp lichen",
       "hardness": 0.4,
@@ -158,7 +168,8 @@
     "titanium": 54,
     "ember_kale": 18,
     "lamp_lichen": 26,
-    "glasswheat": 22
+    "glasswheat": 22,
+    "rime_reed": 24
   },
   "synthetics": [
     {

@@ -31,6 +31,7 @@ var forge_buttons: Array = []
 var city_buy_buttons: Array = []
 var city_sell_buttons: Array = []
 var claim_status: Label
+var claim_board: Label
 var claim_buttons: Dictionary = {}
 var fab_buttons: Array = []
 var refine_buttons: Array = []
@@ -99,7 +100,8 @@ func _fit() -> void:
 		cluster.position = Vector2(8, screen.y - 198)
 		cluster.size = Vector2(screen.x - 16, 188)
 	if panel != null:
-		panel.position = Vector2(screen.x - 432, 12)
+		# Keep the sheet clear of Hold, which sits on the top-right corner.
+		panel.position = Vector2(screen.x - 620, 12)
 		# Leave the last upgrade in the scroll area above the radar's hit box.
 		panel.size = Vector2(420, cluster.position.y - panel.position.y - 8)
 	if pause_box != null:
@@ -572,7 +574,7 @@ func _refresh_helm() -> void:
 	for line in sim.lines:
 		if float(line.age) < 18.0:
 			bits.append(str(line.text))
-			if bits.size() == 3:
+			if bits.size() == 2:
 				break
 	log_label.visible = not bits.is_empty()
 	var recent := "\n".join(bits)
@@ -1341,7 +1343,17 @@ func _build_claim_box(parent: Node) -> void:
 	claim_box.visible = false
 	claim_box.add_theme_constant_override("separation", 6)
 	parent.add_child(claim_box)
+	claim_board = ThemeKit.label("", 13, Color("d7e6c8"))
+	claim_box.add_child(claim_board)
 	claim_status = ThemeKit.label("", 14)
+	var sections := {
+		"print_core": "Stake",
+		"sow": "Cinder-heat",
+		"sow_shade": "Ash-shade",
+		"sow_kiln": "Kiln-glass",
+		"sow_rime": "Rime-cold",
+		"ward": "Defense and vault",
+	}
 	for spec in [
 		["print_core", "Print a Claim Core", "claim_core"],
 		["plant", "Plant the core", "claim_core"],
@@ -1358,12 +1370,18 @@ func _build_claim_box(parent: Node) -> void:
 		["harvest_kiln", "Take the wheat aboard", "cinder"],
 		["stock_newt", "Stock a cinder newt", "cinder"],
 		["feed_newt", "Feed the newt", "cinder"],
+		["sow_rime", "Sow rime reed", "ember_kale"],
+		["harvest_rime", "Take the reed aboard", "ember_kale"],
+		["stock_hare", "Stock a rime hare", "ash_hen"],
+		["feed_hare", "Feed the hare", "ash_hen"],
 		["ward", "Light a lamp ward", "ash_lamp"],
 		["turret", "Stake a turret", "sentinel"],
 		["patch", "Patch the core", "claim_core"],
 		["store_seed", "Vault a kale", "ember_kale"],
 		["take_seed", "Take kale from the vault", "ember_kale"],
 	]:
+		if sections.has(str(spec[0])):
+			claim_box.add_child(ThemeKit.label(str(sections[str(spec[0])]), 15, Color("e7b15a")))
 		var button := _goods_button(spec[1], spec[2])
 		button.pressed.connect(_claim_act.bind(str(spec[0])))
 		claim_box.add_child(button)
@@ -1374,6 +1392,8 @@ func _build_claim_box(parent: Node) -> void:
 func _refresh_claim() -> void:
 	if claim_status == null or Game.sim == null:
 		return
+	if claim_board != null:
+		claim_board.text = PocketRules.board(Game.sim)
 	claim_status.text = PocketRules.describe(Game.sim)
 	var gates: Dictionary = PocketRules.availability(Game.sim)
 	for action in claim_buttons.keys():

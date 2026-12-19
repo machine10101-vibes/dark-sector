@@ -18,6 +18,8 @@ static func blank() -> Dictionary:
 		"moth": {"id": "", "alive": false, "hunger": 0.0, "warned": false},
 		"kiln": {"id": "", "growth": 0.0, "ready": false},
 		"newt": {"id": "", "alive": false, "hunger": 0.0, "warned": false},
+		"rime": {"id": "", "growth": 0.0, "ready": false},
+		"hare": {"id": "", "alive": false, "hunger": 0.0, "warned": false},
 		"defense": {"online": false, "cooldown": 0.0, "ward": false},
 		"vault": 0,
 	}
@@ -34,6 +36,8 @@ static func normalize(raw: Dictionary) -> Dictionary:
 	_overlay(claim.moth, raw.get("moth", {}))
 	_overlay(claim.kiln, raw.get("kiln", {}))
 	_overlay(claim.newt, raw.get("newt", {}))
+	_overlay(claim.rime, raw.get("rime", {}))
+	_overlay(claim.hare, raw.get("hare", {}))
 	_overlay(claim.defense, raw.get("defense", {}))
 	claim.owned = bool(claim.owned)
 	claim.frozen = bool(claim.frozen)
@@ -62,6 +66,13 @@ static func normalize(raw: Dictionary) -> Dictionary:
 	claim.newt.hunger = float(claim.newt.hunger)
 	claim.newt.id = str(claim.newt.id)
 	claim.newt.warned = bool(claim.newt.get("warned", false))
+	claim.rime.growth = float(claim.rime.growth)
+	claim.rime.ready = bool(claim.rime.ready)
+	claim.rime.id = str(claim.rime.id)
+	claim.hare.alive = bool(claim.hare.alive)
+	claim.hare.hunger = float(claim.hare.hunger)
+	claim.hare.id = str(claim.hare.id)
+	claim.hare.warned = bool(claim.hare.get("warned", false))
 	claim.defense.online = bool(claim.defense.online)
 	claim.defense.ward = bool(claim.defense.get("ward", false))
 	claim.defense.cooldown = float(claim.defense.cooldown)
@@ -139,6 +150,14 @@ static func act(sim, action: String) -> String:
 			return stock_newt(sim)
 		"feed_newt":
 			return feed_newt(sim)
+		"sow_rime":
+			return sow_rime(sim)
+		"harvest_rime":
+			return harvest_rime(sim)
+		"stock_hare":
+			return stock_hare(sim)
+		"feed_hare":
+			return feed_hare(sim)
 		"ward":
 			return stake_ward(sim)
 		"turret":
@@ -175,6 +194,10 @@ static func availability(sim) -> Dictionary:
 		"harvest_kiln": bool(claim.kiln.ready) and alive_core,
 		"stock_newt": alive_core and bool(claim.dome) and not bool(claim.newt.alive) and _can_pay(sim, rules.newt.cost),
 		"feed_newt": bool(claim.newt.alive) and not bool(claim.frozen) and int(sim.player.cargo.get(str(rules.newt.feed_id), 0)) >= 1,
+		"sow_rime": alive_core and bool(claim.dome) and str(claim.rime.id) == "",
+		"harvest_rime": bool(claim.rime.ready) and alive_core,
+		"stock_hare": alive_core and bool(claim.dome) and not bool(claim.hare.alive) and _can_pay(sim, rules.hare.cost),
+		"feed_hare": bool(claim.hare.alive) and not bool(claim.frozen) and int(sim.player.cargo.get(str(rules.hare.feed_id), 0)) >= 1,
 		"ward": alive_core and not bool(claim.defense.get("ward", false)) and _can_pay(sim, rules.ward.cost),
 		"turret": alive_core and not bool(claim.defense.online) and _can_pay(sim, rules.defense.cost),
 		"patch": alive_core and float(claim.integrity) < float(rules.integrity_max) - 0.5 and _can_pay(sim, rules.patch.cost),
@@ -389,6 +412,68 @@ static func feed_newt(sim) -> String:
 	return _said(sim, _fed_line("cinder newt", was, float(rules.newt.hunger_seconds)))
 
 
+static func sow_rime(sim) -> String:
+	var rules: Dictionary = _rules(sim)
+	var claim: Dictionary = sim.claim
+	if not _live(claim) or not bool(claim.dome):
+		return _said(sim, "Rime reed needs the dome and a live core.")
+	if str(claim.rime.id) != "":
+		return _said(sim, "The windward face already has a sowing.")
+	if str(rules.rime.climate) != "rime-cold":
+		return _said(sim, "The windward face is not rime-cold.")
+	claim.rime = {"id": str(rules.rime.id), "growth": 0.0, "ready": false}
+	sim.quest_flags["rime_sown"] = true
+	sim.sfx("scan_done")
+	return _said(sim, "Rime reed sown on the windward face. Cinder-heat would cook it. The cold will not.")
+
+
+static func harvest_rime(sim) -> String:
+	var rules: Dictionary = _rules(sim)
+	var claim: Dictionary = sim.claim
+	if not bool(claim.rime.ready) or not _live(claim):
+		return _said(sim, "The rime reed is not ready.")
+	var stats = Fit.stats(sim.defs, sim.player)
+	if Fit.cargo_used(sim.player) >= int(stats.cargo_cap):
+		return _said(sim, "The hold is full. The reed stays on the face.")
+	sim._add_cargo(str(rules.rime.yield_id), 1)
+	claim.rime.growth = 0.0
+	claim.rime.ready = false
+	sim.sfx("extract")
+	return _said(sim, "%s aboard. The windward face starts another stand." % rules.rime.yield_name)
+
+
+static func stock_hare(sim) -> String:
+	var rules: Dictionary = _rules(sim)
+	var claim: Dictionary = sim.claim
+	if not _live(claim) or not bool(claim.dome):
+		return _said(sim, "The hare needs the dome and a live core.")
+	if bool(claim.hare.alive):
+		return _said(sim, "A rime hare is already on the windward face.")
+	if not _pay(sim, rules.hare.cost):
+		return _said(sim, "Stocking a hare wants %s." % _cost_line(sim, rules.hare.cost))
+	claim.hare = {"id": str(rules.hare.id), "alive": true, "hunger": 0.0, "warned": false}
+	sim.sfx("install")
+	return _said(sim, "Rime hare on the windward face. She eats rime reed. Hunger will kill her. A cracked core only pauses her.")
+
+
+static func feed_hare(sim) -> String:
+	var rules: Dictionary = _rules(sim)
+	var hare: Dictionary = sim.claim.hare
+	if not bool(hare.alive):
+		return _said(sim, "The windward pen is empty.")
+	if bool(sim.claim.frozen):
+		return _said(sim, "The homestead is frozen. She is paused, not hungry.")
+	var feed_id := str(rules.hare.feed_id)
+	if int(sim.player.cargo.get(feed_id, 0)) < 1:
+		return _said(sim, "She wants rime reed, and the hold has none.")
+	_take(sim, feed_id, 1)
+	var was := float(hare.hunger)
+	hare.hunger = 0.0
+	hare.warned = false
+	sim.sfx("extract")
+	return _said(sim, _fed_line("rime hare", was, float(rules.hare.hunger_seconds)))
+
+
 static func stake_ward(sim) -> String:
 	var rules: Dictionary = _rules(sim)
 	var claim: Dictionary = sim.claim
@@ -498,9 +583,11 @@ static func tick(sim, dt: float) -> void:
 	_grow(sim, rules, dt)
 	_grow_shade(sim, rules, dt)
 	_grow_kiln(sim, rules, dt)
+	_grow_rime(sim, rules, dt)
 	_hunger(sim, rules, dt)
 	_tend(sim, sim.claim.moth, rules.moth, "lamp moth", dt)
 	_tend(sim, sim.claim.newt, rules.newt, "cinder newt", dt)
+	_tend(sim, sim.claim.hare, rules.hare, "rime hare", dt)
 	_defend(sim, rules, dt)
 	_crack(sim, rules, dt)
 
@@ -530,6 +617,8 @@ static func describe(sim) -> String:
 	bits.append(_moth_line(sim, rules))
 	bits.append(_kiln_line(sim, rules))
 	bits.append(_newt_line(sim, rules))
+	bits.append(_rime_line(sim, rules))
+	bits.append(_hare_line(sim, rules))
 	var turret := "down"
 	if bool(claim.defense.online):
 		var wait := float(claim.defense.cooldown)
@@ -753,6 +842,82 @@ static func _newt_line(sim, rules: Dictionary) -> String:
 		return "Cinder newt: dead of hunger. Stock another if the dome is live."
 	var left := float(rules.newt.hunger_seconds) - float(newt.hunger)
 	return "Cinder newt: alive. Hunger %.0f / %.0fs. %.0fs until she starves. Feed her glasswheat." % [float(newt.hunger), float(rules.newt.hunger_seconds), left]
+
+
+static func _grow_rime(sim, rules: Dictionary, dt: float) -> void:
+	var crop: Dictionary = sim.claim.rime
+	if str(crop.id) == "" or bool(crop.ready) or not bool(sim.claim.dome):
+		return
+	if str(rules.rime.climate) != "rime-cold":
+		return
+	crop.growth = float(crop.growth) + dt
+	if float(crop.growth) >= float(rules.rime.grow_seconds):
+		crop.growth = float(rules.rime.grow_seconds)
+		crop.ready = true
+		sim.say("Rime reed is ready on the windward face.")
+		sim.sfx("scan_done")
+
+
+static func _rime_line(sim, rules: Dictionary) -> String:
+	var crop: Dictionary = sim.claim.rime
+	if str(crop.id) == "":
+		return "Rime reed: not sown. The windward face is rime-cold."
+	if bool(sim.claim.frozen):
+		return "Rime reed: paused with the freeze."
+	if bool(crop.ready):
+		return "Rime reed: ready to take aboard."
+	var left := float(rules.rime.grow_seconds) - float(crop.growth)
+	return "Rime reed: %.0f / %.0fs. Ready in %.0fs. Rime-cold." % [float(crop.growth), float(rules.rime.grow_seconds), left]
+
+
+static func _hare_line(sim, rules: Dictionary) -> String:
+	var hare: Dictionary = sim.claim.hare
+	if str(hare.id) == "":
+		return "Rime hare: no stock on the windward face."
+	if bool(sim.claim.frozen) and bool(hare.alive):
+		return "Rime hare: paused. She is not eating and she is not dead."
+	if not bool(hare.alive):
+		return "Rime hare: dead of hunger. Stock another if the dome is live."
+	var left := float(rules.hare.hunger_seconds) - float(hare.hunger)
+	return "Rime hare: alive. Hunger %.0f / %.0fs. %.0fs until she starves. Feed her rime reed." % [float(hare.hunger), float(rules.hare.hunger_seconds), left]
+
+
+static func board(sim) -> String:
+	var rules: Dictionary = _rules(sim)
+	var claim: Dictionary = sim.claim
+	var rows: Array = [
+		_bed_row("Cinder-heat", "Ember kale", claim.crop, rules.crop, claim),
+		_bed_row("Ash-shade", "Lamp lichen", claim.shade, rules.shade, claim),
+		_bed_row("Kiln-glass", "Glasswheat", claim.kiln, rules.kiln, claim),
+		_bed_row("Rime-cold", "Rime reed", claim.rime, rules.rime, claim),
+		_pen_row("Ash hen", claim.animal, rules.animal, claim),
+		_pen_row("Lamp moth", claim.moth, rules.moth, claim),
+		_pen_row("Cinder newt", claim.newt, rules.newt, claim),
+		_pen_row("Rime hare", claim.hare, rules.hare, claim),
+	]
+	return "\n".join(rows)
+
+
+static func _bed_row(climate: String, crop_name: String, crop: Dictionary, spec: Dictionary, claim: Dictionary) -> String:
+	if str(crop.get("id", "")) == "":
+		return "%s  ·  %s not sown" % [climate, crop_name]
+	if bool(claim.get("frozen", false)):
+		return "%s  ·  %s paused" % [climate, crop_name]
+	if bool(crop.get("ready", false)):
+		return "%s  ·  %s ready" % [climate, crop_name]
+	var left := float(spec.grow_seconds) - float(crop.get("growth", 0.0))
+	return "%s  ·  %s ready in %.0fs" % [climate, crop_name, left]
+
+
+static func _pen_row(noun: String, animal: Dictionary, spec: Dictionary, claim: Dictionary) -> String:
+	if str(animal.get("id", "")) == "":
+		return "%s  ·  pen empty" % noun
+	if not bool(animal.get("alive", false)):
+		return "%s  ·  dead of hunger" % noun
+	if bool(claim.get("frozen", false)):
+		return "%s  ·  paused" % noun
+	var left := float(spec.hunger_seconds) - float(animal.get("hunger", 0.0))
+	return "%s  ·  starves in %.0fs" % [noun, left]
 
 
 static func _fed_line(noun: String, hunger: float, span: float) -> String:

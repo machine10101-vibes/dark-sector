@@ -33,16 +33,17 @@ Player-visible what works now:
 - The boat yard lays a Pathfinder (exploration ship) and a Prospector (belt drone). The pathfinder seals an open dossier or marks the richest rock. The prospector cuts one unit off a meteor in range and brings it home. A full rack refuses another hull. A lost boat can be rebuilt onto the same rack.
 - A hit that takes at least 6 hull shears the heaviest live module, then the keel holds for 8 seconds before another shear. The part stays bolted and its effects go dark, including a weapon bonus. The hull gun numbers are unchanged. The module ring reads OFF, and the bay reseats each sheared part for 4 scrip. A sheared keel survives the log.
 - A Vellum Compact cutter in the green lane hails. Heave to (4) stops the keel, drops 8 heat, and keeps the guns cold for six seconds. Pay the fine (5) at 3 scrip a heat point, at least 12, and the slate clears. Refuse (6), or fire while the hail is open, and the cutters shoot. The helm readout is back on the flight view.
+- The windward face of the ash dome is rime-cold. Rime reed grows there. A rime hare eats the reed and dies if unfed. A freeze pauses her. The Rime Tally pays 32 scrip and a Rime mark after that reed is sold at the Latch. The homestead board names each climate, the crop timer, and each animal's hunger. The helm log keeps the two newest lines.
 What is next (ordered):
-1. A third climate still on this stake, before any new system.
-2. Keep the previous slices working. Gun damage is unchanged.
+1. Keep the previous slices working. Gun damage is unchanged.
+2. No new star system until this stake's climates stay playable.
 Blocked by:
 - Nothing in this repo blocks the next slice. Multiplayer is not required; heat, wrecks, and claim ownership already use agent ids.
 Open design decisions (max 5):
 - Planets stay on fixed positions until a later slice adds orbits.
 - Wreck loot from the tender is still one keel-salvage plus at most one cargo unit. Plasma plate around a fresh wreck is extra, and it does not spend wreck rights.
 - Fabricated parts do not come off. The gatherer is on every playable keel, including the Beak, which still has no harvest drone. The chandlery buys only inside Hollow Latch. The bay runs one pour, weapon, or boat at a time.
-- Ember kale matches Hollow Latch cinder-heat. Lamp lichen matches the ash-shade lee of the same dome. The ash hen eats kale and the lamp moth eats lichen. Hunger kills them. A freeze pauses them and does not kill them.
+- Ember kale matches Hollow Latch cinder-heat. Lamp lichen matches the ash-shade lee. Glasswheat matches the kiln. Rime reed matches the windward rime-cold face. Each crop has one animal. Hunger kills them. A freeze pauses them and does not kill them.
 - Core crack is a living Red Keel inside the stake radius while the turret is down, or sitting on the stake even if the turret is up. Replant uses a new core and the same dome.
 Files touched:
 - project.godot

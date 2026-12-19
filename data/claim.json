@@ -1,7 +1,7 @@
 {
   "pocket_id": "hollow_latch",
   "climate": "cinder-heat",
-  "climate_line": "Cinder-heat. Ember kale wants this pocket. Glasswheat would cook. The lee of the dome is ash-shade.",
+  "climate_line": "Cinder-heat. Ember kale wants this pocket. Glasswheat would cook. The lee of the dome is ash-shade. The windward face is rime-cold.",
   "integrity_max": 80,
   "crack_range": 130,
   "crack_dps": 18,
@@ -59,6 +59,21 @@
     "feed_id": "glasswheat",
     "hunger_seconds": 16
   },
+  "rime": {
+    "id": "rime_reed",
+    "name": "Rime reed",
+    "climate": "rime-cold",
+    "grow_seconds": 15,
+    "yield_id": "rime_reed",
+    "yield_name": "Rime reed"
+  },
+  "hare": {
+    "id": "rime_hare",
+    "name": "Rime hare",
+    "cost": { "cinder_ore": 1 },
+    "feed_id": "rime_reed",
+    "hunger_seconds": 20
+  },
   "ward": {
     "name": "Lamp ward",
     "cost": { "lamp_lichen": 1 }
@@ -81,6 +96,7 @@
     "claim_core": "Claim Core",
     "ember_kale": "Ember kale",
     "lamp_lichen": "Lamp lichen",
-    "glasswheat": "Glasswheat"
+    "glasswheat": "Glasswheat",
+    "rime_reed": "Rime reed"
   }
 }
