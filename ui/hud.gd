@@ -49,6 +49,11 @@ var zoom_in_button: Button
 var helm_readout: Control
 var cluster
 var hint: Label
+var hail_box: PanelContainer
+var hail_note: Label
+var hail_pay: Button
+var reseat_button: Button
+var helm_rows: Array = []
 
 
 func _ready() -> void:
@@ -63,6 +68,7 @@ func _ready() -> void:
 	_build_pause()
 	_build_dead()
 	_build_options()
+	_build_hail()
 	hint = ThemeKit.label(
 		"W/S thrust   A/D yaw   Q/E strafe   Space gun   LMB inspect   RMB use   MMB orbit   Wheel zoom    Esc pause",
 		12,
@@ -109,6 +115,10 @@ func _fit() -> void:
 		options_box.custom_minimum_size = Vector2(520, 248)
 		options_box.size = Vector2(520, 248)
 		options_box.position = (screen - options_box.size) * 0.5
+	if hail_box != null:
+		hail_box.custom_minimum_size = Vector2(460, 0)
+		hail_box.size = Vector2(460, 156)
+		hail_box.position = Vector2(screen.x - 476, 60)
 	if zoom_out_button != null:
 		zoom_out_button.visible = false
 		zoom_in_button.visible = false
@@ -117,12 +127,12 @@ func _fit() -> void:
 		hint.offset_bottom = -200
 	if log_label != null:
 		log_label.size = Vector2(460, 0)
-		log_label.position = Vector2(12, 58)
+		log_label.position = Vector2(12, 168)
 	if hint != null:
 		hint.visible = false
 	if banner != null:
-		banner.position = Vector2(18, 148)
-		banner.size = Vector2(860, 48)
+		banner.position = Vector2(500, 16)
+		banner.size = Vector2(minf(720, screen.x - 700), 48)
 
 
 func _process(_delta: float) -> void:
@@ -140,7 +150,8 @@ func _process(_delta: float) -> void:
 		if Game.sim.banner != "" and Game.sim.banner_t < 9.0:
 			text = Game.sim.banner
 		banner.text = text
-		banner.visible = text != ""
+		banner.visible = text != "" and not bool(Game.sim.hail_open)
+	_refresh_hail()
 	if not Game.sim.player.alive:
 		dead_box.show()
 		pause_box.hide()
@@ -179,7 +190,7 @@ func _input(event: InputEvent) -> void:
 
 
 func menu_wheel(screen_pos: Vector2, up: bool) -> bool:
-	if _over(options_box, screen_pos) or _over(pause_box, screen_pos) or _over(dead_box, screen_pos):
+	if _over(options_box, screen_pos) or _over(pause_box, screen_pos) or _over(dead_box, screen_pos) or _over(hail_box, screen_pos):
 		return true
 	if not _over(panel, screen_pos):
 		return false
@@ -210,6 +221,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if key == KEY_O:
 		_toggle_options()
+		get_viewport().set_input_as_handled()
+		return
+	if Game.sim != null and bool(Game.sim.hail_open) and key in [KEY_4, KEY_KP_4, KEY_5, KEY_KP_5, KEY_6, KEY_KP_6]:
+		if key in [KEY_4, KEY_KP_4]:
+			Game.sim.answer_hail("submit")
+		elif key in [KEY_5, KEY_KP_5]:
+			Game.sim.answer_hail("pay")
+		else:
+			Game.sim.answer_hail("refuse")
 		get_viewport().set_input_as_handled()
 		return
 	if Game.paused:
@@ -255,13 +275,13 @@ func _scrim() -> StyleBoxFlat:
 func _build_helm() -> void:
 	var readout := PanelContainer.new()
 	helm_readout = readout
-	readout.visible = false
+	readout.visible = true
 	readout.position = Vector2(12, 10)
 	readout.add_theme_stylebox_override("panel", _scrim())
 	readout.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(readout)
 	var box := VBoxContainer.new()
-	box.custom_minimum_size = Vector2(620, 0)
+	box.custom_minimum_size = Vector2(400, 0)
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	readout.add_child(box)
 	helm_name = ThemeKit.label("DARK SECTOR", 13, Color("dfa859"))
@@ -274,8 +294,13 @@ func _build_helm() -> void:
 	box.add_child(helm_zone)
 	box.add_child(helm_cargo)
 	box.add_child(helm_craft)
-	box.add_child(_action_row([["Build", "bay"], ["Hangar", "hangar"], ["Dossier", "dossier"], ["Home", "claim"]]))
-	box.add_child(_action_row([["Heat", "heat"], ["Quests", "quest"], ["Options", "options"]]))
+	var row_a := _action_row([["Build", "bay"], ["Hangar", "hangar"], ["Dossier", "dossier"], ["Home", "claim"]])
+	var row_b := _action_row([["Heat", "heat"], ["Quests", "quest"], ["Options", "options"]])
+	row_a.visible = false
+	row_b.visible = false
+	helm_rows = [row_a, row_b]
+	box.add_child(row_a)
+	box.add_child(row_b)
 	zoom_out_button = ThemeKit.button("Zoom out")
 	zoom_out_button.pressed.connect(_press_zoom.bind(-1.0))
 	zoom_in_button = ThemeKit.button("Zoom in")
@@ -529,13 +554,15 @@ func _refresh_helm() -> void:
 		int(sim.player.max_hp),
 	]
 	var keel := "Keel complaining." if stats.keel_warn else "Keel within tolerance."
-	helm_flight.text = "%d m/s    yaw %.0f°/s    %s    sig %s    %s    %s" % [
+	var shear := _shear_line(sim)
+	helm_flight.text = "%d m/s    yaw %.0f°/s    %s    sig %s    %s    %s%s" % [
 		int(sim.player.vel.length()),
 		stats.yaw_deg,
 		_mass_line(stats),
 		stats.signature_word,
 		keel,
 		zoom_word,
+		shear,
 	]
 	var heat := float(sim.heat.get("vellum_compact", 0.0))
 	helm_zone.text = "%s    Compact heat %s (%.0f)" % [sim.zone_label(zone), HeatWords.word(heat), heat]
@@ -552,7 +579,19 @@ func _refresh_helm() -> void:
 	if log_label.text != recent:
 		log_label.text = recent
 		log_label.size.y = 0
-		log_label.position = Vector2(12, 58)
+		log_label.position = Vector2(12, 168)
+
+
+func _shear_line(sim) -> String:
+	var sheared: Array = sim.player.get("sheared", [])
+	if sheared.is_empty():
+		if float(sim.hail_hold) > 0.05:
+			return "    guns cold %.0fs" % ceil(float(sim.hail_hold))
+		return ""
+	var names: Array = []
+	for module_id in sheared:
+		names.append(str(sim.defs.modules.get(module_id, {}).get("name", module_id)))
+	return "    sheared: %s" % ", ".join(names)
 
 
 func _mass_line(stats: Dictionary) -> String:
@@ -858,6 +897,9 @@ func _build_bay() -> void:
 	install_button = ThemeKit.button("Bolt")
 	install_button.pressed.connect(_on_install)
 	bay_box.add_child(install_button)
+	reseat_button = ThemeKit.button("Reseat sheared parts")
+	reseat_button.pressed.connect(_on_reseat)
+	bay_box.add_child(reseat_button)
 	bay_box.add_child(ThemeKit.label("Bolted means bolted. There is no crane aboard to pull a module off.", 13, Color("8d826c")))
 	bay_box.add_child(ThemeKit.label("The plasma gatherer is fitted. Left-click to look. Right-click a rock, torn plate, or abandoned hull. Fabricated parts stay on the keel.", 13, Color("8d826c")))
 	bay_box.add_child(bay_preview)
@@ -875,9 +917,17 @@ func _refresh_bay_text() -> void:
 	var before := Fit.stats(sim.defs, sim.player)
 	bay_preview.refresh(sim.player)
 	var bolted: Array = []
+	var sheared: Array = sim.player.get("sheared", [])
 	for module_id in sim.player.modules:
-		bolted.append(str(sim.defs.modules[module_id].name))
+		var part := str(sim.defs.modules[module_id].name)
+		if sheared.has(module_id):
+			part += " (sheared)"
+		bolted.append(part)
 	var have := "Bolted: %s." % ", ".join(bolted) if not bolted.is_empty() else "Nothing extra bolted. The silhouette is the yard keel."
+	if reseat_button != null and is_instance_valid(reseat_button):
+		reseat_button.visible = not sheared.is_empty()
+		reseat_button.text = "Reseat sheared parts — %d scrip" % (4 * sheared.size())
+		reseat_button.disabled = int(sim.player.get("scrip", 0)) < 4 * sheared.size()
 	var yard: Array = sim.player.yard
 	if yard.is_empty():
 		bay_detail.text = "%s\nMass %.0f. Yaw %.0f°/s. Power spare %.0f. Cargo %d. Sensor %.0f. Signature %s.\n%s" % [
@@ -1092,6 +1142,63 @@ func _on_install() -> void:
 		return
 	Game.sim.install(str(install_button.get_meta("module_id")))
 	_refresh_bay_text()
+
+
+func _on_reseat() -> void:
+	if Game.sim == null:
+		return
+	Game.sim.reseat()
+	_refresh_bay_text()
+
+
+func _build_hail() -> void:
+	hail_box = PanelContainer.new()
+	hail_box.visible = false
+	hail_box.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.add_child(hail_box)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 8)
+	hail_box.add_child(box)
+	box.add_child(ThemeKit.label("Vellum Compact hail", 18, Color("8eb7ff")))
+	hail_note = ThemeKit.label("", 14, Color("e6d7bf"))
+	hail_note.custom_minimum_size = Vector2(420, 0)
+	box.add_child(hail_note)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	box.add_child(row)
+	var submit := ThemeKit.button("Heave to  (4)")
+	submit.pressed.connect(_answer.bind("submit"))
+	row.add_child(submit)
+	hail_pay = ThemeKit.button("Pay the fine  (5)")
+	hail_pay.pressed.connect(_answer.bind("pay"))
+	row.add_child(hail_pay)
+	var refuse := ThemeKit.button("Refuse  (6)")
+	refuse.pressed.connect(_answer.bind("refuse"))
+	row.add_child(refuse)
+
+
+func _answer(choice: String) -> void:
+	if Game.sim == null:
+		return
+	Game.sim.answer_hail(choice)
+
+
+func _refresh_hail() -> void:
+	if hail_box == null or Game.sim == null:
+		return
+	var open := bool(Game.sim.hail_open) and bool(Game.sim.player.alive)
+	hail_box.visible = open
+	if not open:
+		return
+	var screen := get_viewport().get_visible_rect().size
+	hail_box.size = Vector2(460, 156)
+	hail_box.position = Vector2(screen.x - 476, 60)
+	var fine := int(Game.sim.hail_fine())
+	var purse := int(Game.sim.player.get("scrip", 0))
+	hail_note.text = "Heave to, and the guns stay cold for six seconds. The fine is %d scrip and clears the slate. Refuse, and the cutters fire. Purse %d." % [fine, purse]
+	if hail_pay != null:
+		hail_pay.disabled = purse < fine
+		hail_pay.text = "Pay %d scrip  (5)" % fine
 
 
 func _build_hangar() -> void:

@@ -45,6 +45,9 @@ var banner = ""
 var banner_t = 0.0
 var pdo_alert = false
 var hailed = false
+var hail_open = false
+var hail_refused = false
+var hail_hold = 0.0
 var sfx_queue: Array = []
 var hold_npc = false
 var chart_regions: Array = []
@@ -76,6 +79,9 @@ func new_game(class_id: String) -> void:
 	banner_t = 0.0
 	pdo_alert = false
 	hailed = false
+	hail_open = false
+	hail_refused = false
+	hail_hold = 0.0
 	sfx_queue = []
 	hold_npc = false
 	heat = {"vellum_compact": 0.0, "red_keel": 0.0}
@@ -128,8 +134,126 @@ func install(module_id: String) -> Dictionary:
 	var result = Fit.try_install(defs, player, module_id)
 	say(str(result.reason))
 	if result.ok:
+		_sync_hull(player)
 		sfx("install")
 	return result
+
+
+func hail_fine() -> int:
+	var heat_v := float(heat.get("vellum_compact", 0.0))
+	if heat_v < 1.0:
+		return 12
+	return maxi(12, int(ceil(heat_v * 3.0)))
+
+
+func open_hail(line: String) -> void:
+	if hail_open or hail_refused:
+		return
+	if memory.get("vellum_compact", []).has("killed_patrol"):
+		return
+	if float(heat.get("vellum_compact", 0.0)) >= 40.0:
+		return
+	hail_open = true
+	hailed = true
+	banner = line
+	banner_t = 0.0
+	sfx("hail")
+
+
+func answer_hail(choice: String) -> bool:
+	if not hail_open:
+		return false
+	match choice:
+		"submit":
+			player.vel = Vector2.ZERO
+			hail_hold = 6.0
+			heat["vellum_compact"] = maxf(0.0, float(heat.get("vellum_compact", 0.0)) - 8.0)
+			if float(heat.get("vellum_compact", 0.0)) < 40.0 and not memory.get("vellum_compact", []).has("killed_patrol"):
+				pdo_alert = false
+			hail_open = false
+			banner = "You heave to. The cutter holds fire."
+			banner_t = 0.0
+			say("Guns stay cold for six seconds. The slate drops 8 heat.")
+			return true
+		"pay":
+			var fine := hail_fine()
+			if int(player.get("scrip", 0)) < fine:
+				say("The fine is %d scrip. The purse is short." % fine)
+				return false
+			player.scrip = int(player.get("scrip", 0)) - fine
+			heat["vellum_compact"] = 0.0
+			pdo_alert = false
+			hail_open = false
+			banner = "Fine paid. The lane slate is clear."
+			banner_t = 0.0
+			say("You pay %d scrip. Compact heat is gone. Memory stays." % fine)
+			return true
+		"refuse":
+			hail_refused = true
+			hail_open = false
+			pdo_alert = true
+			Ownership.add_heat(self, "vellum_compact", 12.0, "refused_hail", str(player.agent_id))
+			banner = "Vellum Compact: \"Refusal noted. Cutters are free.\""
+			banner_t = 0.0
+			say("You refuse the hail. The cutters will fire.")
+			return true
+		_:
+			return false
+
+
+func reseat() -> bool:
+	var sheared: Array = player.get("sheared", [])
+	if sheared.is_empty():
+		say("Nothing on the keel is sheared.")
+		return false
+	var cost := 4 * sheared.size()
+	if int(player.get("scrip", 0)) < cost:
+		say("Reseating wants %d scrip. The purse is short." % cost)
+		return false
+	player.scrip = int(player.get("scrip", 0)) - cost
+	var names: Array = []
+	for module_id in sheared:
+		names.append(str(defs.modules.get(module_id, {}).get("name", module_id)))
+	player.sheared = []
+	_sync_hull(player)
+	say("Reseated %s for %d scrip. The parts are live again." % [", ".join(names), cost])
+	sfx("install")
+	return true
+
+
+func _sync_hull(ship: Dictionary) -> void:
+	var fitted := Fit.stats(defs, ship)
+	ship.max_hp = int(fitted.hp_max)
+	if float(ship.hp) > float(ship.max_hp):
+		ship.hp = float(ship.max_hp)
+
+
+func _keel_shear(unit: Dictionary, amount: float) -> void:
+	if str(unit.get("agent_id", "")) != str(player.agent_id):
+		return
+	if float(unit.get("shear_cd", 0.0)) > 0.0:
+		return
+	if amount < 6.0:
+		return
+	var live := Fit.live_modules(unit)
+	if live.is_empty():
+		return
+	var pick := str(live[0])
+	var heaviest := -1.0
+	for module_id in live:
+		var mass := float(defs.modules.get(module_id, {}).get("effects", {}).get("mass", 0.0))
+		if mass > heaviest:
+			heaviest = mass
+			pick = str(module_id)
+	if not unit.has("sheared"):
+		unit.sheared = []
+	unit.sheared.append(pick)
+	unit.shear_cd = 8.0
+	_sync_hull(unit)
+	var part := str(defs.modules.get(pick, {}).get("name", pick))
+	say("Keel-shear. %s is dark. The part stays bolted." % part)
+	banner = "Keel-shear: %s offline." % part
+	banner_t = 0.0
 
 
 func _cool_heat(dt: float) -> void:
@@ -732,7 +856,7 @@ func _pose(ship: Dictionary, dt: float, yaw_rate: float, strafe: float, thrust_o
 
 
 static func gun_style(unit: Dictionary) -> String:
-	var modules: Array = unit.get("modules", [])
+	var modules: Array = Fit.live_modules(unit)
 	if modules.has("shard_lance"):
 		return "lance"
 	if modules.has("coil_cannon"):
@@ -766,6 +890,12 @@ static func is_boss(unit: Dictionary) -> bool:
 
 
 func try_fire(unit: Dictionary, gun: Dictionary) -> bool:
+	if str(unit.get("team", "")) == "captain":
+		if hail_hold > 0.0:
+			say("Guns stay cold while you heave to.")
+			return false
+		if hail_open:
+			answer_hail("refuse")
 	if float(unit.get("fire_cd", 0.0)) > 0.0:
 		return false
 	if gun.is_empty():
@@ -807,6 +937,8 @@ func damage_unit(unit: Dictionary, amount: float, attacker: String, style: Strin
 	unit.hp = float(unit.hp) - amount
 	unit.hurt_cd = 0.4
 	_note_impact(unit, amount, style)
+	if float(unit.hp) > 0.0:
+		_keel_shear(unit, amount)
 	if float(unit.hp) <= 0.0:
 		_kill(unit, attacker, style)
 
@@ -946,6 +1078,9 @@ func to_dict() -> Dictionary:
 		"banner": banner,
 		"pdo_alert": pdo_alert,
 		"hailed": hailed,
+		"hail_open": hail_open,
+		"hail_refused": hail_refused,
+		"hail_hold": hail_hold,
 		"node_stock": PlasmaHarvest.stock_out(self),
 		"runtime_nodes": PlasmaHarvest.runtime_out(self),
 		"works": PlasmaHarvest.works_out(self),
@@ -999,6 +1134,9 @@ func from_dict(data: Dictionary) -> void:
 	banner_t = 0.0
 	pdo_alert = bool(data.get("pdo_alert", false))
 	hailed = bool(data.get("hailed", false))
+	hail_open = bool(data.get("hail_open", false))
+	hail_refused = bool(data.get("hail_refused", false))
+	hail_hold = float(data.get("hail_hold", 0.0))
 	sfx_queue = []
 	hold_npc = false
 	gather = PlasmaHarvest.fresh_gather()
@@ -1012,10 +1150,7 @@ func from_dict(data: Dictionary) -> void:
 	PlasmaHarvest.apply_stock(self, data.get("node_stock", {}))
 	PlasmaHarvest.restore_runtime(self, data.get("runtime_nodes", []))
 	_ensure_fab_slots(player)
-	var fitted := Fit.stats(defs, player)
-	player.max_hp = int(fitted.hp_max)
-	if float(player.hp) > float(player.max_hp):
-		player.hp = float(player.max_hp)
+	_sync_hull(player)
 	ReachLedger.apply(self)
 	_berths_in(data)
 
@@ -1093,6 +1228,8 @@ func _step(dt: float, cmd: Dictionary) -> void:
 func _step_player(dt: float, cmd: Dictionary) -> void:
 	player.fire_cd = maxf(0.0, float(player.fire_cd) - dt)
 	player.hurt_cd = maxf(0.0, float(player.hurt_cd) - dt)
+	player.shear_cd = maxf(0.0, float(player.get("shear_cd", 0.0)) - dt)
+	hail_hold = maxf(0.0, hail_hold - dt)
 	if not bool(player.alive):
 		player.thrusting = false
 		player.pos += player.vel * dt
@@ -1151,6 +1288,8 @@ func _step_npc(actor: Dictionary, dt: float) -> void:
 		if target == null:
 			var ang = time * 0.16 + float(actor.ai.phase)
 			dest = actor.home + Vector2.from_angle(ang) * float(actor.ai.radius)
+		if player.alive and zone_at(player.pos) == "green" and actor.pos.distance_to(player.pos) < 780.0:
+			open_hail("Vellum Compact cutter: \"You are in the green. Stow the guns, pay the fine, or we cut.\"")
 	if target != null:
 		dest = target.pos
 		var dist = actor.pos.distance_to(target.pos)
@@ -1158,13 +1297,10 @@ func _step_npc(actor: Dictionary, dt: float) -> void:
 		var gun: Dictionary = stats.gun
 		var aligned = absf(wrapf((target.pos - actor.pos).angle() - actor.rot, -PI, PI)) < 0.42
 		var heat_v = float(heat.get("vellum_compact", 0.0))
-		var hailing = str(actor.team) == "vellum_compact" and heat_v < 40.0 and not memory.get("vellum_compact", []).has("killed_patrol")
-		if hailing and dist < 780.0 and not bool(actor.ai.get("said_hail", false)):
-			actor.ai.said_hail = true
-			banner = "Vellum Compact cutter: \"You are in the green. Stow the guns.\""
-			banner_t = 0.0
-			sfx("hail")
-		if dist < float(gun.range) and aligned and not hailing:
+		var holding = str(actor.team) == "vellum_compact" and heat_v < 40.0 and not hail_refused and not memory.get("vellum_compact", []).has("killed_patrol")
+		if holding and dist < 780.0 and not hail_open:
+			open_hail("Vellum Compact cutter: \"You are in the green. Stow the guns, pay the fine, or we cut.\"")
+		if dist < float(gun.range) and aligned and not holding:
 			try_fire(actor, gun)
 		if dist < float(gun.range) and dist > 160.0:
 			var weave := sin(time * 1.35 + float(actor.ai.get("phase", 0.0)))
@@ -1396,6 +1532,8 @@ func _blank_ship(class_id: String, ship_name: String, agent_id: String, controll
 		"hp": int(stats.hp_max),
 		"max_hp": int(stats.hp_max),
 		"modules": [],
+		"sheared": [],
+		"shear_cd": 0.0,
 		"cargo": {},
 		"scrip": 0,
 		"yard": [],
@@ -1516,6 +1654,9 @@ func _ship_in(row: Dictionary) -> Dictionary:
 	for key in ship.cargo.keys():
 		ship.cargo[key] = int(ship.cargo[key])
 	ship.scrip = int(ship.get("scrip", 0))
+	if not ship.has("sheared"):
+		ship.sheared = []
+	ship.shear_cd = float(ship.get("shear_cd", 0.0))
 	return ship
 
 

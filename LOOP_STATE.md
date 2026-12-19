@@ -1,7 +1,7 @@
 LOOP STATE
 ==========
 Build: Godot 4.7.2 stable, GL Compatibility
-Slice just completed: Rendered fleet, Hollow Latch and Ashen Reach
+Slice just completed: Keel-shear and Compact hail choices
 Player-visible what works now:
 - The title shows the three keels moored on the near face of Hollow Latch. The colored rings and their lamps stay off that page, and the hulls do not drift or circle. New game picks exactly one keel: Vesper Needle, Anvil Barn, or Kestrel Beak, each shown with its yard piece. Continue log opens the same yard on the saved keel. Fleet register shows all three keels, five individual local ships and seven hangar craft in two views. Next hull cycles through skiffs and cutters. Their agent IDs preserve the same art on wrecks. The eight yard and fabricator parts attach to 3D hulls in flight.
 - Hollow Latch is a three-ring station with a central traffic tower. The docks display installed upgrades. Planets have shaded spherical surfaces; Mire has an orbiting moon and Vellum has tilted rings. Six asteroid surfaces carry removable ore clusters. The bay and homestead display the corresponding goods and upgrades.
@@ -31,10 +31,11 @@ Player-visible what works now:
 - The refinery pours alloy billet (iron and aluminum), circuit lace (copper and gold), and hull resin (wreck plate and aluminum). A pour takes time, one job runs at a time, and a half-finished pour survives the log.
 - Shard Lance and Composite Belt are the synthetic weapon and armor. They take the same hardpoints as the raw parts and do not come off.
 - The boat yard lays a Pathfinder (exploration ship) and a Prospector (belt drone). The pathfinder seals an open dossier or marks the richest rock. The prospector cuts one unit off a meteor in range and brings it home. A full rack refuses another hull. A lost boat can be rebuilt onto the same rack.
+- A hit that takes at least 6 hull shears the heaviest live module, then the keel holds for 8 seconds before another shear. The part stays bolted and its effects go dark, including a weapon bonus. The hull gun numbers are unchanged. The module ring reads OFF, and the bay reseats each sheared part for 4 scrip. A sheared keel survives the log.
+- A Vellum Compact cutter in the green lane hails. Heave to (4) stops the keel, drops 8 heat, and keeps the guns cold for six seconds. Pay the fine (5) at 3 scrip a heat point, at least 12, and the slate clears. Refuse (6), or fire while the hail is open, and the cutters shoot. The helm readout is back on the flight view.
 What is next (ordered):
-1. Keel-shear that can disable a module in combat.
-2. PDO hail choices: submit, pay the fine, or refuse.
-3. A third climate still on this stake, before any new system.
+1. A third climate still on this stake, before any new system.
+2. Keep the previous slices working. Gun damage is unchanged.
 Blocked by:
 - Nothing in this repo blocks the next slice. Multiplayer is not required; heat, wrecks, and claim ownership already use agent ids.
 Open design decisions (max 5):

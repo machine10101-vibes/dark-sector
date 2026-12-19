@@ -38,12 +38,14 @@ func read(sim) -> void:
 		var spec: Dictionary = sim.defs.modules.get(module_id, {})
 		var shape := str(spec.get("shape", ""))
 		var art := Silhouette.fitting_id(sim.player.class_id, shape)
+		var sheared: Array = sim.player.get("sheared", [])
 		modules.append({
 			"id": str(module_id),
 			"name": str(spec.get("name", module_id)),
 			"value": _module_value(spec),
 			"shape": shape,
 			"texture": Silhouette.texture(art) if Silhouette.catalog.has(art) else null,
+			"sheared": sheared.has(module_id),
 		})
 	cargo = []
 	for goods_id in sim.player.cargo.keys():
@@ -143,7 +145,11 @@ func _draw() -> void:
 	_chip(Rect2(dial.position.x + 4, dial.end.y - 8, 52, 20), "Build", "bay", "")
 	_chip(Rect2(dial.end.x - 54, dial.end.y - 8, 52, 20), "Hangar", "hangar", "")
 	var modules_at := Vector2(dial.end.x + 28, 28)
-	_caption(modules_at + Vector2(0, -20), "Modules")
+	var sheared_n := 0
+	for spec in modules:
+		if bool(spec.get("sheared", false)):
+			sheared_n += 1
+	_caption(modules_at + Vector2(0, -20), "Modules · shear" if sheared_n > 0 else "Modules")
 	_modules(modules_at)
 	var hold_at := Vector2(modules_at.x + 248, 28)
 	_caption(hold_at + Vector2(0, -20), "Inventory")
@@ -217,17 +223,20 @@ func _modules(origin: Vector2) -> void:
 		var rect := Rect2(origin + Vector2(col * 58, row * 62), Vector2(52, 52))
 		var center := rect.get_center()
 		draw_circle(center, 24, Color("12161e"))
-		var ring := Color("ff5a4a") if i < modules.size() and hull_frac < 0.35 else Color("9aa3b0")
-		draw_arc(center, 24, 0, TAU, 40, ring, 1.5, true)
+		var dark := i < modules.size() and bool(modules[i].get("sheared", false))
+		var ring := Color("ff5a4a") if dark or (i < modules.size() and hull_frac < 0.35) else Color("9aa3b0")
+		draw_arc(center, 24, 0, TAU, 40, ring, 2.2 if dark else 1.5, true)
+		if dark:
+			draw_line(center + Vector2(-14, -14), center + Vector2(14, 14), Color("ff5a4a"), 1.6, true)
 		if i < modules.size():
 			var spec: Dictionary = modules[i]
 			var image: Texture2D = spec.texture
 			if image != null:
 				_module_icon(center - Vector2(0, 3), spec.shape, image)
-			var value := str(spec.value)
+			var value := "OFF" if dark else str(spec.value)
 			if value != "":
 				draw_rect(Rect2(center + Vector2(-13, 12), Vector2(26, 14)), Color("12161e"))
-				draw_string(font, center + Vector2(-13, 22), value, HORIZONTAL_ALIGNMENT_CENTER, 26, 11, Color("e6d7bf"))
+				draw_string(font, center + Vector2(-13, 22), value, HORIZONTAL_ALIGNMENT_CENTER, 26, 11, Color("ff8a78") if dark else Color("e6d7bf"))
 			slots.append({"rect": rect, "action": "bay", "id": str(spec.id)})
 
 

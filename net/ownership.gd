@@ -26,10 +26,9 @@ static func on_captain_shot(sim, pos: Vector2) -> void:
 		return
 	add_heat(sim, "vellum_compact", 8.0, "fired_in_green_lane", sim.player.agent_id)
 	sim.pdo_alert = true
-	if not sim.hailed:
-		sim.hailed = true
-		sim.banner = "Vellum Compact: \"Guns in the green lane. Heave to, or we cut.\""
-		sim.banner_t = 0.0
-		sim.sfx("hail")
+	if sim.hail_open:
+		sim.answer_hail("refuse")
+	elif not sim.hail_refused:
+		sim.open_hail("Vellum Compact: \"Guns in the green lane. Heave to, pay the fine, or we cut.\"")
 	else:
 		sim.say("Compact slate marks another shot in the green lane.")
