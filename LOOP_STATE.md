@@ -1,7 +1,7 @@
 LOOP STATE
 ==========
 Build: Godot 4.7.2 stable, GL Compatibility
-Slice just completed: Keel-shear and Compact hail choices
+Slice just completed: Generated Latch contracts
 Player-visible what works now:
 - The title shows the three keels moored on the near face of Hollow Latch. The colored rings and their lamps stay off that page, and the hulls do not drift or circle. New game picks exactly one keel: Vesper Needle, Anvil Barn, or Kestrel Beak, each shown with its yard piece. Continue log opens the same yard on the saved keel. Fleet register shows all three keels, five individual local ships and seven hangar craft in two views. Next hull cycles through skiffs and cutters. Their agent IDs preserve the same art on wrecks. The eight yard and fabricator parts attach to 3D hulls in flight.
 - Hollow Latch is a three-ring station with a central traffic tower. The docks display installed upgrades. Planets have shaded spherical surfaces; Mire has an orbiting moon and Vellum has tilted rings. Six asteroid surfaces carry removable ore clusters. The bay and homestead display the corresponding goods and upgrades.
@@ -33,10 +33,11 @@ Player-visible what works now:
 - The boat yard lays a Pathfinder (exploration ship) and a Prospector (belt drone). The pathfinder seals an open dossier or marks the richest rock. The prospector cuts one unit off a meteor in range and brings it home. A full rack refuses another hull. A lost boat can be rebuilt onto the same rack.
 - A hit that takes at least 6 hull shears the heaviest live module, then the keel holds for 8 seconds before another shear. The part stays bolted and its effects go dark, including a weapon bonus. The hull gun numbers are unchanged. The module ring reads OFF, and the bay reseats each sheared part for 4 scrip. A sheared keel survives the log.
 - A Vellum Compact cutter in the green lane hails. Heave to (4) stops the keel, drops 8 heat, and keeps the guns cold for six seconds. Pay the fine (5) at 3 scrip a heat point, at least 12, and the slate clears. Refuse (6), or fire while the hail is open, and the cutters shoot. The helm readout is back on the flight view.
-- The windward face of the ash dome is rime-cold. Rime reed grows there. A rime hare eats the reed and dies if unfed. A freeze pauses her. The Rime Tally pays 32 scrip and a Rime mark after that reed is sold at the Latch. The homestead board names each climate, the crop timer, and each animal's hunger. The helm log keeps the two newest lines.
+- The windward face of the ash dome is rime-cold. Rime reed grows there. A rime hare eats the reed and dies if unfed. A freeze pauses her. The Rime Tally pays 32 scrip and a Rime mark after that reed is sold at the Latch. The homestead board names each climate, the crop timer, and each animal's hunger. The helm log keeps the two newest lines, and it sits below the flight readout.
+- Hollow Latch posts one generated contract at a time. Quests shows the board above the charter list: a scan of an ore belt (left-click the rocks, 18 scrip), a burn of 2 Red Keel hulls (22 scrip), or a haul of 3 iron, aluminum, copper, or gold (16 scrip, the ore leaves the hold). Take it and turn it in inside the Latch. Leave it and the board posts the next one. The offer is seeded, an open contract survives the log, and a contract mark does not paint over a quest beacon. The helm names the open count. Gun damage is unchanged.
 What is next (ordered):
 1. Keep the previous slices working. Gun damage is unchanged.
-2. No new star system until this stake's climates stay playable.
+2. No new star system until this stake's climates and the Latch contract board stay playable.
 Blocked by:
 - Nothing in this repo blocks the next slice. Multiplayer is not required; heat, wrecks, and claim ownership already use agent ids.
 Open design decisions (max 5):
@@ -75,6 +76,7 @@ Files touched:
 - world/sector_view.gd
 - factions/heat.gd
 - quests/log.gd
+- quests/contracts.gd
 - claims/pocket.gd
 - net/ownership.gd
 - ui/theme_kit.gd
@@ -85,5 +87,6 @@ Files touched:
 - tests/slice5_claim.gd
 - tests/slice_harvest.gd
 - tests/origin_quests.gd
+- tests/latch_contract.gd
 - world/plasma_harvest.gd
 - world/body_render.gd

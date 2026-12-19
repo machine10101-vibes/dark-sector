@@ -29,6 +29,7 @@ Godot 4.7, windowed, GL Compatibility. One pass is enough if each line is actual
 24. **Shear and the hail.** Bolt the yard part, then take a heavy hit. The heaviest live module reads OFF on the module ring, the helm names it, and that part's bonus is gone. The hull gun number is the same. Bay: Reseat spends 4 scrip and the part comes back. Fly into the green lane until a Compact cutter is close. The hail card offers Heave to, Pay the fine, and Refuse. Heave to stops the keel and the gun stays cold for a few seconds. Pay drops the fine from the purse and clears Compact heat. On a fresh hail, Refuse, and the cutter fires. Write the log with a sheared part, Continue, and the part is still dark.
 25. **Rime-cold.** On a live stake with the dome up, open Home. The board names Cinder-heat, Ash-shade, Kiln-glass, and Rime-cold. Sow rime reed. The windward face shows a pale stand, and the board counts down. Take the reed aboard and sell it inside the Latch. Quests pays The Rime Tally: 32 scrip and a Rime mark. Stock a rime hare and feed her reed before the hunger line. Leave her unfed and the board says she died. Write the log and Continue: the reed and the hare are still there.
 26. **Ten tighter tools.** Bolt the cargo blister: the yard names the new hold, and the overloaded keel thrusts slower. Open Heat in the dark: the card names a faster cool than the Latch. Tab a contact: the lock names how many shots drop that hull, and which contact this is. Sell iron, wait at the Latch, and watch the quote ease back. A fat planetary seam (five or more left) gives the drone two crates and one heat line. Fill the hold to one free slot and send a prospector at a rich rock: one cut comes home. Recall a probe: the line names the unfinished survey. Feed a hen who is still full: she eats, and the line says she was not hungry yet. Send a pathfinder while a charter mark is up: the mark stays, and she still names the rock.
+27. **Latch contract.** Inside Hollow Latch, open Quests. The Latch contract sits above the charter list and names a scan, a burn, or a haul, with a bar and the pay. Take the contract. The helm names the count. A scan wants left-clicks on rocks in the named ore belt. A burn wants two Red Keel kills. A haul wants three of the named ore in the hold. Fly back into the Latch and turn it in. The purse gains the scrip, a haul loses that ore, and the board posts the next contract. Leave a contract and the next one posts without pay. Write the log with a contract open, Continue, and the same contract is still open.
 
 Headless fleet register and selector check (run `godot --headless --path . --import` first on a fresh checkout):
 
@@ -61,3 +62,11 @@ godot --headless --path . --script res://tests/slice1_sim.gd
 ```
 
 Expect `SLICE1 PASS`.
+
+Headless Latch contract check:
+
+```bash
+godot --headless --path . --script res://tests/latch_contract.gd
+```
+
+Expect `LATCH CONTRACT PASS`.

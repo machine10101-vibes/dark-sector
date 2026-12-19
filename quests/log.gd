@@ -50,6 +50,7 @@ static func purse(sim) -> int:
 		if str(sim.quest_flags.get(quest_id, "")) != "done":
 			continue
 		total += int(sim.defs.quests[quest_id].get("reward", {}).get("scrip", 0))
+	total += int(sim.quest_flags.get("contract_scrip", 0))
 	return total
 
 

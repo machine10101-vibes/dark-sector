@@ -51,6 +51,7 @@ var hail_hold = 0.0
 var sfx_queue: Array = []
 var hold_npc = false
 var chart_regions: Array = []
+var contract: Dictionary = {}
 
 
 func _init(defs_in: Dictionary = {}) -> void:
@@ -84,6 +85,7 @@ func new_game(class_id: String) -> void:
 	hail_hold = 0.0
 	sfx_queue = []
 	hold_npc = false
+	contract = {}
 	heat = {"vellum_compact": 0.0, "red_keel": 0.0}
 	memory = {"vellum_compact": [], "red_keel": []}
 	_build_static()
@@ -321,6 +323,8 @@ func interact(pos: Vector2, verb: String) -> void:
 		focus = hit
 		if not hit.is_empty():
 			say(_inspect_line(hit))
+			if str(hit.get("kind", "")) == "node":
+				Contracts.note_scan(self, str(hit.id))
 		return
 	if hit.is_empty():
 		if bool(gather.get("active", false)):
@@ -1087,6 +1091,7 @@ func to_dict() -> Dictionary:
 		"beacon": _beacon_out(),
 		"berths": _berths_out(),
 		"active_berth": active_berth,
+		"contract": _contract_out(),
 	}
 
 
@@ -1124,6 +1129,7 @@ func from_dict(data: Dictionary) -> void:
 	memory = data.memory.duplicate(true)
 	heat_log = data.get("heat_log", []).duplicate(true)
 	quest_flags = data.quest_flags.duplicate(true)
+	contract = _contract_in(data.get("contract", {}))
 	market = data.get("market", {}).duplicate(true)
 	for key in market.keys():
 		market[key] = int(market[key])
@@ -1422,6 +1428,7 @@ func _kill(unit: Dictionary, attacker: String, style: String = "pulse") -> void:
 		if attacker == str(player.agent_id):
 			player.scrip = int(player.get("scrip", 0)) + 4
 			say("The purse posts 4 scrip for %s." % unit.name)
+			Contracts.note_kill(self, unit)
 		for actor in actors:
 			if str(actor.team) == "red_keel" and bool(actor.alive):
 				actor.ai.enraged = true
@@ -1675,6 +1682,25 @@ func _craft_in(row: Dictionary) -> Dictionary:
 	item.battery = float(item.battery)
 	item.rot = float(item.rot)
 	return item
+
+
+func _contract_out() -> Dictionary:
+	var row: Dictionary = contract.duplicate(true)
+	if row.has("mark") and row.mark is Vector2:
+		row.mark = Serde.vec_out(row.mark)
+	return row
+
+
+func _contract_in(raw) -> Dictionary:
+	if typeof(raw) != TYPE_DICTIONARY or raw.is_empty():
+		return {}
+	var row: Dictionary = raw.duplicate(true)
+	if row.has("mark"):
+		row.mark = Serde.vec_in(row.mark)
+	row.progress = int(row.get("progress", 0))
+	row.need = int(row.get("need", 0))
+	row.pay = int(row.get("pay", 0))
+	return row
 
 
 func _beacon_out() -> Dictionary:

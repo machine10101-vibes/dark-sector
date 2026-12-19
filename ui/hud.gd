@@ -32,6 +32,12 @@ var city_buy_buttons: Array = []
 var city_sell_buttons: Array = []
 var claim_status: Label
 var claim_board: Label
+var contract_box: VBoxContainer
+var contract_note: Label
+var contract_bar: ProgressBar
+var contract_accept: Button
+var contract_turn: Button
+var contract_leave: Button
 var claim_buttons: Dictionary = {}
 var fab_buttons: Array = []
 var refine_buttons: Array = []
@@ -92,6 +98,17 @@ func _ready() -> void:
 	call_deferred("_fit")
 
 
+func _place_log() -> void:
+	if log_label == null:
+		return
+	var top := 168.0
+	if helm_readout != null:
+		var tall := maxf(helm_readout.size.y, helm_readout.get_combined_minimum_size().y)
+		if tall > 1.0:
+			top = helm_readout.position.y + tall + 8.0
+	log_label.position = Vector2(12, top)
+
+
 func _fit() -> void:
 	var screen := get_viewport().get_visible_rect().size
 	root.position = Vector2.ZERO
@@ -129,7 +146,7 @@ func _fit() -> void:
 		hint.offset_bottom = -200
 	if log_label != null:
 		log_label.size = Vector2(460, 0)
-		log_label.position = Vector2(12, 168)
+		_place_log()
 	if hint != null:
 		hint.visible = false
 	if banner != null:
@@ -171,6 +188,7 @@ func _process(_delta: float) -> void:
 		panel_body.text = _heat_text()
 	elif panel_kind == "quest":
 		panel_body.text = _quest_text()
+		_refresh_contract()
 	elif panel_kind == "claim":
 		_refresh_claim()
 	elif panel_kind == "bay":
@@ -291,6 +309,7 @@ func _build_helm() -> void:
 	helm_zone = ThemeKit.label("", 14, Color("cbb892"))
 	helm_cargo = ThemeKit.label("", 14, Color("d7e6c8"))
 	helm_craft = ThemeKit.label("", 14, Color("9fd0c8"))
+	helm_craft.custom_minimum_size = Vector2(400, 0)
 	box.add_child(helm_name)
 	box.add_child(helm_flight)
 	box.add_child(helm_zone)
@@ -314,7 +333,7 @@ func _build_helm() -> void:
 	root.add_child(banner)
 	log_label = ThemeKit.label("", 13, Color("c7c4bd"))
 	log_label.add_theme_stylebox_override("normal", _scrim())
-	log_label.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	log_label.grow_vertical = Control.GROW_DIRECTION_END
 	log_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(log_label)
 
@@ -348,6 +367,38 @@ func _build_panel() -> void:
 	inner.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	inner.custom_minimum_size = Vector2(360, 0)
 	scroll.add_child(inner)
+	contract_box = VBoxContainer.new()
+	contract_box.visible = false
+	contract_box.add_theme_constant_override("separation", 6)
+	inner.add_child(contract_box)
+	contract_box.add_child(ThemeKit.label("Latch contract", 16, Color("e7b15a")))
+	contract_note = ThemeKit.label("", 14, Color("d7e6c8"))
+	contract_box.add_child(contract_note)
+	contract_bar = ProgressBar.new()
+	contract_bar.min_value = 0
+	contract_bar.max_value = 1
+	contract_bar.value = 0
+	contract_bar.show_percentage = false
+	contract_bar.custom_minimum_size = Vector2(0, 16)
+	contract_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var track := StyleBoxFlat.new()
+	track.bg_color = Color("2c261c")
+	track.border_color = Color("c4923a")
+	track.set_border_width_all(1)
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = Color("c4923a")
+	contract_bar.add_theme_stylebox_override("background", track)
+	contract_bar.add_theme_stylebox_override("fill", fill)
+	contract_box.add_child(contract_bar)
+	contract_accept = ThemeKit.button("Take the contract")
+	contract_accept.pressed.connect(_contract.bind("accept"))
+	contract_box.add_child(contract_accept)
+	contract_turn = ThemeKit.button("Turn it in")
+	contract_turn.pressed.connect(_contract.bind("turn"))
+	contract_box.add_child(contract_turn)
+	contract_leave = ThemeKit.button("Leave the contract")
+	contract_leave.pressed.connect(_contract.bind("leave"))
+	contract_box.add_child(contract_leave)
 	panel_body = ThemeKit.label("", 14)
 	panel_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	inner.add_child(panel_body)
@@ -569,7 +620,9 @@ func _refresh_helm() -> void:
 	var heat := float(sim.heat.get("vellum_compact", 0.0))
 	helm_zone.text = "%s    Compact heat %s (%.0f)" % [sim.zone_label(zone), HeatWords.word(heat), heat]
 	helm_cargo.text = _cargo_line(sim, stats)
-	helm_craft.text = _craft_line(sim) + _gather_line(sim)
+	var job := Contracts.helm_line(sim)
+	helm_craft.text = _craft_line(sim) + _gather_line(sim) + (("    " + job) if job != "" else "")
+	_place_log()
 	var bits: Array = []
 	for line in sim.lines:
 		if float(line.age) < 18.0:
@@ -581,7 +634,7 @@ func _refresh_helm() -> void:
 	if log_label.text != recent:
 		log_label.text = recent
 		log_label.size.y = 0
-		log_label.position = Vector2(12, 168)
+		_place_log()
 
 
 func _shear_line(sim) -> String:
@@ -691,6 +744,8 @@ func _toggle(kind: String) -> void:
 	panel_body.visible = kind in ["heat", "quest"]
 	if pardon_row != null:
 		pardon_row.visible = kind == "heat"
+	if contract_box != null:
+		contract_box.visible = kind == "quest"
 	bay_box.visible = kind == "bay"
 	hangar_box.visible = kind == "hangar"
 	dossier_box.visible = kind == "dossier"
@@ -713,6 +768,7 @@ func _toggle(kind: String) -> void:
 		"quest":
 			panel_title.text = "Quest log"
 			panel_body.text = _quest_text()
+			_refresh_contract()
 		"claim":
 			panel_title.text = "Homestead"
 			_refresh_claim()
@@ -1318,11 +1374,62 @@ func _pardon(faction_id: String) -> void:
 	panel_body.text = _heat_text()
 
 
+func _refresh_contract() -> void:
+	if contract_note == null or Game.sim == null:
+		return
+	var sim = Game.sim
+	var job: Dictionary = Contracts.offer(sim)
+	var open := str(sim.contract.get("state", "")) == "open"
+	var here := PocketRules.in_pocket(sim)
+	var ready := Contracts.ready(sim)
+	var where := "You are inside Hollow Latch." if here else "Fly into Hollow Latch to take this contract or turn it in."
+	if open and not ready:
+		where = "The contract is still open. %s" % where
+	elif open and ready and not here:
+		where = "The contract is finished. Turn it in inside Hollow Latch."
+	elif open and ready:
+		where = "The contract is finished. Turn it in here."
+	var pay_line := ""
+	if str(job.get("kind", "")) != "haul_ore":
+		pay_line = "\nPays %d scrip." % int(job.get("pay", 0))
+	contract_note.text = "%s\n%s%s\n%s" % [
+		str(job.get("text", "The board is quiet.")),
+		Contracts.progress_line(sim),
+		pay_line,
+		where,
+	]
+	var need := maxi(1, int(job.get("need", 1)))
+	var have := int(job.get("progress", 0))
+	if str(job.get("kind", "")) == "haul_ore":
+		have = int(sim.player.cargo.get(str(job.get("material", "")), 0))
+	contract_bar.max_value = need
+	contract_bar.value = clampi(have, 0, need)
+	contract_accept.text = "Take the contract"
+	contract_turn.text = "Turn it in for %d scrip" % int(job.get("pay", 0))
+	contract_accept.disabled = open or not here
+	contract_turn.disabled = not open or not here or not ready
+	contract_leave.disabled = not open
+
+
+func _contract(action: String) -> void:
+	if Game.sim == null:
+		return
+	match action:
+		"accept":
+			Contracts.accept(Game.sim)
+		"turn":
+			Contracts.turn_in(Game.sim)
+		"leave":
+			Contracts.abandon(Game.sim)
+	panel_body.text = _quest_text()
+	_refresh_contract()
+
+
 func _quest_text() -> String:
 	var blocks: Array = []
 	var kept := QuestLog.purse(Game.sim)
 	if kept > 0:
-		blocks.append("Kept from finished charters: %d scrip." % kept)
+		blocks.append("Kept from finished charters and contracts: %d scrip." % kept)
 	for entry in QuestLog.entries(Game.sim.defs, Game.sim):
 		var objective := str(entry.get("objective", ""))
 		var next_line := "\nNow: %s" % objective if objective != "" else ""
