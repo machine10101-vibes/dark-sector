@@ -6,6 +6,8 @@ const Stage := preload("res://world/flight_stage.gd")
 var cam := Eye.new()
 var stage: Stage
 var pending_click: Array = []
+var press_at := Vector2.INF
+var press_dragged := false
 var font: Font
 var labels: Array[Rect2] = []
 
@@ -51,13 +53,27 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_MIDDLE:
 		cam.orbit(event.relative)
 		get_viewport().set_input_as_handled()
+	elif event is InputEventMouseMotion and press_at != Vector2.INF and event.button_mask & MOUSE_BUTTON_MASK_LEFT:
+		var slack := 14.0 * ScreenKit.view_per_window()
+		if not press_dragged and event.position.distance_to(press_at) > slack:
+			press_dragged = true
+		if press_dragged:
+			cam.orbit(event.relative)
+			get_viewport().set_input_as_handled()
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
+		if not press_dragged and press_at != Vector2.INF and not Game.paused and Game.sim != null and bool(Game.sim.player.alive):
+			pending_click = [cam.pick(event.position, stage.targets), "inspect"]
+			get_viewport().set_input_as_handled()
+		press_at = Vector2.INF
+		press_dragged = false
 	elif event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			_zoom(1.0)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			_zoom(-1.0)
 		elif event.button_index == MOUSE_BUTTON_LEFT and not Game.paused and Game.sim != null and bool(Game.sim.player.alive):
-			pending_click = [cam.pick(event.position, stage.targets), "inspect"]
+			press_at = event.position
+			press_dragged = false
 			get_viewport().set_input_as_handled()
 		elif event.button_index == MOUSE_BUTTON_RIGHT and not Game.paused and Game.sim != null and bool(Game.sim.player.alive):
 			pending_click = [cam.pick(event.position, stage.targets), "use"]
@@ -73,6 +89,15 @@ func _unhandled_input(event: InputEvent) -> void:
 			_zoom(-1.0)
 
 
+func queue_verb(verb: String) -> void:
+	if stage == null or Game.sim == null or Game.paused or not bool(Game.sim.player.alive):
+		return
+	var at := cam.pick(get_viewport().get_mouse_position(), stage.targets)
+	if not Game.sim.focus.is_empty() and Game.sim.focus.has("pos"):
+		at = Game.sim.focus.pos
+	pending_click = [at, verb]
+
+
 func _zoom(direction: float) -> void:
 	var z := Game.zoom
 	# Zooming out takes a longer step so the Reach is a few notches away, not a long scroll.
@@ -86,22 +111,24 @@ func _zoom(direction: float) -> void:
 func _cmd() -> Dictionary:
 	if not Game.sim.player.alive:
 		return {}
-	var rot := 0.0
+	var rot := float(Game.helm.get("rot", 0.0))
 	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
 		rot -= 1.0
 	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
 		rot += 1.0
-	var strafe := 0.0
+	var strafe := float(Game.helm.get("strafe", 0.0))
 	if Input.is_key_pressed(KEY_Q):
 		strafe -= 1.0
 	if Input.is_key_pressed(KEY_E):
 		strafe += 1.0
+	var thrust := 1.0 if (Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)) else float(Game.helm.get("thrust", 0.0))
+	var retro := 1.0 if (Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN)) else float(Game.helm.get("retro", 0.0))
 	var cmd := {
-		"thrust": 1.0 if (Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)) else 0.0,
-		"retro": 1.0 if (Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN)) else 0.0,
-		"rot": rot,
-		"strafe": strafe,
-		"fire": Input.is_key_pressed(KEY_SPACE),
+		"thrust": thrust,
+		"retro": retro,
+		"rot": clampf(rot, -1.0, 1.0),
+		"strafe": clampf(strafe, -1.0, 1.0),
+		"fire": Input.is_key_pressed(KEY_SPACE) or bool(Game.helm.get("fire", false)),
 		"aim": cam.pick(get_viewport().get_mouse_position(), stage.targets),
 	}
 	if pending_click.size() >= 2:

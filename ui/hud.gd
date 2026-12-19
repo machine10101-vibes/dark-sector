@@ -61,6 +61,8 @@ var hail_note: Label
 var hail_pay: Button
 var reseat_button: Button
 var helm_rows: Array = []
+var touch_pad: TouchPad
+var full_button: Button
 
 
 func _ready() -> void:
@@ -91,6 +93,15 @@ func _ready() -> void:
 	hold_button = ThemeKit.button("Hold")
 	hold_button.pressed.connect(_toggle_pause)
 	root.add_child(hold_button)
+	full_button = ThemeKit.button("Full screen")
+	full_button.pressed.connect(_toggle_fullscreen)
+	root.add_child(full_button)
+	touch_pad = TouchPad.new()
+	touch_pad.visible = false
+	touch_pad.launch.connect(_touch_launch)
+	touch_pad.use_focus.connect(_touch_use)
+	touch_pad.zoom.connect(_press_zoom)
+	root.add_child(touch_pad)
 	cluster = preload("res://ui/helm_cluster.gd").new()
 	cluster.command.connect(_on_cluster)
 	root.add_child(cluster)
@@ -123,13 +134,25 @@ func _fit() -> void:
 		panel.size = Vector2(420, cluster.position.y - panel.position.y - 8)
 	if pause_box != null:
 		pause_box.position = screen * 0.5 - Vector2(220, 160)
-		pause_box.size = Vector2(440, 330)
+		pause_box.size = Vector2(440, 390)
 	if dead_box != null:
 		dead_box.position = screen * 0.5 - Vector2(220, 160)
 		dead_box.size = Vector2(440, 330)
 	if hold_button != null:
-		hold_button.position = Vector2(screen.x - 188, 12)
-		hold_button.size = Vector2(172, 40)
+		var finger := ScreenKit.finger() if ScreenKit.wants_touch() else 40.0
+		hold_button.size = Vector2(maxf(172.0, finger * 2.2), maxf(40.0, finger * 0.72))
+		hold_button.position = Vector2(screen.x - hold_button.size.x - 12.0, 12)
+	if full_button != null:
+		full_button.size = hold_button.size if hold_button != null else Vector2(172, 40)
+		full_button.position = Vector2(hold_button.position.x - full_button.size.x - 8.0, 12)
+		full_button.text = ScreenKit.fullscreen_label()
+	if touch_pad != null:
+		var show_touch := ScreenKit.wants_touch()
+		touch_pad.visible = show_touch
+		if show_touch and cluster != null:
+			touch_pad.fit(screen, cluster.position.y)
+		elif not show_touch:
+			touch_pad.clear_helm()
 	if options_box != null:
 		options_box.custom_minimum_size = Vector2(520, 248)
 		options_box.size = Vector2(520, 248)
@@ -158,6 +181,10 @@ func _process(_delta: float) -> void:
 	if Game.mode != "sector" or Game.sim == null:
 		return
 	_refresh_helm()
+	if full_button != null:
+		full_button.text = ScreenKit.fullscreen_label()
+	if touch_pad != null and touch_pad.visible != ScreenKit.wants_touch():
+		_fit()
 	if cluster != null:
 		cluster.read(Game.sim)
 	var want := str(Game.sim.ui_open)
@@ -438,12 +465,15 @@ func _build_pause() -> void:
 	save.pressed.connect(_save)
 	var load := ThemeKit.button("Read the log")
 	load.pressed.connect(_load)
+	var full := ThemeKit.button("Full screen")
+	full.pressed.connect(_toggle_fullscreen)
 	var menu := ThemeKit.button("Leave the Reach")
 	menu.pressed.connect(_menu)
 	var box := pause_box.get_child(0)
 	box.add_child(resume)
 	box.add_child(save)
 	box.add_child(load)
+	box.add_child(full)
 	box.add_child(menu)
 
 
@@ -494,6 +524,24 @@ func _on_cluster(action: String, id: String) -> void:
 			_press_zoom(1.0)
 		_:
 			_toggle(action)
+
+
+func _toggle_fullscreen() -> void:
+	ScreenKit.toggle_fullscreen()
+	if full_button != null:
+		full_button.text = ScreenKit.fullscreen_label()
+
+
+func _touch_launch(def_id: String) -> void:
+	if def_id == "":
+		def_id = _boat_id()
+	_launch(def_id)
+
+
+func _touch_use() -> void:
+	var world := get_parent().get_node_or_null("Sector")
+	if world != null and world.has_method("queue_verb"):
+		world.queue_verb("use")
 
 
 func _press_zoom(direction: float) -> void:

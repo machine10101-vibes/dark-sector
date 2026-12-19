@@ -10,6 +10,8 @@ var paused := false
 var zoom := 0.9
 ## "classic" is the published orbit, chase and tactical rig. "free" is a drag-to-orbit view that zooms out over the Reach.
 var view := "classic"
+## Touch helm. Keyboard flight is merged with this in the sector view.
+var helm := {"thrust": 0.0, "retro": 0.0, "rot": 0.0, "strafe": 0.0, "fire": false}
 
 
 func _ready() -> void:

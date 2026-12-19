@@ -10,6 +10,7 @@ var select_box: Control
 var register: Control
 var chart: Control
 var continue_button: Button
+var full_button: Button
 
 
 var backdrop: Control
@@ -66,6 +67,9 @@ func _ready() -> void:
 	root_box.add_child(chart_button)
 	if not OS.has_feature("web"):
 		root_box.add_child(quit)
+	full_button = ThemeKit.button("Full screen")
+	full_button.pressed.connect(_toggle_fullscreen)
+	root.add_child(full_button)
 	select_box = VBoxContainer.new()
 	select_box.add_theme_constant_override("separation", 8)
 	select_box.visible = false
@@ -110,15 +114,51 @@ func _fit() -> void:
 	backdrop.size = screen
 	root.position = Vector2.ZERO
 	root.size = screen
-	root_box.position = Vector2(screen.x * 0.05, (screen.y - 430.0) * 0.5)
-	root_box.size = Vector2(520, 430)
+	_touch_menu()
+	var menu_h := maxf(430.0, root_box.get_combined_minimum_size().y)
+	var menu_w := screen.x * 0.9 if ScreenKit.wants_touch() else 520.0
+	root_box.position = Vector2(screen.x * 0.05, maxf(24.0, (screen.y - menu_h) * 0.5))
+	root_box.size = Vector2(menu_w, menu_h)
 	select_box.position = Vector2(28, 18)
 	select_box.size = screen - Vector2(56, 32)
 	register.position = Vector2(36, 36)
 	register.size = screen - Vector2(72, 72)
 	chart.position = Vector2(28, 18)
 	chart.size = screen - Vector2(56, 36)
+	if full_button != null:
+		var finger := ScreenKit.finger() if ScreenKit.wants_touch() else 40.0
+		full_button.size = Vector2(maxf(180.0, finger * 2.6), maxf(40.0, finger * 0.72))
+		full_button.position = Vector2(screen.x - full_button.size.x - 16.0, 16.0)
+		full_button.text = ScreenKit.fullscreen_label()
 	backdrop.queue_redraw()
+
+
+func _touch_menu() -> void:
+	if not ScreenKit.wants_touch():
+		return
+	var finger := ScreenKit.finger()
+	for box in [root_box, select_box]:
+		if box == null:
+			continue
+		_touch_branch(box, finger)
+
+
+func _touch_branch(node: Node, finger: float) -> void:
+	if node is Button:
+		var button := node as Button
+		button.custom_minimum_size = Vector2(button.custom_minimum_size.x, finger * 0.78)
+		button.add_theme_font_size_override("font_size", int(finger * 0.28))
+	elif node is Label:
+		var label := node as Label
+		label.add_theme_font_size_override("font_size", int(finger * 0.32))
+	for child in node.get_children():
+		_touch_branch(child, finger)
+
+
+func _toggle_fullscreen() -> void:
+	ScreenKit.toggle_fullscreen()
+	if full_button != null:
+		full_button.text = ScreenKit.fullscreen_label()
 
 
 func show_root() -> void:
