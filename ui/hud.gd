@@ -287,7 +287,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _scrim() -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color("050a16cc")
+	style.bg_color = Color(0.02, 0.07, 0.12, 0.72)
+	style.border_color = Color("3ec8e0")
+	style.set_border_width_all(1)
 	style.set_content_margin_all(7)
 	return style
 
@@ -304,11 +306,11 @@ func _build_helm() -> void:
 	box.custom_minimum_size = Vector2(400, 0)
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	readout.add_child(box)
-	helm_name = ThemeKit.label("DARK SECTOR", 13, Color("dfa859"))
-	helm_flight = ThemeKit.label("", 16, Color("e6d7bf"))
-	helm_zone = ThemeKit.label("", 14, Color("cbb892"))
-	helm_cargo = ThemeKit.label("", 14, Color("d7e6c8"))
-	helm_craft = ThemeKit.label("", 14, Color("9fd0c8"))
+	helm_name = ThemeKit.label("DARK SECTOR", 13, Color("5ad7f0"))
+	helm_flight = ThemeKit.label("", 16, Color("e7f7ff"))
+	helm_zone = ThemeKit.label("", 14, Color("8ec4d4"))
+	helm_cargo = ThemeKit.label("", 14, Color("b7e7f2"))
+	helm_craft = ThemeKit.label("", 14, Color("7ed4e6"))
 	helm_craft.custom_minimum_size = Vector2(400, 0)
 	box.add_child(helm_name)
 	box.add_child(helm_flight)
@@ -328,7 +330,7 @@ func _build_helm() -> void:
 	zoom_in_button.pressed.connect(_press_zoom.bind(1.0))
 	root.add_child(zoom_out_button)
 	root.add_child(zoom_in_button)
-	banner = ThemeKit.label("", 16, Color("e7b15a"))
+	banner = ThemeKit.label("", 16, Color("5ad7f0"))
 	banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(banner)
 	log_label = ThemeKit.label("", 13, Color("c7c4bd"))
@@ -351,7 +353,7 @@ func _build_panel() -> void:
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	box.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	margin.add_child(box)
-	panel_title = ThemeKit.label("", 20, Color("e6d7bf"))
+	panel_title = ThemeKit.label("", 20, Color("e7f7ff"))
 	box.add_child(panel_title)
 	var close := ThemeKit.button("Close")
 	close.pressed.connect(_close_panel)
@@ -371,7 +373,7 @@ func _build_panel() -> void:
 	contract_box.visible = false
 	contract_box.add_theme_constant_override("separation", 6)
 	inner.add_child(contract_box)
-	contract_box.add_child(ThemeKit.label("Latch contract", 16, Color("e7b15a")))
+	contract_box.add_child(ThemeKit.label("Latch contract", 16, Color("5ad7f0")))
 	contract_note = ThemeKit.label("", 14, Color("d7e6c8"))
 	contract_box.add_child(contract_note)
 	contract_bar = ProgressBar.new()
@@ -382,11 +384,11 @@ func _build_panel() -> void:
 	contract_bar.custom_minimum_size = Vector2(0, 16)
 	contract_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var track := StyleBoxFlat.new()
-	track.bg_color = Color("2c261c")
-	track.border_color = Color("c4923a")
+	track.bg_color = Color("0b1c28")
+	track.border_color = Color("3ec8e0")
 	track.set_border_width_all(1)
 	var fill := StyleBoxFlat.new()
-	fill.bg_color = Color("c4923a")
+	fill.bg_color = Color("3ec8e0")
 	contract_bar.add_theme_stylebox_override("background", track)
 	contract_bar.add_theme_stylebox_override("fill", fill)
 	contract_box.add_child(contract_bar)
@@ -505,7 +507,7 @@ func _build_options() -> void:
 	options_box.visible = false
 	options_box.custom_minimum_size = Vector2(520, 260)
 	var box: VBoxContainer = options_box.get_child(0)
-	box.add_child(ThemeKit.label("View", 16, Color("cbb892")))
+	box.add_child(ThemeKit.label("View", 16, Color("8ec4d4")))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	box.add_child(row)
@@ -586,7 +588,7 @@ func _center_card(title: String) -> PanelContainer:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 8)
 	card.add_child(box)
-	box.add_child(ThemeKit.label(title, 22, Color("e6d7bf")))
+	box.add_child(ThemeKit.label(title, 22, Color("e7f7ff")))
 	return card
 
 
@@ -802,9 +804,9 @@ func _goods_button(caption: String, id: String) -> Button:
 func _build_city() -> void:
 	for child in city_box.get_children():
 		child.queue_free()
-	city_note = ThemeKit.label("", 14, Color("cbb892"))
+	city_note = ThemeKit.label("", 14, Color("8ec4d4"))
 	city_box.add_child(city_note)
-	city_box.add_child(ThemeKit.label("Market", 16, Color("e6d7bf")))
+	city_box.add_child(ThemeKit.label("Market", 16, Color("e7f7ff")))
 	city_box.add_child(ThemeKit.label("The deck buys what you carry and sells forge stock at three times the board.", 13, Color("8d826c")))
 	city_buy_buttons = []
 	city_sell_buttons = []
@@ -822,7 +824,7 @@ func _build_city() -> void:
 			sell.pressed.connect(_on_city_sell.bind(str(mat_id)))
 			city_box.add_child(sell)
 			city_sell_buttons.append(sell)
-	city_box.add_child(ThemeKit.label("Forge", 16, Color("e6d7bf")))
+	city_box.add_child(ThemeKit.label("Forge", 16, Color("e7f7ff")))
 	city_box.add_child(ThemeKit.label("Metals from the dark go in. Iron, steel, aluminum, platinum, and titanium come out.", 13, Color("8d826c")))
 	forge_buttons = []
 	if sim != null:
@@ -909,14 +911,14 @@ func _build_bay() -> void:
 	bay_preview.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	bay_preview.custom_minimum_size = Vector2(360, 120)
 	bay_detail = ThemeKit.label("", 14)
-	bay_box.add_child(ThemeKit.label("Spend what is in the hold here. Pour a synthetic, fabricate a part, or lay a boat.", 14, Color("e6d7bf")))
+	bay_box.add_child(ThemeKit.label("Spend what is in the hold here. Pour a synthetic, fabricate a part, or lay a boat.", 14, Color("e7f7ff")))
 	fab_buttons = []
 	refine_buttons = []
 	craft_buttons = []
 	sell_buttons = []
 	chandlery_note = null
 	if sim.defs.has("harvest"):
-		bay_box.add_child(ThemeKit.label("Refinery", 16, Color("e6d7bf")))
+		bay_box.add_child(ThemeKit.label("Refinery", 16, Color("e7f7ff")))
 		bay_box.add_child(ThemeKit.label("Raw stock goes in. A synthetic comes out. One pour at a time.", 13, Color("8d826c")))
 		for recipe in sim.defs.harvest.get("synthetics", []):
 			var pour := _goods_button("Pour", recipe.id)
@@ -924,14 +926,14 @@ func _build_bay() -> void:
 			pour.pressed.connect(_on_refine.bind(str(recipe.id)))
 			bay_box.add_child(pour)
 			refine_buttons.append(pour)
-		bay_box.add_child(ThemeKit.label("Fabricator", 16, Color("e6d7bf")))
+		bay_box.add_child(ThemeKit.label("Fabricator", 16, Color("e7f7ff")))
 		for recipe in sim.defs.harvest.recipes:
 			var button := ThemeKit.button("Fabricate")
 			button.set_meta("recipe_id", str(recipe.id))
 			button.pressed.connect(_on_fabricate.bind(str(recipe.id)))
 			bay_box.add_child(button)
 			fab_buttons.append(button)
-		bay_box.add_child(ThemeKit.label("Boat yard", 16, Color("e6d7bf")))
+		bay_box.add_child(ThemeKit.label("Boat yard", 16, Color("e7f7ff")))
 		bay_box.add_child(ThemeKit.label("A pathfinder ranges ahead. A prospector cuts belt ore and comes home.", 13, Color("8d826c")))
 		for recipe in sim.defs.harvest.get("craft_recipes", []):
 			var lay := ThemeKit.button("Lay")
@@ -939,7 +941,7 @@ func _build_bay() -> void:
 			lay.pressed.connect(_on_lay.bind(str(recipe.craft)))
 			bay_box.add_child(lay)
 			craft_buttons.append(lay)
-		bay_box.add_child(ThemeKit.label("Chandlery", 16, Color("e6d7bf")))
+		bay_box.add_child(ThemeKit.label("Chandlery", 16, Color("e7f7ff")))
 		chandlery_note = ThemeKit.label("", 13, Color("8d826c"))
 		bay_box.add_child(chandlery_note)
 		for mat_id in sim.defs.harvest.get("prices", {}).keys():
@@ -951,7 +953,7 @@ func _build_bay() -> void:
 	var crew_lines: Array = []
 	for person in sim.player.crew:
 		crew_lines.append("%s — %s" % [person.name, person.skill])
-	bay_box.add_child(ThemeKit.label("Crew\n" + "\n".join(crew_lines), 14, Color("cbb892")))
+	bay_box.add_child(ThemeKit.label("Crew\n" + "\n".join(crew_lines), 14, Color("8ec4d4")))
 	install_button = ThemeKit.button("Bolt")
 	install_button.pressed.connect(_on_install)
 	bay_box.add_child(install_button)
@@ -1218,7 +1220,7 @@ func _build_hail() -> void:
 	box.add_theme_constant_override("separation", 8)
 	hail_box.add_child(box)
 	box.add_child(ThemeKit.label("Vellum Compact hail", 18, Color("8eb7ff")))
-	hail_note = ThemeKit.label("", 14, Color("e6d7bf"))
+	hail_note = ThemeKit.label("", 14, Color("e7f7ff"))
 	hail_note.custom_minimum_size = Vector2(420, 0)
 	box.add_child(hail_note)
 	var row := HBoxContainer.new()
@@ -1337,7 +1339,7 @@ func _fill_dossier() -> void:
 			if layers.has(key):
 				known = bool(layers[key].known)
 				text = str(layers[key].text) if known else "sealed"
-			var col := Color("e6d7bf") if known else Color("6d6558")
+			var col := Color("e7f7ff") if known else Color("4d6a78")
 			dossier_box.add_child(ThemeKit.label("%s — %s" % [key, text], 13, col))
 		if bool(dossier.get("complete", false)):
 			var left := int(sim.deposits.get(body.id, 0))
@@ -1488,7 +1490,7 @@ func _build_claim_box(parent: Node) -> void:
 		["take_seed", "Take kale from the vault", "ember_kale"],
 	]:
 		if sections.has(str(spec[0])):
-			claim_box.add_child(ThemeKit.label(str(sections[str(spec[0])]), 15, Color("e7b15a")))
+			claim_box.add_child(ThemeKit.label(str(sections[str(spec[0])]), 15, Color("5ad7f0")))
 		var button := _goods_button(spec[1], spec[2])
 		button.pressed.connect(_claim_act.bind(str(spec[0])))
 		claim_box.add_child(button)

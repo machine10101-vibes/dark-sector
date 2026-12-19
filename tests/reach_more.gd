@@ -138,5 +138,5 @@ func _net() -> void:
 	var before := int(Fit.stats(defs, sim.player).cargo_cap)
 	sim.player.cargo["iron"] = 2
 	check(PlasmaHarvest.fabricate(sim, "hold_net") == "", "the hold net bolts on")
-	check(int(Fit.stats(defs, sim.player).cargo_cap) == before + 6, "the net adds hold")
+	check(int(Fit.stats(defs, sim.player).cargo_cap) == before + 24, "the net adds hold")
 	check(float(Fit.stats(defs, sim.player).gun.damage) == float(defs.ships.anvil.gun.damage), "the net does not change the gun")

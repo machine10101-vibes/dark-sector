@@ -168,9 +168,9 @@ func _draw() -> void:
 	var frozen: bool = sim.claim.get("frozen", false)
 	_label(base, "Hollow Latch" + ("  /  frozen stake" if frozen else ""), 105, Color("d7e6c8"))
 	if sim.defs.system.has("city"):
-		_label(Eye.world(sim.city_pos, -48.0), str(sim.defs.system.city.name), float(sim.defs.system.city.radius), Color("e7b15a"))
+		_label(Eye.world(sim.city_pos, -48.0), str(sim.defs.system.city.name), float(sim.defs.system.city.radius), Color("5ad7f0"))
 		if Game.zoom < 0.45 or cam.mode == "tactical":
-			_ring(sim.city_pos, float(sim.defs.system.city.radius), Color("e7b15a66"))
+			_ring(sim.city_pos, float(sim.defs.system.city.radius), Color("3ec8e066"))
 	for body in sim.planets:
 		_label(Eye.world(body.pos), body.name, body.radius, Color("d5e3fb"))
 	for region in sim.chart_regions:
@@ -180,13 +180,13 @@ func _draw() -> void:
 	if Game.zoom < 0.45 or cam.mode == "tactical":
 		_label(Eye.world(sim.nest_pos), "The Slat — amber", 120, Color("edbc68"))
 		for mark in sim.belt_marks:
-			_label(Eye.world(mark.pos), mark.name, 20, Color("cbb892"))
+			_label(Eye.world(mark.pos), mark.name, 20, Color("8ec4d4"))
 	if sim.beacon.has("pos"):
 		var point := Eye.world(sim.beacon.pos)
 		_progress(point, 12, 1)
 		_label(point, sim.beacon.name + " " + sim.beacon.get("line", ""), 18, Color("f0c27a"))
 	if sim.hover.get("id", "") != sim.focus.get("id", ""):
-		_pointer(sim.hover, Color("cbb892"))
+		_pointer(sim.hover, Color("8ec4d4"))
 	_pointer(sim.focus, Color("ffca7e"))
 	_scale_bar(sim.player.pos)
 
@@ -248,9 +248,9 @@ func _gun_lane(sim) -> void:
 	var stats := Fit.stats(sim.defs, sim.player)
 	var reach := float(stats.gun.range)
 	if Game.zoom > 0.16:
-		_ring(sim.player.pos, reach, Color(0.91, 0.75, 0.42, 0.28))
+			_ring(sim.player.pos, reach, Color(0.24, 0.78, 0.9, 0.32))
 	var nose: Vector2 = sim.player.pos + Vector2.from_angle(sim.player.rot) * 36.0
-	_line(Eye.world(sim.player.pos), Eye.world(nose), Color("e7b15a88"), 1.4)
+	_line(Eye.world(sim.player.pos), Eye.world(nose), Color("5ad7f088"), 1.4)
 	var solved: Dictionary = sim.solution()
 	if float(solved.get("lead_m", 0.0)) > 12.0 and sim.focus.has("pos"):
 		var lead: Vector2 = solved.lead
@@ -396,5 +396,5 @@ func _scale_bar(pos: Vector2) -> void:
 	var metres := unit * (5 if raw >= 5 * unit else 2 if raw >= 2 * unit else 1)
 	var end := get_viewport_rect().size - Vector2(36, 58)
 	var start := end - Vector2(metres * scale_px, 0)
-	draw_polyline(PackedVector2Array([start + Vector2.UP * 6, start, end, end + Vector2.UP * 6]), Color("cbb892"), 1.5)
-	_text(start - Vector2(0, 10), "%d m" % int(metres), Color("cbb892"))
+	draw_polyline(PackedVector2Array([start + Vector2.UP * 6, start, end, end + Vector2.UP * 6]), Color("8ec4d4"), 1.5)
+	_text(start - Vector2(0, 10), "%d m" % int(metres), Color("8ec4d4"))

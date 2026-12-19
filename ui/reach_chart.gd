@@ -346,7 +346,7 @@ func _build_work() -> void:
 	account_button = ThemeKit.button("Save account")
 	account_button.pressed.connect(_save_account)
 	side.add_child(account_button)
-	note = ThemeKit.label("Drag a selected dot to set X and Y. The pale ring is the unsaved edit. Save writes it. Drag empty dark to pan.", 13, Color("cbb892"))
+	note = ThemeKit.label("Drag a selected dot to set X and Y. The pale ring is the unsaved edit. Save writes it. Drag empty dark to pan.", 13, Color("8ec4d4"))
 	side.add_child(note)
 	side.move_child(add_button.get_parent(), 2)
 	side.move_child(remove_button.get_parent(), 3)
@@ -845,7 +845,7 @@ func _line(hint: String, secret: bool) -> LineEdit:
 	node.placeholder_text = hint
 	node.secret = secret
 	node.custom_minimum_size = Vector2(0, 32)
-	node.add_theme_color_override("font_color", Color("e6d7bf"))
+	node.add_theme_color_override("font_color", Color("e7f7ff"))
 	return node
 
 
@@ -861,7 +861,7 @@ func _calm(node: Node) -> void:
 
 func _labeled(title: String, field: Control) -> VBoxContainer:
 	var box := VBoxContainer.new()
-	box.add_child(ThemeKit.label(title, 13, Color("8a7344")))
+	box.add_child(ThemeKit.label(title, 13, Color("5ad7f0")))
 	box.add_child(field)
 	return box
 
@@ -1024,7 +1024,7 @@ class MapTiles extends Control:
 			elif span < 2800.0:
 				label_it = true
 			if label_it:
-				draw_string(ThemeDB.fallback_font, at + Vector2(8, -8), str(row.name), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("e6d7bf"))
+				draw_string(ThemeDB.fallback_font, at + Vector2(8, -8), str(row.name), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("e7f7ff"))
 		if preview_on:
 			var ghost := _screen(preview)
 			draw_arc(ghost, maxf(8.0, _pixels(preview_radius)), 0, TAU, 48, Color("f4ecdf"), 1.6, true)
@@ -1035,7 +1035,7 @@ class MapTiles extends Control:
 			draw_line(at - Vector2(8, 0), at + Vector2(8, 0), Color("f4ecdf"), 1.4)
 			draw_line(at - Vector2(0, 8), at + Vector2(0, 8), Color("f4ecdf"), 1.4)
 		var legend := "Gold world   Green ring is a region   Rust deposit   Blue patrol   Green square is the Latch"
-		draw_string(ThemeDB.fallback_font, Vector2(12, size.y - 16), legend, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("cbb892"))
+		draw_string(ThemeDB.fallback_font, Vector2(12, size.y - 16), legend, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("8ec4d4"))
 
 	func jump(at: Vector2, next_span: float) -> void:
 		center = at

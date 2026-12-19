@@ -47,9 +47,9 @@ func _ready() -> void:
 	root_box.custom_minimum_size = Vector2(520, 280)
 	root_box.add_theme_constant_override("separation", 10)
 	root.add_child(root_box)
-	root_box.add_child(ThemeKit.label("DARK SECTOR", 42, Color("e6d7bf")))
-	root_box.add_child(ThemeKit.label("ASHEN REACH", 16, Color("8a7344")))
-	root_box.add_child(ThemeKit.label("One keel. The Reach is a place, not a menu.", 14, Color("b7ab96")))
+	root_box.add_child(ThemeKit.label("DARK SECTOR", 42, Color("e7f7ff")))
+	root_box.add_child(ThemeKit.label("ASHEN REACH", 16, Color("5ad7f0")))
+	root_box.add_child(ThemeKit.label("One keel. The Reach is a place, not a menu.", 14, Color("8ec4d4")))
 	var new_game := ThemeKit.button("New keel")
 	new_game.pressed.connect(func(): _show_select())
 	continue_button = ThemeKit.button("Continue log")
@@ -70,7 +70,7 @@ func _ready() -> void:
 	select_box.add_theme_constant_override("separation", 8)
 	select_box.visible = false
 	root.add_child(select_box)
-	select_box.add_child(ThemeKit.label("Choose the keel. The other two stay in someone else's yard.", 16, Color("cbb892")))
+	select_box.add_child(ThemeKit.label("Choose the keel. The other two stay in someone else's yard.", 16, Color("8ec4d4")))
 	var spacer := Control.new()
 	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -184,7 +184,7 @@ func _card(class_id: String) -> PanelContainer:
 	box.add_theme_constant_override("separation", 4)
 	card.add_child(box)
 	box.add_child(ThemeKit.label(str(hull.callsign), 22))
-	box.add_child(ThemeKit.label(str(hull.class_name), 13, Color("8a7344")))
+	box.add_child(ThemeKit.label(str(hull.class_name), 13, Color("5ad7f0")))
 	var yard: Array = hull.yard
 	if not yard.is_empty():
 		box.add_child(ThemeKit.label("Yard: " + str(Game.defs.modules[yard[0]].name), 13, Color("9fd0c8")))
@@ -193,7 +193,7 @@ func _card(class_id: String) -> PanelContainer:
 	box.add_child(ThemeKit.label(
 		"Yaw %.0f°/s. Mass %.0f. Hold %d. Signature %s." % [stats.yaw_deg, stats.mass, stats.cargo_cap, stats.signature_word],
 		13,
-		Color("cbb892")
+		Color("8ec4d4")
 	))
 	var craft_bits: Array = []
 	for entry in hull.starting_craft:
@@ -214,5 +214,5 @@ class Backdrop extends Control:
 			draw_rect(Rect2(0, size.y * 0.5, size.x, size.y * 0.5), Color(0.02, 0.03, 0.05, 0.55))
 		else:
 			draw_rect(Rect2(0, 0, minf(560, size.x * 0.46), size.y), Color(0.02, 0.03, 0.05, 0.42))
-		draw_line(Vector2(40, 22), Vector2(size.x - 40, 22), Color("8a7344"), 1.0)
-		draw_line(Vector2(40, size.y - 22), Vector2(size.x - 40, size.y - 22), Color("8a7344"), 1.0)
+		draw_line(Vector2(40, 22), Vector2(size.x - 40, 22), Color("5ad7f0"), 1.0)
+		draw_line(Vector2(40, size.y - 22), Vector2(size.x - 40, size.y - 22), Color("5ad7f0"), 1.0)

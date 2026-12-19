@@ -10,6 +10,8 @@ var callsign := ""
 var lock_line := "No lock. Click a contact or press Tab."
 var modules: Array = []
 var cargo: Array = []
+var cargo_used := 0
+var cargo_cap := 0
 var contacts: Array = []
 var sensor := 980.0
 var facing := 0.0
@@ -48,6 +50,8 @@ func read(sim) -> void:
 			"sheared": sheared.has(module_id),
 		})
 	cargo = []
+	cargo_used = Fit.cargo_used(sim.player)
+	cargo_cap = int(stats.cargo_cap)
 	for goods_id in sim.player.cargo.keys():
 		var count := int(sim.player.cargo[goods_id])
 		if count <= 0:
@@ -136,7 +140,8 @@ func _gui_input(event: InputEvent) -> void:
 
 func _draw() -> void:
 	slots.clear()
-	draw_rect(Rect2(Vector2.ZERO, size), Color(0.035, 0.045, 0.07, 0.94))
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.015, 0.05, 0.08, 0.82))
+	draw_rect(Rect2(Vector2.ZERO, size), Color("3ec8e0"), false, 1.0)
 	var dial := Rect2(8, 28, 150, 150)
 	_dial(dial)
 	_caption(Vector2(dial.position.x, 8), "Ship status")
@@ -152,7 +157,7 @@ func _draw() -> void:
 	_caption(modules_at + Vector2(0, -20), "Modules · shear" if sheared_n > 0 else "Modules")
 	_modules(modules_at)
 	var hold_at := Vector2(modules_at.x + 248, 28)
-	_caption(hold_at + Vector2(0, -20), "Inventory")
+	_caption(hold_at + Vector2(0, -20), "Hold  %d/%d" % [cargo_used, cargo_cap])
 	_inventory(hold_at)
 	var tools := hold_at + Vector2(124, 8)
 	var names := [["Dossier", "dossier"], ["Home", "claim"], ["Heat", "heat"], ["Quests", "quest"], ["Zoom out", "zoom_out"], ["Zoom in", "zoom_in"]]
@@ -165,33 +170,33 @@ func _draw() -> void:
 
 
 func _caption(at: Vector2, text: String) -> void:
-	draw_string(font, at + Vector2(0, 12), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("c5cbd5"))
+	draw_string(font, at + Vector2(0, 12), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("8ec4d4"))
 
 
 func _dial(rect: Rect2) -> void:
 	var center := rect.get_center()
 	var radius := rect.size.x * 0.46
-	draw_circle(center, radius, Color("10141c"))
-	draw_arc(center, radius - 2.0, 0, TAU, 80, Color("d5dbe4"), 7.0, true)
-	var hull_color := Color("e7c56a") if hull_frac > 0.35 else Color("ff6954")
+	draw_circle(center, radius, Color("061018"))
+	draw_arc(center, radius - 2.0, 0, TAU, 80, Color("3ec8e0"), 2.0, true)
+	var hull_color := Color("7ee7ff") if hull_frac > 0.35 else Color("ff6954")
 	draw_arc(center, radius - 11.0, -PI * 0.15, -PI * 0.15 + TAU * 0.72 * hull_frac, 48, hull_color, 5.0, true)
 	draw_arc(center, radius - 11.0, PI * 0.72, PI * 0.72 + 0.7 * power_frac, 16, Color("3ec6e0"), 6.0, true)
-	draw_circle(center, radius * 0.42, Color("1a1408"))
-	draw_arc(center, radius * 0.34, 0, TAU, 40, Color("f0c14a"), 3.0, true)
-	draw_circle(center, 7, Color("f6d56a"))
+	draw_circle(center, radius * 0.42, Color("07141c"))
+	draw_arc(center, radius * 0.34, 0, TAU, 40, Color("5ad7f0"), 2.0, true)
+	draw_circle(center, 7, Color("8aecff"))
 	var text := "%d m/s" % int(speed)
 	var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
-	draw_string(font, center + Vector2(-width * 0.5, radius * 0.72), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("e6d7bf"))
+	draw_string(font, center + Vector2(-width * 0.5, radius * 0.72), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("e7f7ff"))
 	for i in 8:
 		var angle := i * TAU / 8.0
-		draw_line(center + Vector2.from_angle(angle) * 10.0, center + Vector2.from_angle(angle) * (radius * 0.28), Color("e7b15a"), 1.2, true)
+		draw_line(center + Vector2.from_angle(angle) * 10.0, center + Vector2.from_angle(angle) * (radius * 0.28), Color("3ec8e0"), 1.2, true)
 
 
 func _chip(rect: Rect2, text: String, action: String, id: String) -> void:
-	draw_rect(rect, Color("141820"))
-	draw_rect(rect, Color("8a7344"), false, 1.0)
+	draw_rect(rect, Color(0.03, 0.09, 0.14, 0.9))
+	draw_rect(rect, Color("3ec8e0"), false, 1.0)
 	var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
-	draw_string(font, rect.position + Vector2((rect.size.x - width) * 0.5, 15), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("e6d7bf"))
+	draw_string(font, rect.position + Vector2((rect.size.x - width) * 0.5, 15), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("e7f7ff"))
 	slots.append({"rect": rect, "action": action, "id": id})
 
 
@@ -222,9 +227,9 @@ func _modules(origin: Vector2) -> void:
 		var row := int(i / 4.0)
 		var rect := Rect2(origin + Vector2(col * 58, row * 62), Vector2(52, 52))
 		var center := rect.get_center()
-		draw_circle(center, 24, Color("12161e"))
+		draw_circle(center, 24, Color("07141c"))
 		var dark := i < modules.size() and bool(modules[i].get("sheared", false))
-		var ring := Color("ff5a4a") if dark or (i < modules.size() and hull_frac < 0.35) else Color("9aa3b0")
+		var ring := Color("ff5a4a") if dark or (i < modules.size() and hull_frac < 0.35) else Color("3ec8e0")
 		draw_arc(center, 24, 0, TAU, 40, ring, 2.2 if dark else 1.5, true)
 		if dark:
 			draw_line(center + Vector2(-14, -14), center + Vector2(14, 14), Color("ff5a4a"), 1.6, true)
@@ -235,8 +240,8 @@ func _modules(origin: Vector2) -> void:
 				_module_icon(center - Vector2(0, 3), spec.shape, image)
 			var value := "OFF" if dark else str(spec.value)
 			if value != "":
-				draw_rect(Rect2(center + Vector2(-13, 12), Vector2(26, 14)), Color("12161e"))
-				draw_string(font, center + Vector2(-13, 22), value, HORIZONTAL_ALIGNMENT_CENTER, 26, 11, Color("ff8a78") if dark else Color("e6d7bf"))
+				draw_rect(Rect2(center + Vector2(-13, 12), Vector2(26, 14)), Color("07141c"))
+				draw_string(font, center + Vector2(-13, 22), value, HORIZONTAL_ALIGNMENT_CENTER, 26, 11, Color("ff8a78") if dark else Color("e7f7ff"))
 			slots.append({"rect": rect, "action": "bay", "id": str(spec.id)})
 
 
@@ -245,28 +250,28 @@ func _inventory(origin: Vector2) -> void:
 		var col := i % 2
 		var row := int(i / 2.0)
 		var rect := Rect2(origin + Vector2(col * 54, row * 32), Vector2(50, 28))
-		draw_rect(rect, Color("12161e"))
-		draw_rect(rect, Color("3a4250"), false, 1.0)
+		draw_rect(rect, Color("07141c"))
+		draw_rect(rect, Color("2a6d80"), false, 1.0)
 		if i < cargo.size():
 			var stack: Dictionary = cargo[i]
 			var image: Texture2D = stack.texture
 			if image != null:
 				draw_texture_rect(image, Rect2(rect.position + Vector2(2, 4), Vector2(20, 20)), false)
-			draw_string(font, rect.position + Vector2(24, 18), str(int(stack.count)), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("e6d7bf"))
+			draw_string(font, rect.position + Vector2(24, 18), str(int(stack.count)), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("e7f7ff"))
 			slots.append({"rect": rect, "action": "bay", "id": str(stack.id)})
 
 
 func _radar(rect: Rect2) -> void:
 	var center := rect.get_center()
 	var radius := rect.size.x * 0.46
-	draw_circle(center, radius, Color(0.04, 0.06, 0.08, 1.0))
-	draw_arc(center, radius, 0, TAU, 72, Color("c5cbd5"), 2.0, true)
-	draw_arc(center, radius * 0.62, 0, TAU, 48, Color("8a93a0"), 1.0, true)
-	draw_arc(center, radius * 0.32, 0, TAU, 32, Color("8a93a0"), 1.0, true)
+	draw_circle(center, radius, Color(0.02, 0.07, 0.11, 0.92))
+	draw_arc(center, radius, 0, TAU, 72, Color("3ec8e0"), 2.0, true)
+	draw_arc(center, radius * 0.62, 0, TAU, 48, Color("2a6d80"), 1.0, true)
+	draw_arc(center, radius * 0.32, 0, TAU, 32, Color("2a6d80"), 1.0, true)
 	for i in 24:
 		var angle := i * TAU / 24.0
 		var inner := radius - 6.0 if i % 2 == 0 else radius - 3.0
-		var color := Color("e07a3a") if i % 6 == 0 else Color("9aa3b0")
+		var color := Color("8aecff") if i % 6 == 0 else Color("3a7f92")
 		draw_line(center + Vector2.from_angle(angle) * inner, center + Vector2.from_angle(angle) * radius, color, 1.2, true)
 	var bow := Vector2.from_angle(facing - PI * 0.5)
 	draw_colored_polygon(PackedVector2Array([
@@ -274,7 +279,7 @@ func _radar(rect: Rect2) -> void:
 		center + bow.rotated(0.35) * radius * 0.9,
 		center + bow * radius,
 		center + bow.rotated(-0.35) * radius * 0.9,
-	]), Color(0.25, 0.65, 0.85, 0.28))
+	]), Color(0.24, 0.78, 0.9, 0.28))
 	for contact in contacts:
 		var rel: Vector2 = contact.rel
 		var plotted := Vector2(rel.x, rel.y) / sensor * radius
@@ -288,11 +293,11 @@ func _radar(rect: Rect2) -> void:
 			color = Color("9fd0c8")
 		draw_circle(at, 4.0 if bool(contact.locked) else 3.0, color)
 		if bool(contact.locked):
-			draw_arc(at, 7.0, 0, TAU, 16, Color("ffca7e"), 1.4, true)
+			draw_arc(at, 7.0, 0, TAU, 16, Color("8aecff"), 1.4, true)
 		if str(contact.team) != "craft":
 			slots.append({"rect": Rect2(at - Vector2(8, 8), Vector2(16, 16)), "action": "lock", "id": str(contact.id)})
-	draw_circle(center, 2.0, Color("f4ecdf"))
+	draw_circle(center, 2.0, Color("e7f7ff"))
 
 
 func _lock_line() -> void:
-	draw_string(font, Vector2(176, size.y - 6), lock_line, HORIZONTAL_ALIGNMENT_LEFT, size.x - 190, 13, Color("e7b15a"))
+	draw_string(font, Vector2(176, size.y - 6), lock_line, HORIZONTAL_ALIGNMENT_LEFT, size.x - 190, 13, Color("8aecff"))

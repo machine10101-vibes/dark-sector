@@ -19,11 +19,11 @@
     "family": "hull",
     "slot": "Utility",
     "shape": "",
-    "blurb": "A web across the spare utility hardpoint. She carries a little more and does not grow a blister.",
+    "blurb": "A web across the spare utility hardpoint. She carries a deeper hold and does not grow a blister.",
     "effects": {
       "mass": 6,
       "power_draw": 1,
-      "cargo": 6,
+      "cargo": 24,
       "signature": 0.05
     }
   },
@@ -66,7 +66,7 @@
     "effects": {
       "mass": 22,
       "power_draw": 2,
-      "cargo": 18,
+      "cargo": 72,
       "signature": 0.16,
       "radius": 10
     }

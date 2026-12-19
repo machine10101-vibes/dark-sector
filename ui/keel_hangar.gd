@@ -51,7 +51,7 @@ func _ready() -> void:
 	brand.name = "brand"
 	brand.autowrap_mode = TextServer.AUTOWRAP_OFF
 	root.add_child(brand)
-	var sub := ThemeKit.label("Choose a keel", 14, Color("8a7344"))
+	var sub := ThemeKit.label("Choose a keel", 14, Color("5ad7f0"))
 	sub.name = "sub"
 	sub.autowrap_mode = TextServer.AUTOWRAP_OFF
 	root.add_child(sub)
@@ -66,7 +66,7 @@ func _ready() -> void:
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 8)
 	panel.add_child(column)
-	var heading := ThemeKit.label("SHIPS", 13, Color("8a7344"))
+	var heading := ThemeKit.label("SHIPS", 13, Color("5ad7f0"))
 	heading.autowrap_mode = TextServer.AUTOWRAP_OFF
 	column.add_child(heading)
 	list = VBoxContainer.new()
@@ -85,7 +85,7 @@ func _ready() -> void:
 	callsign.autowrap_mode = TextServer.AUTOWRAP_OFF
 	callsign.custom_minimum_size = Vector2(480, 40)
 	enter.add_child(callsign)
-	detail = ThemeKit.label("", 14, Color("e7c56a"))
+	detail = ThemeKit.label("", 14, Color("8aecff"))
 	detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	detail.autowrap_mode = TextServer.AUTOWRAP_OFF
 	detail.custom_minimum_size = Vector2(480, 20)
@@ -195,7 +195,7 @@ func _shade(node: Control) -> void:
 func _row_style(on: bool) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
 	box.bg_color = Color("24301f") if on else Color("121820")
-	box.border_color = Color("e7c56a") if on else Color("5c5344")
+	box.border_color = Color("5ad7f0") if on else Color("2a5d6c")
 	box.set_border_width_all(2 if on else 1)
 	box.content_margin_left = 8
 	box.content_margin_right = 8
