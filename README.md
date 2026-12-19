@@ -24,6 +24,8 @@ godot --headless --path . --script res://tests/reach_more.gd
 godot --headless --path . --script res://tests/reach_end.gd
 godot --headless --path . --script res://tests/reach_tune.gd
 godot --headless --path . --script res://tests/flight_feel.gd
+godot --headless --path . --script res://tests/salvo.gd
+godot --headless --path . --script res://tests/battle_view.gd
 ```
 
 The log is `user://dark_sector_save.json` (on Linux, under the Godot app-userdata folder for “Dark Sector”). In the browser build that same path is the origin’s IndexedDB, so Continue log stays on this machine.
@@ -66,6 +68,21 @@ Append IDs to `bake.py` (e.g. `vesper mast`) or `sky.py` (e.g. `rocks vellum rin
 For fitting changes, pass the same IDs to `bake.py` and `flight.py`. The Needle uses `plate` and `composite`; the other belt profiles add `anvil_` or `kestrel_` to those IDs. `Silhouette.mount()` places the same design in flight and in the overhead preview. After importing, `tests/upgrade_fit.gd` checks hull contact, clearance between upgrades, matching preview bounds, HUD art and exhaust seats on each playable hull.
 
 `latch.py` and `resources.py` use the fleet lighting rig for the orbital hub, dock upgrades, cargo and salvage. `sky.py` generates the nebula, Ash Lamp, planetary relief and six asteroid surfaces. Run it with `surfaces` to regenerate just the spherical texture maps. `world/flight_stage.gd` places the planets, Vellum's tilted rings and seeded ore clusters that shrink as stock is mined. No art data goes into saves.
+
+## Combat
+
+Choose **Quick duel** to fly Beak against Violet Fang without touching the campaign log. In the campaign, **Combat** (`C`) switches from instruments to combat view; **Helm** (`C`) restores inspection, cargo, craft and camera controls. The combat camera follows the fight. Your heading and aim are independent. Keep moving even when you fire.
+
+Choose a weapon on the lower right or press its number. Aim anywhere in space with the mouse or drag a finger; release to fire. Right-click or Esc cancels a special weapon. After launch the battery returns to Pivot.
+
+| Weapon | Action |
+|---|---|
+| 1 · Pivot | Hold to fire the fitted gun toward the pointer. Space still fires straight ahead. |
+| 2 · Broadside | Place a sweeping line of six missiles across a flight path. |
+| 3 · Starfall | Place six missiles in a tight cluster. Aim ahead: the solid marker stays fixed even if the ship moves. |
+| 4 · Arc | Hold to charge for up to 1.15 s. Release to hit the first hull along the beam. |
+
+Tab cycles locks. **Aegis** (`F`) covers the forward 120° for 2.2 seconds. Turn into incoming fire before it hits, or **Boost** (Shift) out of the marked area. Boost follows your thrust, retro or strafe input; with no input it pushes forward. On a phone, use the stick to steer and the arrows to strafe. Each ability has its own recharge meter.
 
 ## Helm
 

@@ -1,8 +1,9 @@
 LOOP STATE
 ==========
 Build: Godot 4.7.2 stable, GL Compatibility
-Slice just completed: Deeper holds and the cyan helm
+Slice just completed: Click-to-place batteries and Quick duel
 Player-visible what works now:
+- Quick duel starts a separate fight against Violet Fang. Rematch or leave without changing the campaign save. Combat [C] on a campaign helm opens the same controls and adaptive camera. The four batteries are Pivot, Broadside, Starfall, and Arc. The two missile patterns resolve in world coordinates with travel time and splash damage. Aegis blocks frontal fire; Boost moves along the chosen course. Shields, missiles, cooldowns and damage survive a campaign save. The stock guns remain 5/4/9.
 - The title shows the three keels moored on the near face of Hollow Latch. The colored rings and their lamps stay off that page, and the hulls do not drift or circle. New game picks exactly one keel: Vesper Needle, Anvil Barn, or Kestrel Beak, each shown with its yard piece. Continue log opens the same yard on the saved keel. Fleet register shows all three keels, five individual local ships and seven hangar craft in two views. Next hull cycles through skiffs and cutters. Their agent IDs preserve the same art on wrecks. The eight yard and fabricator parts attach to 3D hulls in flight.
 - Hollow Latch is a three-ring station with a central traffic tower. The docks display installed upgrades. Planets have shaded spherical surfaces; Mire has an orbiting moon and Vellum has tilted rings. Six asteroid surfaces carry removable ore clusters. The bay and homestead display the corresponding goods and upgrades.
 - Ashen Reach is one 3D system: Ash Lamp, Cinder, Mire, Vellum, the Slat, Hollow Latch, a Vellum Compact patrol, and a Red Keel pack. Green, amber, and dark rule layers share a flight plane.
