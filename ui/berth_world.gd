@@ -35,15 +35,19 @@ func _ready() -> void:
 
 func set_mode(next: String) -> void:
 	mode = next
+	hub.visible = mode != "select"
 	hub.position = Vector3.ZERO
 	hub.scale = Vector3.ONE * 1.35
+	if planet != null:
+		planet.position = Vector3(92, 28, -160) if mode == "title" else Vector3(-78, 22, -120)
 	if mode == "title":
+		hub.position = Vector3(24, 6.4, 0)
 		_moor_title()
 		_refit(hulls.kestrel, _signature("kestrel"))
 	elif mode == "select":
-		var seats := {"vesper": -15.0, "anvil": 0.0, "kestrel": 15.0}
+		var seats := {"vesper": -11.2, "anvil": 0.0, "kestrel": 11.2}
 		for id in HULLS:
-			_seat(id, Vector3(seats[id], 8.0, 2.0), 11.0, true)
+			_seat(id, Vector3(seats[id], 11.6, 0.0), 12.4, true)
 			_refit(hulls[id], _signature(id))
 		hub.position = Vector3(0, 36, -120)
 		hub.scale = Vector3.ONE * 0.42
@@ -89,6 +93,7 @@ func _process(delta: float) -> void:
 	if beacon != null:
 		beacon.visible = dress
 	if planet != null:
+		planet.visible = mode != "select"
 		planet.rotation.y = t * 0.05
 	for chunk in debris:
 		var ang := t * float(chunk.speed) + float(chunk.phase)
@@ -101,8 +106,7 @@ func _process(delta: float) -> void:
 		var lap := t * 0.22
 		traffic.visible = mode != "title"
 		if mode == "select":
-			traffic.position = Vector3(28.0, 15.0 + sin(t * 0.8) * 0.8, -22.0)
-			traffic.rotation.y = -0.4
+			traffic.visible = false
 		else:
 			traffic.position = Vector3(sin(lap) * 36.0, 8.0 + sin(t * 0.8) * 1.4, cos(lap) * 22.0 - 6.0)
 			traffic.rotation.y = lap + PI * 0.5
@@ -134,16 +138,24 @@ func _process(delta: float) -> void:
 
 func _frame() -> void:
 	var drift := sin(clock * 0.17) * 1.6
+	camera.keep_aspect = Camera3D.KEEP_HEIGHT
 	if mode == "title":
 		var face := latch_half.z * hub.scale.z
 		var sway := sin(clock * 0.1) * 2.5
-		camera.fov = 50
-		camera.position = Vector3(12.0 + sway, 13.0, face + 54.0)
-		camera.look_at(Vector3(16.0, 4.5, 18.0))
+		camera.fov = 44
+		camera.position = Vector3(10.0 + sway, 15.5, face + 76.0)
+		camera.look_at(Vector3(30.0, 7.6, 4.0))
 	elif mode == "select":
-		camera.fov = 42
-		camera.position = Vector3(drift, 6.2, 36.0)
-		camera.look_at(Vector3(0, 6.4, 0.0))
+		var view := get_viewport().get_visible_rect().size
+		if view.y > view.x:
+			camera.keep_aspect = Camera3D.KEEP_WIDTH
+			camera.fov = 48
+			camera.position = Vector3(drift * 0.3, 15.2, 42.0)
+			camera.look_at(Vector3(0, 8.0, 0.0))
+		else:
+			camera.fov = 36
+			camera.position = Vector3(drift * 0.4, 14.8, 41.0)
+			camera.look_at(Vector3(0, 6.4, 0.0))
 	else:
 		camera.fov = 34
 		camera.position = Vector3(-11.0 + drift * 0.25, 4.8, 16.0)
@@ -153,17 +165,17 @@ func _frame() -> void:
 func _moor_title() -> void:
 	var face := latch_half.z * hub.scale.z
 	var slips := {
-		"vesper": Vector2(-4.0, 5.0),
-		"anvil": Vector2(16.0, 4.2),
-		"kestrel": Vector2(34.0, 5.0),
+		"vesper": Vector2(2.0, 6.2),
+		"anvil": Vector2(18.0, 5.4),
+		"kestrel": Vector2(34.0, 6.2),
 	}
-	var lengths := {"vesper": 26.0, "anvil": 30.0, "kestrel": 26.0}
+	var lengths := {"vesper": 20.0, "anvil": 23.0, "kestrel": 20.0}
 	for id in HULLS:
 		var slip: Vector2 = slips[id]
 		_seat(id, Vector3.ZERO, float(lengths[id]), true)
 		var hull: MeshInstance3D = hulls[id].hull
 		var half_z := hull.mesh.get_aabb().size.z * absf(hull.scale.z) * 0.5
-		hulls[id].base = Vector3(slip.x, slip.y, face + half_z * 0.35)
+		hulls[id].base = hub.position + Vector3(slip.x, slip.y, face + half_z * 0.35)
 		hulls[id].moor = Vector3.ZERO
 
 

@@ -39,7 +39,62 @@ static func build() -> Theme:
 	panel.content_margin_top = 12
 	panel.content_margin_bottom = 12
 	theme.set_stylebox("panel", "PanelContainer", panel)
+	var field := StyleBoxFlat.new()
+	field.bg_color = Color(0.015, 0.05, 0.08, 0.92)
+	field.border_color = Color("2f8ea3")
+	field.set_border_width_all(1)
+	field.content_margin_left = 12
+	field.content_margin_right = 12
+	field.content_margin_top = 8
+	field.content_margin_bottom = 8
+	theme.set_stylebox("normal", "LineEdit", field)
+	theme.set_stylebox("focus", "LineEdit", field)
 	return theme
+
+
+static func glass() -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color(0.015, 0.045, 0.07, 0.88)
+	box.border_color = Color("3ec8e0")
+	box.set_border_width_all(1)
+	box.content_margin_left = 18
+	box.content_margin_right = 18
+	box.content_margin_top = 16
+	box.content_margin_bottom = 16
+	return box
+
+
+static func card(accent: Color = Color("3ec8e0")) -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color(0.02, 0.07, 0.11, 0.92)
+	box.border_color = accent
+	box.set_border_width_all(1)
+	box.content_margin_left = 10
+	box.content_margin_right = 10
+	box.content_margin_top = 8
+	box.content_margin_bottom = 10
+	return box
+
+
+static func primary(text: String) -> Button:
+	var node := button(text)
+	var normal := StyleBoxFlat.new()
+	normal.bg_color = Color(0.08, 0.42, 0.52, 0.96)
+	normal.border_color = Color("b7f4ff")
+	normal.set_border_width_all(1)
+	normal.content_margin_left = 12
+	normal.content_margin_right = 12
+	normal.content_margin_top = 10
+	normal.content_margin_bottom = 10
+	var hover := normal.duplicate() as StyleBoxFlat
+	hover.bg_color = Color(0.12, 0.55, 0.66, 0.98)
+	var pressed := normal.duplicate() as StyleBoxFlat
+	pressed.bg_color = Color(0.05, 0.3, 0.38, 0.98)
+	node.add_theme_stylebox_override("normal", normal)
+	node.add_theme_stylebox_override("hover", hover)
+	node.add_theme_stylebox_override("pressed", pressed)
+	node.add_theme_color_override("font_color", Color("f4fdff"))
+	return node
 
 
 static func label(text: String, size: int = 15, color: Color = Color("e7f7ff")) -> Label:

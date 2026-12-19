@@ -14,6 +14,15 @@ func _check(ok: bool, message: String) -> void:
 		failures += 1
 
 
+func _has_button(node: Node, caption: String) -> bool:
+	if node is Button and str(node.text) == caption:
+		return true
+	for child in node.get_children():
+		if _has_button(child, caption):
+			return true
+	return false
+
+
 func _settle() -> void:
 	for i in 5:
 		await process_frame
@@ -95,11 +104,7 @@ func _run() -> void:
 			_check(register.variant == 0, "Hull selector must wrap")
 	register.closed.emit()
 	_check(menu.root_box.visible and not register.visible, "Back must return to the menu")
-	var chart_button := false
-	for child in menu.root_box.get_children():
-		if child is Button and str(child.text) == "Reach chart":
-			chart_button = true
-	_check(chart_button and menu.chart != null, "Reach chart is on the menu")
+	_check(_has_button(menu.root_box, "Reach chart") and menu.chart != null, "Reach chart is on the menu")
 	menu._show_select()
 	await _settle()
 	_check(root.get_visible_rect().encloses(menu.select_box.get_global_rect()), "Keel selector clipped")
