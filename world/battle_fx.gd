@@ -68,7 +68,9 @@ func _draw() -> void:
 	# Use actual detonation positions: an interception bursts on the shield
 	# instead of painting a false impact through it on the player's hull.
 	for blast in _sim.blasts:
-		if blast.style in ["broadside", "starfall", "arc", "aegis"]:
+		if blast.life >= 1.0:
+			_hull_break(Eye.world(blast.pos, 3.0), blast.age / blast.life, blast.power)
+		elif blast.style in ["broadside", "starfall", "arc", "aegis"]:
 			_burst(Eye.world(blast.pos, 3.0), blast.age, blast.style == "aegis")
 	if not _indices.is_empty():
 		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), _indices, _points, _colors, _uv)
@@ -231,6 +233,35 @@ func _beam(a: Vector2, b: Vector2, age: float, duration: float, px: float, enemy
 		_edge(a.lerp(b, u) + offset * wave * 5.0, offset, Color(IRIS, fade * 0.7), i > 0)
 	_glow(a, width * 13.0, Color(tint, fade * 0.6))
 	_glow(b, width * 17.0, Color(tint, fade * 0.8))
+
+
+func _hull_break(world: Vector3, t: float, power: float) -> void:
+	var at := _project(world)
+	var px := _scale_at(world)
+	if px < 0.12 or not _screen.has_point(at):
+		return
+	var radius := clampf(34.0 + power * 0.36, 48.0, 90.0)
+	var spread := 1.0 - pow(1.0 - t, 3)
+	var fade := 1.0 - smoothstep(0.18, 1.0, t)
+	_burst(world, t * 0.85, false)
+	_glow(at, radius * px * 0.8, Color(HEAT, fade * 0.45))
+	# Stagger small secondary fires among the flying embers. Derive their
+	# trajectories from blast age so pause and camera motion stay coherent.
+	for i in 32:
+		var dir := Vector2.from_angle(i * 2.4 + world.x)
+		var distance := radius * (0.45 + 0.7 * fposmod(i * 0.37, 1.0))
+		var tip := _project(world + Eye.world(dir * distance * spread, sin(i * 7.3) * distance * t * 0.4))
+		if not tip.is_finite():
+			continue
+		var ray := at.direction_to(tip)
+		var tint := WHITE_HOT.lerp(HEAT, t)
+		_streak(tip - ray * 14.0 * px * (1.0 - t), tip, 1.4 * px, Color(tint, fade))
+		_glow(tip, 2.0 * px, Color(tint, fade))
+		if i % 4 == 0:
+			var fire := sin(PI * clampf((t - i * 0.009) * 1.65, 0.0, 1.0))
+			var center := at.lerp(tip, 0.54)
+			_glow(center, px * 19.0 * fire, Color(HEAT, fire * 0.9))
+			_glow(center, px * 7.0 * fire, Color(WHITE_HOT, fire))
 
 
 func _burst(world: Vector3, age: float, intercepted: bool) -> void:

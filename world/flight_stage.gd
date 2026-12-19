@@ -1208,7 +1208,8 @@ func _place_blast(node: Dictionary, blast: Dictionary, cam: Camera3D) -> void:
 		card.position = Vector3(0, 0.4 + float(i) * 0.6, 0)
 		card.rotation.x = PI * 0.5
 		card.scale = Vector3(span, span, 1.0)
-		card.visible = not warhead and wave > 0.01 and wave < 0.92
+		# Large hull breaks have their own expanding front in BattleFX.
+		card.visible = life < 1.0 and not warhead and wave > 0.01 and wave < 0.92
 		var mat: ShaderMaterial = shock.mat
 		mat.set_shader_parameter("tint", tint.lerp(Color("fff4dd"), 0.35))
 		mat.set_shader_parameter("heat", (1.0 - wave) * (0.7 if i == 0 else 0.35) * (0.2 if style == "scrape" else 1.0))
@@ -1226,7 +1227,9 @@ func _place_blast(node: Dictionary, blast: Dictionary, cam: Camera3D) -> void:
 			var toward := cam.global_position - card.global_position
 			if toward.length_squared() > 1.0:
 				card.global_position += toward.normalized() * (8.0 + float(i) * 2.0)
-		card.scale = Vector3.ONE * reach * (0.36 + k * 0.55)
+		# Keep individual smoke puffs apart as the hull comes apart. Five
+		# overlapping alpha layers would bury the fire and wreck underneath.
+		card.scale = Vector3.ONE * reach * (0.15 + k * 0.18 if life >= 1.0 else 0.36 + k * 0.55)
 		card.visible = k > 0.08
 		var mat: ShaderMaterial = smoke.mat
 		mat.set_shader_parameter("tint", tint)
