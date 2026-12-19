@@ -930,16 +930,15 @@ func try_fire(unit: Dictionary, gun: Dictionary, dir := Vector2.ZERO) -> bool:
 	sfx("gun")
 	if str(unit.team) == "captain":
 		Ownership.on_captain_shot(self, unit.pos)
-		if Online.in_world():
-			Online.report_world({
-				"kind": "shot",
-				"origin": Serde.vec_out(shot.pos),
-				"target": Serde.vec_out(shot.pos + shot.vel),
-				"vel": Serde.vec_out(shot.vel),
-				"damage": shot.damage,
-				"ttl": shot.ttl,
-				"style": shot.style,
-			})
+		_report_world({
+			"kind": "shot",
+			"origin": Serde.vec_out(shot.pos),
+			"target": Serde.vec_out(shot.pos + shot.vel),
+			"vel": Serde.vec_out(shot.vel),
+			"damage": shot.damage,
+			"ttl": shot.ttl,
+			"style": shot.style,
+		})
 	return true
 
 
@@ -1369,6 +1368,15 @@ func _pilot_by_id(pid: String):
 		if str(actor.id) == pid:
 			return actor
 	return null
+
+
+func _report_world(event: Dictionary) -> void:
+	var tree := Engine.get_main_loop()
+	if tree == null or not (tree is SceneTree):
+		return
+	var node = (tree as SceneTree).root.get_node_or_null("Online")
+	if node != null and node.has_method("in_world") and node.in_world():
+		node.report_world(event)
 
 
 func play_world_event(row: Dictionary) -> void:

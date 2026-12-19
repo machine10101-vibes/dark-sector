@@ -72,12 +72,11 @@ func maneuver(sim, cmd: Dictionary, forward: Vector2, dt: float, vmax: float) ->
 		shield = SHIELD_TIME
 		remaining.aegis = COOLDOWN.aegis
 		sim.sfx("aegis")
-		if Online.in_world():
-			Online.report_world({
-				"kind": "aegis",
-				"origin": Serde.vec_out(sim.player.pos),
-				"target": Serde.vec_out(sim.player.pos + forward * 40.0),
-			})
+		_report({
+			"kind": "aegis",
+			"origin": Serde.vec_out(sim.player.pos),
+			"target": Serde.vec_out(sim.player.pos + forward * 40.0),
+		})
 	if cmd.get("boost", false) and remaining.boost <= 0.0:
 		var along := float(cmd.get("thrust", 0.0)) - float(cmd.get("retro", 0.0))
 		var across := float(cmd.get("strafe", 0.0))
@@ -124,14 +123,22 @@ func attack(sim, cmd: Dictionary, gun: Dictionary) -> void:
 	if kind == "arc":
 		volley.charge = clampf(float(cmd.get("charge", 0.0)), 0.0, 1.0)
 		_beam(sim, volley)
-	if Online.in_world():
-		Online.report_world({
-			"kind": "salvo",
-			"weapon": kind,
-			"origin": Serde.vec_out(player.pos),
-			"target": Serde.vec_out(target),
-			"charge": float(cmd.get("charge", 0.0)),
-		})
+	_report({
+		"kind": "salvo",
+		"weapon": kind,
+		"origin": Serde.vec_out(player.pos),
+		"target": Serde.vec_out(target),
+		"charge": float(cmd.get("charge", 0.0)),
+	})
+
+
+func _report(event: Dictionary) -> void:
+	var tree := Engine.get_main_loop()
+	if tree == null or not (tree is SceneTree):
+		return
+	var node = (tree as SceneTree).root.get_node_or_null("Online")
+	if node != null and node.has_method("in_world") and node.in_world():
+		node.report_world(event)
 
 
 func play_remote(sim, payload: Dictionary) -> void:
