@@ -4,7 +4,6 @@ databases:
     plan: free
     region: oregon
     postgresMajorVersion: "16"
-    diskSizeGB: 1
 
 services:
   - type: web
