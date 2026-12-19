@@ -18,6 +18,7 @@ var active_berth := ""
 var actors: Array = []
 var craft: Array = []
 var projectiles: Array = []
+var salvo := Salvo.new()
 var impacts: Array = []
 var blasts: Array = []
 var wrecks: Array = []
@@ -72,6 +73,7 @@ func new_game(class_id: String) -> void:
 	hover = {}
 	ui_open = ""
 	projectiles = []
+	salvo = Salvo.new()
 	impacts = []
 	blasts = []
 	heat_log = []
@@ -168,6 +170,7 @@ func answer_hail(choice: String) -> bool:
 	match choice:
 		"submit":
 			player.vel = Vector2.ZERO
+			salvo.boost = 0.0
 			hail_hold = 6.0
 			heat["vellum_compact"] = maxf(0.0, float(heat.get("vellum_compact", 0.0)) - 8.0)
 			if float(heat.get("vellum_compact", 0.0)) < 40.0 and not memory.get("vellum_compact", []).has("killed_patrol"):
@@ -893,13 +896,18 @@ static func is_boss(unit: Dictionary) -> bool:
 	return id.ends_with(":0") and team in ["red_keel", "vellum_compact"]
 
 
-func try_fire(unit: Dictionary, gun: Dictionary) -> bool:
-	if str(unit.get("team", "")) == "captain":
-		if hail_hold > 0.0:
-			say("Guns stay cold while you heave to.")
-			return false
-		if hail_open:
-			answer_hail("refuse")
+func captain_can_fire() -> bool:
+	if hail_hold > 0.0:
+		say("Guns stay cold while you heave to.")
+		return false
+	if hail_open:
+		answer_hail("refuse")
+	return true
+
+
+func try_fire(unit: Dictionary, gun: Dictionary, dir := Vector2.ZERO) -> bool:
+	if str(unit.get("team", "")) == "captain" and not captain_can_fire():
+		return false
 	if float(unit.get("fire_cd", 0.0)) > 0.0:
 		return false
 	if gun.is_empty():
@@ -907,7 +915,8 @@ func try_fire(unit: Dictionary, gun: Dictionary) -> bool:
 	unit.fire_cd = float(gun.cooldown)
 	unit.flash = 1.0
 	unit.recoil = 1.0
-	var dir = Vector2.from_angle(float(unit.rot))
+	if dir.is_zero_approx():
+		dir = Vector2.from_angle(float(unit.rot))
 	projectiles.append({
 		"pos": unit.pos + dir * (float(unit.get("muzzle", 28.0))),
 		"vel": unit.vel + dir * float(gun.speed),
@@ -975,7 +984,7 @@ func _note_blast(unit: Dictionary, scale: float = 1.0, style: String = "pulse") 
 		"team": str(unit.get("team", "")),
 		"style": style,
 	})
-	if blasts.size() > 8:
+	if blasts.size() > 24:
 		blasts.pop_front()
 
 
@@ -1013,6 +1022,9 @@ func adopt(class_id: String) -> bool:
 		if str(row.class_id) != class_id:
 			continue
 		player = (row.ship as Dictionary).duplicate(true)
+		if active_berth != class_id:
+			salvo.shield = 0.0
+			salvo.boost = 0.0
 		active_berth = class_id
 		_ensure_fab_slots(player)
 		return true
@@ -1034,6 +1046,8 @@ func commission(class_id: String) -> bool:
 	fresh.crew = hull.crew.duplicate(true)
 	_ensure_fab_slots(fresh)
 	player = fresh
+	salvo.shield = 0.0
+	salvo.boost = 0.0
 	active_berth = class_id
 	berths.append({"class_id": class_id, "ship": fresh.duplicate(true)})
 	say("The %s is on the hook." % hull.callsign)
@@ -1068,6 +1082,7 @@ func to_dict() -> Dictionary:
 		"actors": actor_rows,
 		"craft": craft_rows,
 		"projectiles": shots,
+		"salvo": salvo.to_dict(),
 		"wrecks": wreck_rows,
 		"scans": scans.duplicate(true),
 		"deposits": deposits.duplicate(true),
@@ -1107,6 +1122,8 @@ func from_dict(data: Dictionary) -> void:
 	for row in data.craft:
 		craft.append(_craft_in(row))
 	projectiles = []
+	salvo = Salvo.new()
+	salvo.restore(data.get("salvo", {}))
 	impacts = []
 	blasts = []
 	for row in data.get("projectiles", []):
@@ -1184,7 +1201,9 @@ func _berths_in(data: Dictionary) -> void:
 
 func _step(dt: float, cmd: Dictionary) -> void:
 	time += dt
+	salvo.cool(dt)
 	_step_player(dt, cmd)
+	salvo.remaining.pivot = player.fire_cd
 	for item in craft:
 		CraftOrders.step(self, item, dt)
 	if not hold_npc:
@@ -1192,6 +1211,7 @@ func _step(dt: float, cmd: Dictionary) -> void:
 			_step_npc(actor, dt)
 	PocketRules.tick(self, dt)
 	_step_projectiles(dt)
+	salvo.step(self, dt)
 	if player.alive:
 		_bump_world(player)
 	if not hold_npc:
@@ -1247,7 +1267,8 @@ func _step_player(dt: float, cmd: Dictionary) -> void:
 	var thrust = float(cmd.get("thrust", 0.0))
 	var retro = float(cmd.get("retro", 0.0))
 	var strafe = float(cmd.get("strafe", 0.0))
-	player.thrusting = thrust > 0.0
+	var vmax := salvo.maneuver(self, cmd, forward, dt, float(stats.vmax))
+	player.thrusting = thrust > 0.0 or salvo.boost > 0.0
 	var burden := 0.82 if bool(stats.keel_warn) else 1.0
 	if thrust > 0.0:
 		player.vel += forward * float(stats.accel) * burden * dt
@@ -1258,11 +1279,13 @@ func _step_player(dt: float, cmd: Dictionary) -> void:
 		player.vel = along + slide * maxf(0.0, 1.0 - 2.4 * dt)
 	if absf(strafe) > 0.0:
 		player.vel += forward.orthogonal() * float(stats.strafe_accel) * strafe * burden * dt
-	_pose(player, dt, yaw_rate, strafe, thrust > 0.0, retro > 0.0)
+	_pose(player, dt, yaw_rate, strafe, player.thrusting, retro > 0.0)
 	player.vel *= 1.0 - float(stats.damp) * dt
-	if player.vel.length() > float(stats.vmax):
-		player.vel = player.vel.limit_length(float(stats.vmax))
+	if player.vel.length() > vmax:
+		player.vel = player.vel.limit_length(vmax)
 	player.pos += player.vel * dt
+	if cmd.has("attack") and cmd.get("target") is Vector2:
+		salvo.attack(self, cmd, stats.gun)
 	if bool(cmd.get("fire", false)):
 		try_fire(player, stats.gun)
 
@@ -1274,10 +1297,12 @@ func _step_npc(actor: Dictionary, dt: float) -> void:
 		return
 	var dest: Vector2 = actor.pos
 	var target = null
+	var duel := str(actor.team) == "red_keel" and bool(actor.ai.get("duel", false))
 	if str(actor.team) == "red_keel":
 		var enraged = bool(actor.ai.get("enraged", false)) or memory.get("red_keel", []).has("killed_a_skiff")
 		var leash = 1500.0 if enraged else 980.0
-		if player.alive and player.pos.distance_to(actor.pos) < leash and player.pos.distance_to(actor.home) < leash + 520.0:
+		var in_leash = player.pos.distance_to(actor.pos) < leash and player.pos.distance_to(actor.home) < leash + 520.0
+		if player.alive and (duel or in_leash):
 			target = player
 		else:
 			var ang = time * 0.22 + float(actor.ai.phase)
@@ -1308,12 +1333,38 @@ func _step_npc(actor: Dictionary, dt: float) -> void:
 			open_hail("Vellum Compact cutter: \"You are in the green. Stow the guns, pay the fine, or we cut.\"")
 		if dist < float(gun.range) and aligned and not holding:
 			try_fire(actor, gun)
+		if dist < Salvo.RANGE and aligned and not holding:
+			salvo.incoming(self, actor)
+		if duel:
+			_fly_duel(actor, stats, dt)
+			return
 		if dist < float(gun.range) and dist > 160.0:
 			var weave := sin(time * 1.35 + float(actor.ai.get("phase", 0.0)))
 			dest = target.pos + (target.pos - actor.pos).orthogonal().normalized() * weave * 110.0
 		elif dist < 190.0:
 			dest = actor.pos - (target.pos - actor.pos).normalized() * 30.0
 	_fly_ship(actor, dest, dt, target != null)
+
+
+func _fly_duel(ship: Dictionary, stats: Dictionary, dt: float) -> void:
+	# Decouple the bow from the drive: weave through a broadside, then slow
+	# at each reversal, giving the captain a window to place a volley.
+	var offset: Vector2 = player.pos - ship.pos
+	var dist := offset.length()
+	var radial := offset.normalized()
+	var weave := 80.0 * cos(time * 1.12)
+	var close := clampf((dist - 230.0) * 1.5, -150.0, 300.0)
+	var wanted: Vector2 = player.vel + radial * close + radial.orthogonal() * weave
+	var speed_limit := float(stats.vmax) + 150.0 * smoothstep(260.0, 500.0, dist)
+	ship.vel = ship.vel.move_toward(wanted.limit_length(speed_limit), float(stats.accel) * dt)
+	var lead: Vector2 = offset + (player.vel - ship.vel) * minf(dist / float(stats.gun.speed), 0.5)
+	var angle := wrapf(lead.angle() - float(ship.rot), -PI, PI)
+	var turn := float(stats.turn) * dt
+	var yaw := clampf(angle, -turn, turn)
+	ship.rot += yaw
+	ship.thrusting = close > 15.0
+	_pose(ship, dt, yaw / maxf(dt, 0.001), weave / 80.0, ship.thrusting, close < -15.0)
+	ship.pos += ship.vel * dt
 
 
 func _fly_ship(ship: Dictionary, dest: Vector2, dt: float, aggressive: bool) -> void:
@@ -1349,6 +1400,8 @@ func _step_projectiles(dt: float) -> void:
 		shot.pos += shot.vel * dt
 		var hit = _projectile_hit(shot)
 		if hit != null:
+			if is_same(hit, player) and salvo.intercept(self, -shot.vel, false):
+				continue
 			damage_unit(hit, float(shot.damage), str(shot.agent_id), str(shot.get("style", "pulse")))
 			sfx("hit")
 			continue
@@ -1440,6 +1493,8 @@ func _kill(unit: Dictionary, attacker: String, style: String = "pulse") -> void:
 		banner_t = 0.0
 		say("A Compact cutter is gone. The slate does not forget.")
 	elif str(unit.agent_id) == "agent:captain":
+		salvo.shield = 0.0
+		salvo.boost = 0.0
 		banner = "Hull lost. The wreck keeps your name. Load the log, or leave the Reach."
 		banner_t = 0.0
 		say("The keel is broken. What is left is a wreck with your agent id on it.")
@@ -1620,13 +1675,17 @@ func _dossier(planet_id: String) -> Dictionary:
 
 
 func _held(cmd: Dictionary) -> Dictionary:
-	return {
+	var held := {
 		"thrust": cmd.get("thrust", 0.0),
 		"retro": cmd.get("retro", 0.0),
 		"rot": cmd.get("rot", 0.0),
 		"strafe": cmd.get("strafe", 0.0),
 		"fire": cmd.get("fire", false),
 	}
+	if cmd.get("attack") == "pivot" and cmd.has("target"):
+		held.attack = "pivot"
+		held.target = cmd.target
+	return held
 
 
 func _ship_out(ship: Dictionary) -> Dictionary:
