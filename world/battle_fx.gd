@@ -65,6 +65,11 @@ func _draw() -> void:
 		_tracer(shot)
 	for volley in salvo.active:
 		_volley(volley, salvo.STAGGER)
+	# Use actual detonation positions: an interception bursts on the shield
+	# instead of painting a false impact through it on the player's hull.
+	for blast in _sim.blasts:
+		if blast.style in ["broadside", "starfall", "arc", "aegis"]:
+			_burst(Eye.world(blast.pos, 3.0), blast.age, blast.style == "aegis")
 	if not _indices.is_empty():
 		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), _indices, _points, _colors, _uv)
 
@@ -131,15 +136,18 @@ func _volley(v: Dictionary, stagger: float) -> void:
 		_glow(start.lerp(end, t / duration), 6.0, Color(HEAT, 0.55))
 	if v.kind == "arc":
 		_beam(start, end, t, duration, scale_px, v.enemy)
-		_burst(target, t - duration, 0, scale_px)
 		return
 
 	var starfall: bool = v.kind == "starfall"
 	var tint := IRIS if starfall or v.enemy else ICE
 	var direction: Vector2 = v.origin.direction_to(v.target)
+	if direction.is_zero_approx():
+		direction = Vector2.RIGHT
 	var side := Eye.world(direction.orthogonal())
+	if starfall and side.z > 0:
+		side = -side
 	var reach := clampf(origin.distance_to(target), 100.0, 360.0)
-	for i in v.points.size():
+	for i in range(v.points.size()):
 		var age := t - i * stagger
 		if age < 0.0:
 			continue
@@ -158,7 +166,6 @@ func _volley(v: Dictionary, stagger: float) -> void:
 		var dive := hit + Vector3.UP * height * 1.15
 		dive += side * bank * (0.35 if starfall else 0.12)
 		_trail(launch, climb, dive, hit, age, duration, tint, scale_px, i)
-		_burst(hit, age - duration, i, scale_px)
 
 
 func _trail(a: Vector3, b: Vector3, c: Vector3, d: Vector3, age: float,
@@ -167,6 +174,10 @@ func _trail(a: Vector3, b: Vector3, c: Vector3, d: Vector3, age: float,
 	# preserves the entire plume, even on a frame that skips a launch.
 	var progress := minf(1.0, age / duration)
 	var width := clampf(px, 0.8, 2.4)
+	var fade := 1.0 - smoothstep(0.04, 0.58, age - duration)
+	if fade < 0.01:
+		return
+	var first := _points.size()
 	var last := Vector2.INF
 	var tip := Vector2.INF
 	var axis := Vector2.ZERO
@@ -174,7 +185,6 @@ func _trail(a: Vector3, b: Vector3, c: Vector3, d: Vector3, age: float,
 		var u := minf(progress, float(i) / STEPS)
 		var old := age - duration * u
 		var smoke := smoothstep(0.0, 0.56, old)
-		var fade := 1.0 - smoothstep(0.12, 0.9, age - duration)
 		var p := a.bezier_interpolate(b, c, d, u)
 		var swirl := sin(39.0 * u + lane * 7.0 + old * 2.7)
 		p.y += smoke * (old * 4.0 + swirl * 2.4)
@@ -191,8 +201,12 @@ func _trail(a: Vector3, b: Vector3, c: Vector3, d: Vector3, age: float,
 		color.a = lerpf(0.88, 0.26 + 0.06 * swirl, smoke) * fade * (0.4 + 0.6 * smoothstep(0, 0.15, u))
 		_edge(tip, axis.orthogonal() * radius, color, last.is_finite())
 		last = tip
-	# Haze and the brilliant needle at the leading edge are separate from
-	# the ribbon so their quads don't interrupt its triangle strip.
+	# Reuse the projected edges for billows in the cooling wake. Draw these
+	# after the ribbon so their quads don't interrupt its triangle strip.
+	for j in range(first, _points.size(), 4):
+		var puff := (_points[j] + _points[j + 1]) * 0.5
+		var diameter := _points[j].distance_to(_points[j + 1])
+		_glow(puff, diameter * 1.4, Color("abc3d5", fade * 0.06))
 	if age < duration and tip.is_finite():
 		_streak(tip - axis * width * 22.0, tip, width * 4.5, Color(tint, 0.25))
 		_streak(tip - axis * width * 10.0, tip, width * 1.1, Color.WHITE)
@@ -219,28 +233,31 @@ func _beam(a: Vector2, b: Vector2, age: float, duration: float, px: float, enemy
 	_glow(b, width * 17.0, Color(tint, fade * 0.8))
 
 
-func _burst(world: Vector3, age: float, lane: int, px: float) -> void:
+func _burst(world: Vector3, age: float, intercepted: bool) -> void:
 	if age < 0.0 or age >= 0.5:
 		return
 	var at := _project(world)
-	if not _screen.has_point(at):
+	var px := _scale_at(world)
+	if px < 0.12 or not _screen.has_point(at):
 		return
+	var tint := ICE if intercepted else HEAT
+	var spark_tint := Color.WHITE if intercepted else WHITE_HOT
 	var fade := 1.0 - age * 2.0
 	var radius := 4.0 + 21.0 * (1.0 - fade * fade)
 	var heat := fade * fade
-	_glow(at, 24.0 * px, Color(HEAT, heat * 0.66))
-	_glow(at, (3.0 + heat * 6.0) * px, Color(WHITE_HOT, heat))
+	_glow(at, 24.0 * px, Color(tint, heat * 0.45))
 	var last := Vector2.INF
 	for i in 21:
 		var arm := Eye.world(Vector2.from_angle(TAU * i / 20.0)) * radius
 		var point := _project(world + arm)
 		if point.is_finite():
-			_edge(point, at.direction_to(point) * maxf(1.2, px), Color(HEAT, heat * 0.9), last.is_finite())
+			_edge(point, at.direction_to(point) * maxf(1.2, px), Color(tint, heat * 0.9), last.is_finite())
 		last = point
+	var phase := world.x + world.z
 	for i in 7:
-		var ray := Vector2.from_angle(i * 2.4 + lane * 1.8)
-		var spark := at + ray * radius * px * (1.0 + 0.52 * sin(i * 17.0 + lane))
-		_streak(spark - ray * 8.0 * px * fade, spark, 1.25, Color(WHITE_HOT, fade))
+		var ray := Vector2.from_angle(i * 2.4 + phase)
+		var spark := at + ray * radius * px * (1.0 + 0.52 * sin(i * 17.0 + phase))
+		_streak(spark - ray * 8.0 * px * fade, spark, 1.25, Color(spark_tint, fade))
 
 
 func _tracer(shot: Dictionary) -> void:
@@ -270,7 +287,7 @@ func _ship(ship: Dictionary, boost: float, shield: float) -> void:
 	var forward := Vector2.from_angle(ship.rot)
 	var hull := Silhouette.hull_of(ship)
 	var bow := Silhouette.bounds(hull).end.x
-	var spool := maxf(ship.spool, smoothstep(0.0, 0.18, boost))
+	var spool := maxf(ship.get("spool", 0.0), smoothstep(0.0, 0.18, boost))
 	var tint := IRIS if ship.team == "red_keel" else ICE
 	var thrust := 0.22 + 0.78 * spool
 	var shapes := Silhouette.shapes_of(_sim.defs, ship.modules)
@@ -298,7 +315,7 @@ func _shield(pos: Vector3, heading: float, radius: float, px: float, left: float
 		for i in 33:
 			var u := (i - 16.0) / 16.0
 			var alpha := pulse * (1.0 - u * u)
-			var ray := Vector2.from_angle(heading + u * 0.89)
+			var ray := Vector2.from_angle(heading + u * PI / 3.0)
 			var edge := _project(pos + Eye.world(ray * radius, 2.0))
 			if not edge.is_finite():
 				join = false
@@ -318,7 +335,7 @@ func _fire(world: Vector3, velocity: Vector2, damage: float, px: float) -> void:
 	var at := _project(world)
 	if not at.is_finite():
 		return
-	var drift := Eye.world(-velocity.limit_length(120.0) * 0.32, 35.0)
+	var drift := Eye.world(-velocity.limit_length(120.0) * 0.42, 59.0)
 	var intensity := (0.85 + 0.15 * sin(_clock * 26.0)) * damage
 	_glow(at, 20.0 * px, Color(HEAT, intensity * 0.57))
 	for i in 12:
@@ -328,10 +345,10 @@ func _fire(world: Vector3, velocity: Vector2, damage: float, px: float) -> void:
 		if not point.is_finite():
 			continue
 		var fade := (1.0 - u) * intensity
-		_glow(point, (4.0 + u * 10.0) * px, Color("948b92", fade * 0.15))
-		if u < 0.5:
-			_streak(point, at, (1.0 - u) * px * 3.5, Color(HEAT, fade * 0.58))
-			_glow(point, 3.0 * px * fade, Color(HEAT, fade))
+		_glow(point, (4.0 + u * 12.0) * px, Color("948b92", fade * 0.22))
+		if u < 0.6:
+			_streak(point, at, (1.0 - u) * px * 4.5, Color(HEAT, fade * 0.72))
+			_glow(point, 4.0 * px * fade, Color(HEAT, fade))
 		else:
 			_glow(point, 1.25 * px, Color(WHITE_HOT, fade))
 	_glow(at, 5.0 * px, Color(WHITE_HOT, intensity))
