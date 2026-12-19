@@ -166,11 +166,11 @@ func _hail() -> void:
 	cutter.rot = (hold.player.pos - cutter.pos).angle()
 	cutter.fire_cd = 0.0
 	hold.player.vel = Vector2.ZERO
-	for _i in 30:
+	var hp_before: float = hold.player.hp
+	# At 220 m a cutter's bolt lands well before its next firing window.
+	hold.tick(0.05, {})
+	check(hold.projectiles.any(func(bolt): return bolt.agent_id == cutter.agent_id), "a refused hail lets the cutter fire")
+	for _i in 29:
 		hold.tick(0.05, {})
 		cutter.rot = (hold.player.pos - cutter.pos).angle()
-	var after := 0
-	for bolt in hold.projectiles:
-		if str(bolt.team) == "vellum_compact":
-			after += 1
-	check(after > 0, "a refused hail lets the cutter fire")
+	check(hold.player.hp < hp_before, "the cutter's salvo reaches the stationary keel")
