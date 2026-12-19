@@ -1,0 +1,12 @@
+.godot
+.git
+export
+tests
+world
+ui
+scripts
+audio
+data
+ships
+tools
+*.md

@@ -70,22 +70,46 @@ func begin_duel() -> void:
 	sim.lock_actor(rival.id)
 
 
+func snapshot() -> Dictionary:
+	var data: Dictionary = sim.to_dict()
+	data["camera_zoom"] = zoom
+	data["camera_view"] = view
+	return data
+
+
 func write_save() -> String:
 	if duel:
 		return "Duels do not change the campaign log."
 	if sim == null:
 		return "Nothing to write."
-	var data: Dictionary = sim.to_dict()
-	data["camera_zoom"] = zoom
-	data["camera_view"] = view
+	var data := snapshot()
 	var file := FileAccess.open(save_path(), FileAccess.WRITE)
 	if file == null:
 		return "The slate would not take the log."
 	file.store_string(JSON.stringify(data, "\t"))
 	file.close()
+	if Online.in_world():
+		Online.push_save(data)
 	sim.say("Log written.")
 	sim.sfx("save")
 	return "Log written."
+
+
+func load_online(data: Dictionary, class_id: String) -> String:
+	if data.is_empty():
+		begin_new(class_id)
+		return ""
+	if int(data.get("version", 0)) != 1:
+		return "That mothership log is from another keel."
+	duel = false
+	combat = false
+	sim = SectorSim.new(defs)
+	sim.from_dict(data)
+	zoom = clampf(float(data.get("camera_zoom", 0.9)), MIN_ZOOM, MAX_ZOOM)
+	view = "free" if str(data.get("camera_view", "classic")) == "free" else "classic"
+	paused = false
+	mode = "berth"
+	return ""
 
 
 func try_load() -> String:
@@ -113,6 +137,9 @@ func try_load() -> String:
 
 func abandon() -> void:
 	paused = false
+	if Online.in_world() and sim != null and not duel:
+		write_save()
+		Online.leave_world()
 	if duel:
 		sim = null
 	duel = false

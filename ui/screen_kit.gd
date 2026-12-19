@@ -11,6 +11,11 @@ static func view_per_window() -> float:
 	var tree := Engine.get_main_loop() as SceneTree
 	if tree != null and tree.root != null:
 		view = tree.root.get_visible_rect().size
+	# Browser windows often report the canvas size, not the phone's CSS pixels.
+	if OS.has_feature("web"):
+		var css_w := float(JavaScriptBridge.eval("window.innerWidth || 0", true))
+		if css_w > 1.0:
+			window.x = css_w
 	if window.x < 1.0:
 		return 1.0
 	return maxf(1.0, view.x / window.x)
@@ -25,6 +30,10 @@ static func wants_touch() -> bool:
 		return true
 	if DisplayServer.is_touchscreen_available():
 		return true
+	if OS.has_feature("web"):
+		var css_w := float(JavaScriptBridge.eval("window.innerWidth || 0", true))
+		if css_w > 1.0 and css_w < 900.0:
+			return true
 	return DisplayServer.window_get_size().x < 900
 
 

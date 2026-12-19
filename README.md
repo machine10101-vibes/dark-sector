@@ -1,10 +1,23 @@
 # Dark Sector
 
-Third-person 3D spaceflight in Ashen Reach. One persistent keel, detachable craft, heat, and a claim pocket. Open **Fleet register** from the main menu for annotated three-quarter portraits and overhead views of all twelve vessel types. Use **Next hull** under Local Traffic to inspect both Vellum cutters and all three Red Keel skiffs.
+Third-person 3D spaceflight in Ashen Reach. The online game opens on the landing page, then email and password, then the motherships saved on that account, then **World 1**. Open **Fleet register** from the landing page for annotated three-quarter portraits and overhead views of all twelve vessel types. Use **Next hull** under Local Traffic to inspect both Vellum cutters and all three Red Keel skiffs.
+
+## Online
+
+The account server is `server/index.js`. It needs `DATABASE_URL` and listens on `0.0.0.0:$PORT`.
+
+```bash
+npm install
+DATABASE_URL=postgres://darksector:darksector@127.0.0.1:5432/darksector npm start
+```
+
+Create an account with email and password, commission Needle, Barn, or Beak, then enter World 1. A mothership log is stored on the account. Other captains in World 1 show as marked contacts.
+
+`npm test` checks register, sign-in, mothership saves, and World 1.
 
 ## Run
 
-Godot **4.7.x** with the GL Compatibility renderer. The project does not vendor the editor binary.
+Godot **4.7.x** with the GL Compatibility renderer. The project does not vendor the editor binary. Start the account server first, then:
 
 ```bash
 godot --path . --rendering-driver opengl3
@@ -28,11 +41,11 @@ godot --headless --path . --script res://tests/salvo.gd
 godot --headless --path . --script res://tests/battle_view.gd
 ```
 
-The log is `user://dark_sector_save.json` (on Linux, under the Godot app-userdata folder for “Dark Sector”). In the browser build that same path is the origin’s IndexedDB, so Continue log stays on this machine.
+Signed-in mothership logs are stored on the account server. A local copy can still be written to `user://dark_sector_save.json`.
 
 ## Browser
 
-Play at [https://machine10101-vibes.github.io/dark-sector/](https://machine10101-vibes.github.io/dark-sector/).
+The online host serves the game and the account API together. GitHub Pages can still host the client at [https://machine10101-vibes.github.io/dark-sector/](https://machine10101-vibes.github.io/dark-sector/); that page talks to the Render account server named in `web/config.json`.
 
 The site is a Godot **4.7** HTML5 export with **thread support off**. GitHub Pages cannot send Cross-Origin-Isolation headers, so SharedArrayBuffer / threaded wasm would fail there. The `gh-pages` branch is only the static export (`index.html` at the branch root). Game source stays on `main`.
 

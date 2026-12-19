@@ -206,10 +206,12 @@ func _draw() -> void:
 				_battle_hull(actor, Color("ff926e"))
 		if sim.player.alive:
 			_battle_hull(sim.player, Color("8aeeff"))
+		_draw_pilots()
 		return
 	labels.clear()
 	var keel := Eye.world(sim.player.pos)
 	labels.append(Rect2(cam.unproject_position(keel), Vector2.ZERO).grow(_pixels(keel, 38)))
+	_draw_pilots()
 	if Game.zoom < 0.45 or cam.mode == "tactical":
 		_ring(sim.pocket_pos, sim.defs.system.pocket.radius, Color("a9d3c479"))
 		_ring(sim.planet("vellum").pos, sim.defs.system.zones.green.radius, Color("8aa89692"))
@@ -491,6 +493,21 @@ func _gather(sim) -> void:
 		var angle := i * 2.4 + float(sim.time) * 6
 		_line(impact, impact + Eye.world(Vector2.from_angle(angle) * 9, 7), Color("ffcb82"), 1.5)
 	_progress(center, _pixels(center, pose.node.size) + 12, sim.gather.progress)
+
+
+func _draw_pilots() -> void:
+	if not Online.in_world():
+		return
+	for row in Online.pilots:
+		var pilot: Dictionary = row
+		var at := Vector2(float(pilot.get("x", 0.0)), float(pilot.get("y", 0.0)))
+		var world := Eye.world(at, 8.0)
+		if cam.is_position_behind(world):
+			continue
+		var screen := cam.unproject_position(world)
+		draw_circle(screen, 7.0, Color("9af0ff"))
+		draw_arc(screen, 14.0, 0.0, TAU, 24, Color("5ad7f0"), 1.5)
+		_text(screen + Vector2(16, -8), str(pilot.get("callsign", "Captain")), Color("d7f6ff"))
 
 
 func _scale_bar(pos: Vector2) -> void:

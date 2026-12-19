@@ -15,6 +15,7 @@ func _ready() -> void:
 	menu.start_game.connect(_on_start)
 	menu.start_duel.connect(start_duel)
 	menu.continue_game.connect(_on_continue)
+	menu.enter_world.connect(_on_enter_world)
 	menu.quit_game.connect(_on_quit)
 	menu.chart_changed.connect(_on_chart)
 
@@ -47,6 +48,21 @@ func _on_continue() -> void:
 	if message != "":
 		return
 	_open_hangar()
+
+
+func _on_enter_world(payload: Dictionary) -> void:
+	var ship: Dictionary = payload.get("mothership", {})
+	var save = payload.get("save", null)
+	var class_id := str(ship.get("class_id", "vesper"))
+	Online.mothership_id = str(ship.get("id", ""))
+	if typeof(save) == TYPE_DICTIONARY and not save.is_empty():
+		var message := Game.load_online(save, class_id)
+		if message != "":
+			return
+		_open_hangar()
+		return
+	Game.begin_new(class_id)
+	_enter_sector()
 
 
 func _open_hangar() -> void:
@@ -115,5 +131,8 @@ func show_menu() -> void:
 		sector.hide()
 	if hud != null:
 		hud.hide()
-	menu.show_root()
+	if Online.signed_in():
+		menu.show_worlds()
+	else:
+		menu.show_root()
 	menu.show()
