@@ -85,7 +85,8 @@ func maneuver(sim, cmd: Dictionary, forward: Vector2, dt: float, vmax: float) ->
 		return vmax
 	# Impulse along the initial course, then ease the overspeed back down to
 	# cruising speed. Keep the resulting velocity when the drive cuts out.
-	sim.player.vel += _boost_dir * 2400.0 * minf(dt, boost)
+	var throttle := 0.4 + 0.6 * smoothstep(0.0, 0.22, BOOST_TIME - boost)
+	sim.player.vel += _boost_dir * 1800.0 * throttle * minf(dt, boost)
 	return vmax + 255.0 * smoothstep(0.0, 0.36, boost)
 
 

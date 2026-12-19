@@ -79,8 +79,10 @@ func _run() -> void:
 	hud._toggle_pause()
 	await process_frame
 	check(view.director.pointer == -2 and sim.salvo.remaining.arc == 0, "Pause cancels charge")
+	var last_eye: Transform3D = view.cam.global_transform
 	sim.damage_unit(sim.actors[0], 1000, "agent:captain")
 	await process_frame
+	check(view.cam.global_transform.is_equal_approx(last_eye) and sim.projectiles.is_empty(), "Final shot holds the camera and ends combat")
 	sim.time += 1.5
 	await process_frame
 	check(hud.results.visible and game.paused, "Duel ends")

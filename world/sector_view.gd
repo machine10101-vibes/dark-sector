@@ -68,12 +68,22 @@ func set_combat(enabled: bool) -> void:
 func _process(delta: float) -> void:
 	if Game.mode != "sector" or Game.sim == null or stage == null:
 		return
-	if not Game.paused:
+	var finished: bool = Game.duel and (not Game.sim.player.alive or not Game.sim.actors[0].alive)
+	if finished and not Game.paused:
+		# Hold the last framing and result, but let the hull flare and cool.
+		Game.sim.time += delta
+		Game.sim.salvo.cool(delta)
+		Game.sim.player.hurt_cd = maxf(0, Game.sim.player.hurt_cd - delta)
+		Game.sim.projectiles.clear()
+		Game.sim.salvo.active.clear()
+		Game.sim.age_effects(delta)
+	elif not Game.paused:
 		var cmd := _cmd()
 		if Game.combat:
 			cmd.merge(director.take_orders(delta))
 		Game.sim.tick(delta, cmd)
-	cam.follow(Game.sim.player, Game.zoom, delta)
+	if not finished:
+		cam.follow(Game.sim.player, Game.zoom, delta)
 	stage.sync(Game.sim, cam)
 	director.queue_redraw()
 	effects.sync(Game.sim, cam)

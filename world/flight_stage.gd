@@ -503,7 +503,9 @@ func sync(sim, cam: Eye) -> void:
 	for wreck in sim.wrecks:
 		_ship(wreck.id, Silhouette.hull_of(wreck), wreck, [], true)
 	_sync_fire(sim, cam)
-	_sync_fields(sim, cam)
+	# Only the campaign has recoverable salvage around a wreck.
+	if not Game.duel:
+		_sync_fields(sim, cam)
 
 
 static func field_center(node: Dictionary) -> Vector3:
@@ -1269,7 +1271,7 @@ func _place_blast(node: Dictionary, blast: Dictionary, cam: Camera3D) -> void:
 		chunk.position = Vector3(cos(ang) * fly, sin(ang * 2.0) * reach * 0.08 * ease, sin(ang) * fly)
 		chunk.rotation = Vector3(k * (2.2 + float(i) * 0.3), ang + k * 1.4, k * 0.8)
 		chunk.scale = Vector3(1.5, 0.45, 0.9) * (1.8 + power * 0.015) * (1.0 - k * 0.1)
-		chunk.visible = not warhead and style != "scrape"
+		chunk.visible = not warhead and style != "scrape" and not Game.duel
 		var mat: ShaderMaterial = plate.mat
 		mat.set_shader_parameter("tint", tint)
 		mat.set_shader_parameter("heat", (1.0 - k) * 0.9)

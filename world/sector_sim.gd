@@ -1238,6 +1238,13 @@ func _step(dt: float, cmd: Dictionary) -> void:
 	PlasmaHarvest.settle_market(self, dt)
 	for line in lines:
 		line.age = float(line.age) + dt
+	age_effects(dt)
+	banner_t += dt
+	if banner_t > 9.0:
+		banner = ""
+
+
+func age_effects(dt: float) -> void:
 	var fresh: Array = []
 	for hit in impacts:
 		hit.age = float(hit.age) + dt
@@ -1250,9 +1257,6 @@ func _step(dt: float, cmd: Dictionary) -> void:
 		if float(blast.age) < float(blast.life):
 			live_blasts.append(blast)
 	blasts = live_blasts
-	banner_t += dt
-	if banner_t > 9.0:
-		banner = ""
 
 
 func _step_player(dt: float, cmd: Dictionary) -> void:
