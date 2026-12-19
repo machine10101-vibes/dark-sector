@@ -23,12 +23,20 @@ if (!process.env.DATABASE_URL) {
 }
 
 const pool = new pg.Pool({
-  connectionString: process.env.DATABASE_URL,
+  connectionString: withoutSslMode(process.env.DATABASE_URL),
+  max: 5,
   ssl: needsTls(process.env.DATABASE_URL) ? { rejectUnauthorized: false } : false,
 });
 
+function withoutSslMode(url) {
+  return String(url)
+    .replace(/([?&])sslmode=[^&]*/g, "$1")
+    .replace(/[?&]$/, "")
+    .replace(/\?&/, "?");
+}
+
 function needsTls(url) {
-  return /render\.com|sslmode=require/.test(url);
+  return /render\.com|supabase\.co|pooler\.supabase\.com|sslmode=require/.test(url);
 }
 
 function id() {
@@ -163,6 +171,15 @@ function publicShip(row) {
 }
 
 async function migrate() {
+  const ready = await pool.query("SELECT to_regclass('public.accounts') AS accounts");
+  if (ready.rows[0].accounts) {
+    await pool.query(
+      `INSERT INTO worlds (id, name, status)
+       VALUES ('world-1', 'World 1', 'available')
+       ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, status = EXCLUDED.status`,
+    );
+    return;
+  }
   const sql = fs.readFileSync(path.join(root, "server", "schema.sql"), "utf8");
   await pool.query(sql);
 }

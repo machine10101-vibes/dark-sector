@@ -46,3 +46,18 @@ CREATE TABLE IF NOT EXISTS presence (
 CREATE INDEX IF NOT EXISTS motherships_account_idx ON motherships (account_id);
 CREATE INDEX IF NOT EXISTS sessions_account_idx ON sessions (account_id);
 CREATE INDEX IF NOT EXISTS presence_world_idx ON presence (world_id, updated_at);
+CREATE INDEX IF NOT EXISTS presence_mothership_idx ON presence (mothership_id);
+
+ALTER TABLE accounts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE sessions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE motherships ENABLE ROW LEVEL SECURITY;
+ALTER TABLE worlds ENABLE ROW LEVEL SECURITY;
+ALTER TABLE presence ENABLE ROW LEVEL SECURITY;
+
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon')
+     AND EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+    REVOKE ALL ON TABLE accounts, sessions, motherships, worlds, presence FROM PUBLIC, anon, authenticated;
+  END IF;
+END $$;

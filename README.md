@@ -4,7 +4,7 @@ Third-person 3D spaceflight in Ashen Reach. The online game opens on the landing
 
 ## Online
 
-The account server is `server/index.js`. It needs `DATABASE_URL` and listens on `0.0.0.0:$PORT`.
+The account server is `server/index.js`. It needs `DATABASE_URL` and listens on `0.0.0.0:$PORT`. The live database is the Dark Sector Supabase project. On an IPv4 host, use the session pooler URL and keep the password out of the repo.
 
 ```bash
 npm install
