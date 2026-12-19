@@ -11,6 +11,8 @@ var mode := "orbit"
 var yaw := 0.0
 var pitch := PITCH
 var chase_yaw := 0.0
+var framing := Vector2.ZERO
+var battle_span := 0.0
 
 
 func _ready() -> void:
@@ -25,6 +27,7 @@ static func world(pos: Vector2, height := 0.0) -> Vector3:
 
 
 func reset(ship: Dictionary) -> void:
+	battle_span = 0.0
 	mode = "orbit"
 	yaw = 0
 	pitch = PITCH
@@ -45,6 +48,10 @@ func orbit(motion: Vector2) -> void:
 
 
 func follow(ship: Dictionary, zoom: float, delta: float) -> void:
+	if Game.combat:
+		_frame_battle(ship, zoom, delta)
+		return
+	battle_span = 0.0
 	var forward := Vector2.from_angle(ship.rot)
 	var heading := atan2(-forward.x, -forward.y)
 	chase_yaw = lerp_angle(chase_yaw, heading, 1.0 - exp(-3.0 * delta))
@@ -77,6 +84,28 @@ func follow(ship: Dictionary, zoom: float, delta: float) -> void:
 		reach = lerpf(reach, span, chart)
 	var offset := Vector3(sin(angle) * cos(tilt), sin(tilt), cos(angle) * cos(tilt))
 	look_at_from_position(target + offset * reach, target, Vector3.UP)
+
+
+## Smooth the framing relative to the ship so a boost can't leave it off-screen.
+func _frame_battle(ship: Dictionary, zoom: float, delta: float) -> void:
+	var aspect := get_viewport().get_visible_rect().size.aspect()
+	var sim = Game.sim
+	var relative := Vector2.ZERO
+	var foe = sim.nearest_hostile(ship.pos, 1200.0)
+	if sim.focus.get("kind") == "actor" and ship.pos.distance_to(sim.focus.pos) < 1200:
+		relative = sim.focus.pos - ship.pos
+	elif foe != null:
+		relative = foe.pos - ship.pos
+	var lead: Vector2 = relative * 0.48 + ship.vel.limit_length(300) * 0.075
+	var span := maxf(280.0, 210.0 / aspect)
+	span = maxf(span, (absf(relative.x) + 115.0) * 1.45 / aspect)
+	span = maxf(span, (absf(relative.y) + 104.0) * 1.46)
+	var blend := 1.0 if battle_span == 0 else 1.0 - exp(-4.2 * delta)
+	framing = framing.lerp(lead, blend)
+	battle_span = lerpf(battle_span, span, blend)
+	var distance := battle_span * 0.9 / clampf(zoom, 0.28, 1.45)
+	var anchor := world(ship.pos + framing.limit_length(distance * minf(0.25, aspect * 0.32)))
+	look_at_from_position(anchor + Vector3(0, 0.813, 0.582) * distance, anchor, Vector3.UP)
 
 
 func pick(screen: Vector2, targets: Array) -> Vector2:

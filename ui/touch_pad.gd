@@ -13,6 +13,7 @@ var knob := Vector2.ZERO
 var stick_down := false
 var buttons: Array = []
 var held: Dictionary = {}
+var battle := false
 
 
 func _ready() -> void:
@@ -37,7 +38,9 @@ static func stick_cmd(offset: Vector2, radius: float) -> Dictionary:
 	return cmd
 
 
-func fit(screen: Vector2, cluster_top: float) -> void:
+func fit(screen: Vector2, cluster_top: float, combat := false) -> void:
+	battle = combat
+	clear_helm()
 	var room := maxf(160.0, cluster_top - 72.0)
 	var finger := minf(ScreenKit.finger(), room / 4.4)
 	finger = clampf(finger, 44.0, 168.0)
@@ -48,6 +51,13 @@ func fit(screen: Vector2, cluster_top: float) -> void:
 	buttons.clear()
 	var floor_y := cluster_top - gap
 	stick_center = Vector2(gap + stick_radius, floor_y - stick_radius)
+	if combat:
+		stick_center.x += gap
+		for i in 2:
+			var x := stick_center.x + (i - 1) * stick_radius
+			_button("L" if i == 0 else "R", Rect2(x, stick_center.y - stick_radius - finger, stick_radius - gap, finger * .8), "strafe_l" if i == 0 else "strafe_r")
+		queue_redraw()
+		return
 	var gun := finger * 1.15
 	var right := screen.x - gap
 	var col := right - gun
@@ -111,6 +121,12 @@ func clear_helm() -> void:
 	helm.rot = 0.0
 	helm.strafe = 0.0
 	helm.fire = false
+	queue_redraw()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or (what == NOTIFICATION_VISIBILITY_CHANGED and not is_visible_in_tree()):
+		clear_helm()
 
 
 func _has_point(point: Vector2) -> bool:
@@ -134,16 +150,12 @@ func _gui_input(event: InputEvent) -> void:
 		# Touch also arrives as a mouse event when mouse-from-touch is on.
 		# Screen events already drove the pad, so a repeated mouse press is ignored
 		# unless this is a real mouse on a narrow window.
-		if not event.pressed or not _from_touch():
+		if event.device != InputEvent.DEVICE_ID_EMULATION:
 			_pointer(event.position, event.pressed, 0)
 		accept_event()
-	elif event is InputEventMouseMotion and stick_down and not _from_touch():
+	elif event is InputEventMouseMotion and stick_down and event.device != InputEvent.DEVICE_ID_EMULATION:
 		_drag(event.position, 0)
 		accept_event()
-
-
-func _from_touch() -> bool:
-	return DisplayServer.is_touchscreen_available() or OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios")
 
 
 func _pointer(at: Vector2, pressed: bool, index: int) -> void:
@@ -205,14 +217,21 @@ func _press(id: String, down: bool) -> void:
 func _draw() -> void:
 	if not visible:
 		return
-	draw_circle(stick_center, stick_radius, Color(0.02, 0.08, 0.12, 0.55))
-	draw_arc(stick_center, stick_radius, 0, TAU, 48, Color("3ec8e0"), 2.0, true)
-	draw_circle(stick_center + knob, stick_radius * 0.38, Color(0.23, 0.78, 0.9, 0.85))
+	draw_circle(stick_center, stick_radius, Color(0.02, 0.08, 0.12, 0.35))
+	draw_arc(stick_center, stick_radius, 0, TAU, 48, Color("79edff99"), 2.0, true)
+	draw_circle(stick_center + knob, stick_radius * 0.38, Color(0.23, 0.78, 0.9, 0.55))
 	var font := ThemeDB.fallback_font
 	var font_size := int(clampf(stick_radius * 0.28, 12.0, 28.0))
 	for button in buttons:
 		var rect: Rect2 = button.rect
 		var on := bool(held.get(str(button.id), false))
+		if battle:
+			var c := rect.get_center()
+			draw_circle(c, rect.size.y * 0.5, Color("287589aa") if on else Color("102e4099"))
+			var sign_x := -1 if button.id == "strafe_l" else 1
+			var side := rect.size.y * .16
+			draw_polyline([c + Vector2(-sign_x * side, -side), c + Vector2(sign_x * side, 0), c + Vector2(-sign_x * side, side)], Color("96dcea"), 2, true)
+			continue
 		draw_rect(rect, Color(0.08, 0.28, 0.36, 0.92) if on else Color(0.03, 0.09, 0.14, 0.82))
 		draw_rect(rect, Color("3ec8e0"), false, 1.5)
 		var label := str(button.label)

@@ -13,6 +13,7 @@ func _ready() -> void:
 	menu = preload("res://ui/menu.gd").new()
 	add_child(menu)
 	menu.start_game.connect(_on_start)
+	menu.start_duel.connect(start_duel)
 	menu.continue_game.connect(_on_continue)
 	menu.quit_game.connect(_on_quit)
 	menu.chart_changed.connect(_on_chart)
@@ -22,7 +23,7 @@ func _process(_delta: float) -> void:
 	if Game.sim == null or Game.mode != "sector":
 		return
 	if tones != null and tones.has_method("play"):
-		var thrusting: bool = Input.is_key_pressed(KEY_W) and bool(Game.sim.player.alive) and not Game.paused
+		var thrusting: bool = Game.sim.player.thrusting and Game.sim.player.alive and not Game.paused
 		if thrusting and not bool(get_meta("was_thrust", false)):
 			tones.play("thrust")
 		set_meta("was_thrust", thrusting)
@@ -33,6 +34,11 @@ func _process(_delta: float) -> void:
 
 func _on_start(class_id: String) -> void:
 	Game.begin_new(class_id)
+	_enter_sector()
+
+
+func start_duel() -> void:
+	Game.begin_duel()
 	_enter_sector()
 
 

@@ -1,6 +1,7 @@
 extends CanvasLayer
 
 signal start_game(class_id: String)
+signal start_duel
 signal continue_game
 signal quit_game
 signal chart_changed
@@ -50,7 +51,11 @@ func _ready() -> void:
 	root.add_child(root_box)
 	root_box.add_child(ThemeKit.label("DARK SECTOR", 42, Color("e7f7ff")))
 	root_box.add_child(ThemeKit.label("ASHEN REACH", 16, Color("5ad7f0")))
-	root_box.add_child(ThemeKit.label("One keel. The Reach is a place, not a menu.", 14, Color("8ec4d4")))
+	root_box.add_child(ThemeKit.label("Duel a Red Keel ace or take a ship into the Reach.", 14, Color("8ec4d4")))
+	var duel := ThemeKit.button("Quick duel")
+	duel.add_theme_color_override("font_color", Color("85efff"))
+	duel.pressed.connect(func(): start_duel.emit())
+	root_box.add_child(duel)
 	var new_game := ThemeKit.button("New keel")
 	new_game.pressed.connect(func(): _show_select())
 	continue_button = ThemeKit.button("Continue log")
@@ -109,7 +114,6 @@ func _fit() -> void:
 		screen = Vector2(1280, 720)
 	stage_host.position = Vector2.ZERO
 	stage_host.size = screen
-	stage_view.size = Vector2i(mini(1600, int(screen.x)), mini(900, int(screen.y)))
 	backdrop.position = Vector2.ZERO
 	backdrop.size = screen
 	root.position = Vector2.ZERO
@@ -208,7 +212,7 @@ func _show_chart() -> void:
 
 
 func _stage_live(live: bool) -> void:
-	stage_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS if live else SubViewport.UPDATE_DISABLED
+	stage_view.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE if live else SubViewport.UPDATE_DISABLED
 
 
 func _choose(class_id: String) -> void:

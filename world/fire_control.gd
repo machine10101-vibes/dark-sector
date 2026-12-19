@@ -1,0 +1,166 @@
+extends Node2D
+
+## All placement lives on the flight plane. In particular, never snap a salvo
+## to a mesh's bounding sphere: it must be possible to lead a moving target.
+const Eye := preload("res://world/flight_camera.gd")
+const WEAPONS := ["pivot", "broadside", "starfall", "arc"]
+const COLORS := [Color("81eaff"), Color("65f3f8"), Color("d2a4ff"), Color("ffb678")]
+const CHARGE_TIME := 1.15
+var cam: Eye
+var weapon := "pivot"
+var aim := Vector2.INF
+var pointer := -2
+var charge := 0.0
+var orders := {}
+var blocked := false
+
+
+func cancel() -> void:
+	orders.clear()
+	pointer = -2
+	charge = 0
+	aim = Vector2.INF
+	weapon = "pivot"
+
+
+func select(action: String) -> void:
+	if blocked or not Game.combat or Game.paused:
+		return
+	if action in WEAPONS:
+		pointer = -2
+		charge = 0
+		weapon = action
+		aim = Vector2.INF
+	elif action == "lock":
+		Game.sim.cycle_target()
+	else:
+		orders[action] = true
+
+
+func handle(event: InputEvent) -> bool:
+	if blocked or Game.paused or not Game.sim.player.alive:
+		return false
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode in [KEY_1, KEY_2, KEY_3, KEY_4]:
+			select(WEAPONS[event.keycode - KEY_1])
+			return true
+		if event.keycode in [KEY_SHIFT, KEY_F, KEY_TAB]:
+			select({KEY_SHIFT: "boost", KEY_F: "aegis", KEY_TAB: "lock"}[event.keycode])
+			return true
+		return false
+	if event is InputEventMouse and event.device == InputEvent.DEVICE_ID_EMULATION:
+		return true
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT:
+		cancel()
+		return true
+	if event is InputEventMouseMotion:
+		if pointer == -1 or pointer == -2:
+			aim = event.position
+		return true
+	if event is InputEventScreenDrag:
+		if pointer == event.index:
+			aim = event.position
+		return true
+	var id := -1
+	if event is InputEventScreenTouch:
+		id = event.index
+	elif not (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT):
+		return false
+	if event.pressed and pointer == -2:
+		pointer = id
+		aim = event.position
+		charge = 0.0
+	elif not event.pressed and pointer == id:
+		aim = event.position
+		if not (event is InputEventScreenTouch and event.canceled):
+			_submit()
+		pointer = -2
+		charge = 0
+		if id >= 0:
+			aim = Vector2.INF
+	return true
+
+
+func _submit() -> void:
+	var point := cam.pick(aim, [])
+	orders.merge({"attack": weapon, "target": point, "charge": charge}, true)
+	if Game.sim.player.pos.distance_to(point) <= Salvo.RANGE and Game.sim.salvo.remaining.get(weapon, 0.0) <= 0:
+		weapon = "pivot"
+
+
+func take_orders(delta: float) -> Dictionary:
+	if not blocked and pointer != -2:
+		if weapon == "pivot":
+			_submit()
+		elif weapon == "arc":
+			charge = minf(1.0, charge + delta / CHARGE_TIME)
+	var frame := orders
+	orders = {}
+	return frame
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		cancel()
+
+
+func _draw() -> void:
+	if not Game.combat or Game.sim == null or blocked:
+		return
+	var sim = Game.sim
+	for strike in sim.salvo.active:
+		if strike.kind in ["broadside", "starfall"] and strike.age < strike.duration + Salvo.STAGGER * (strike.points.size() - 1):
+			var tint: Color = Color("ff805e") if strike.enemy else COLORS[WEAPONS.find(strike.kind)]
+			_footprint(strike.kind, strike.origin, strike.target, strike.points, tint, true)
+	if not aim.is_finite() or Game.paused:
+		return
+	var target := cam.pick(aim, [])
+	var start: Vector2 = sim.player.pos
+	var dist := start.distance_to(target)
+	var valid := dist <= Salvo.RANGE
+	var ink: Color = COLORS[WEAPONS.find(weapon)] if valid else Color("ff8662")
+	if weapon in ["broadside", "starfall"]:
+		_footprint(weapon, start, target, Salvo.pattern(weapon, start, target), ink, false)
+	if weapon in ["arc", "pivot"]:
+		var from := cam.unproject_position(Eye.world(start))
+		draw_dashed_line(from, aim, Color(ink, 0.38 + charge * 0.55), 1.0 + charge * 2, 6.0)
+		if charge > 0:
+			draw_arc(aim, 21, -PI/2, TAU * charge - PI/2, 40, ink, 3, true)
+	for i in 4:
+		var d := Vector2.from_angle(PI/2 * i)
+		draw_line(aim + d * 4, aim + d * 12, ink, 1.5, true)
+	if weapon != "pivot":
+		var caption := "%.0f m   /   %.1f s" % [dist, Salvo.flight_time(weapon, dist)]
+		if weapon == "arc":
+			caption = "CHARGE   %d%%" % roundi(charge * 100.0)
+		if not valid:
+			caption = "OUT OF RANGE"
+		var at := aim + Vector2(-110, 35)
+		draw_string_outline(ThemeDB.fallback_font, at, caption, HORIZONTAL_ALIGNMENT_CENTER, 220, 14, 4, Color("051426"))
+		draw_string(ThemeDB.fallback_font, at, caption, HORIZONTAL_ALIGNMENT_CENTER, 220, 14, ink)
+
+
+func _footprint(kind: String, origin: Vector2, target: Vector2, points: Array, ink: Color, fixed: bool) -> void:
+	var direction := origin.direction_to(target)
+	if direction == Vector2.ZERO:
+		direction = Vector2.RIGHT
+	var across := direction.orthogonal()
+	var wide := kind == "broadside"
+	var radius := 20.0 if wide else Salvo.RADIUS
+	var half_width: float = points.front().distance_to(points.back()) * 0.5 if wide else 0.0
+	var outline := PackedVector2Array()
+	for i in 64:
+		var theta := TAU * i / 64.0
+		var edge := target + Vector2.from_angle(theta + direction.angle()) * radius
+		edge += across * (half_width if i < 32 else -half_width)
+		outline.append(cam.unproject_position(Eye.world(edge)))
+	draw_colored_polygon(outline, Color(ink, 0.08))
+	outline.append(outline[0])
+	draw_polyline(outline, Color(ink, 0.16), 5, true)
+	for i in 64:
+		if fixed or i % 2 == 0:
+			draw_line(outline[i], outline[i+1], Color(ink, 0.86), 1.6, true)
+	for p in points:
+		var pos := cam.unproject_position(Eye.world(p))
+		draw_arc(pos, 5.0, -2.7, 1.8, 16, Color(ink, 0.75), 1.3, true)
+		draw_circle(pos, 1.6, ink)

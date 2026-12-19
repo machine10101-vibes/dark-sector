@@ -4,6 +4,10 @@ extends Node2D
 const Eye := preload("res://world/flight_camera.gd")
 const Stage := preload("res://world/flight_stage.gd")
 var cam := Eye.new()
+var director := preload("res://world/fire_control.gd").new()
+var effects := preload("res://world/battle_fx.gd").new()
+var helm_zoom := 0.9
+var combat_zoom := 0.9
 var stage: Stage
 var pending_click: Array = []
 var press_at := Vector2.INF
@@ -15,6 +19,9 @@ var labels: Array[Rect2] = []
 func _ready() -> void:
 	font = ThemeDB.fallback_font
 	add_child(cam)
+	director.cam = cam
+	add_child(director)
+	add_child(effects)
 	visibility_changed.connect(_visibility)
 
 
@@ -28,6 +35,11 @@ func snap() -> void:
 		remove_child(stage)
 		stage.queue_free()
 	pending_click.clear()
+	director.cancel()
+	effects.reset()
+	helm_zoom = Game.zoom
+	combat_zoom = 0.9
+	press_at = Vector2.INF
 	stage = Stage.new()
 	add_child(stage)
 	stage.build(Game.sim)
@@ -37,19 +49,56 @@ func snap() -> void:
 	queue_redraw()
 
 
+func set_combat(enabled: bool) -> void:
+	if Game.combat == enabled or Game.duel:
+		return
+	director.cancel()
+	pending_click.clear()
+	press_at = Vector2.INF
+	Game.combat = enabled
+	if enabled:
+		helm_zoom = Game.zoom
+		Game.zoom = combat_zoom
+	else:
+		combat_zoom = Game.zoom
+		Game.zoom = helm_zoom
+	cam.follow(Game.sim.player, Game.zoom, 0)
+
+
 func _process(delta: float) -> void:
 	if Game.mode != "sector" or Game.sim == null or stage == null:
 		return
 	if not Game.paused:
-		Game.sim.tick(delta, _cmd())
+		var cmd := _cmd()
+		if Game.combat:
+			cmd.merge(director.take_orders(delta))
+		Game.sim.tick(delta, cmd)
 	cam.follow(Game.sim.player, Game.zoom, delta)
 	stage.sync(Game.sim, cam)
+	director.queue_redraw()
+	effects.sync(Game.sim, cam)
 	queue_redraw()
+
+
+func _input(event: InputEvent) -> void:
+	# A held cannon or charge can cross the HUD. Always release its pointer.
+	if Game.combat and director.pointer != -2:
+		var mouse_up: bool = event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and director.pointer == -1
+		var finger_up: bool = event is InputEventScreenTouch and event.index == director.pointer
+		if (mouse_up or finger_up) and not event.pressed:
+			director.handle(event)
+			get_viewport().set_input_as_handled()
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if Game.mode != "sector":
 		return
+	if Game.combat:
+		if director.handle(event):
+			get_viewport().set_input_as_handled()
+			return
+		if not event is InputEventMouseButton or event.button_index not in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+			return
 	if event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_MIDDLE:
 		cam.orbit(event.relative)
 		get_viewport().set_input_as_handled()
@@ -105,11 +154,11 @@ func _zoom(direction: float) -> void:
 		z *= 1.16
 	else:
 		z /= 1.42
-	Game.zoom = clampf(z, Game.MIN_ZOOM, Game.MAX_ZOOM)
+	Game.zoom = clampf(z, 0.28, 1.45) if Game.combat else clampf(z, Game.MIN_ZOOM, Game.MAX_ZOOM)
 
 
 func _cmd() -> Dictionary:
-	if not Game.sim.player.alive:
+	if not Game.sim.player.alive or (Game.combat and director.blocked):
 		return {}
 	var rot := float(Game.helm.get("rot", 0.0))
 	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
@@ -141,6 +190,13 @@ func _draw() -> void:
 	if Game.sim == null or stage == null or Game.mode != "sector":
 		return
 	var sim = Game.sim
+	if Game.combat:
+		for actor in sim.actors:
+			if actor.alive:
+				_battle_hull(actor, Color("ff926e"))
+		if sim.player.alive:
+			_battle_hull(sim.player, Color("8aeeff"))
+		return
 	labels.clear()
 	var keel := Eye.world(sim.player.pos)
 	labels.append(Rect2(cam.unproject_position(keel), Vector2.ZERO).grow(_pixels(keel, 38)))
@@ -216,6 +272,17 @@ func _draw() -> void:
 		_pointer(sim.hover, Color("8ec4d4"))
 	_pointer(sim.focus, Color("ffca7e"))
 	_scale_bar(sim.player.pos)
+
+
+func _battle_hull(ship: Dictionary, ink: Color) -> void:
+	var center := Eye.world(ship.pos)
+	if cam.is_position_behind(center):
+		return
+	var at := cam.unproject_position(center)
+	var radius := _pixels(center, float(Game.defs.ships[ship.class_id].radius) * 1.38)
+	var frac := clampf(float(ship.hp) / maxf(ship.max_hp, 1.0), 0, 1)
+	draw_arc(at, radius, 1.27, 1.87, 20, Color("37292d"), 3, true)
+	draw_arc(at, radius, 1.27, 1.27 + 0.6 * frac, 20, ink, 1.6, true)
 
 
 func _pixels(center: Vector3, radius: float) -> float:

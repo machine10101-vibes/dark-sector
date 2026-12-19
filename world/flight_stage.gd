@@ -46,6 +46,12 @@ var shock_shader: Shader
 var smoke_shader: Shader
 var streak_shader: Shader
 var plate_mat: StandardMaterial3D
+var space := WorldEnvironment.new()
+var battle_sky := ShaderMaterial.new()
+var chart_sky: Sky
+var void_sky := Sky.new()
+var rocks: Array[MeshInstance3D] = []
+var fighting := false
 
 
 func _ready() -> void:
@@ -59,7 +65,11 @@ func _ready() -> void:
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("adbce2")
 	env.ambient_light_energy = 0.39
-	var space := WorldEnvironment.new()
+	chart_sky = env.sky
+	battle_sky.shader = preload("res://world/umbra.gdshader")
+	battle_sky.set_shader_parameter("nebula", SectorArt.texture("reach"))
+	void_sky.sky_material = battle_sky
+	void_sky.radiance_size = Sky.RADIANCE_SIZE_32
 	space.environment = env
 	add_child(space)
 	_light(Vector3(-42, -38, 0), Color("fff1df"), 1.05, true)
@@ -128,6 +138,17 @@ func _target(pos: Vector2, center: Vector3, radius: float, height: float) -> voi
 
 
 func build(sim) -> void:
+	if Game.duel:
+		# Sparse silhouettes below the flight plane; they are scenery, not ore.
+		var stone := _rock("rock_0")
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 821
+		for i in 22:
+			var rock := _instance(self, stone, Vector3.ZERO, rng.randf_range(4, 25))
+			rock.position = Eye.world(sim.player.pos + Vector2(rng.randf_range(-550, 550), rng.randf_range(-580, 240)), -rng.randf_range(54, 195))
+			rock.scale.x *= rng.randf_range(1.2, 1.85)
+			rock.rotation = Vector3(i, i * 3.5, i * 1.7)
+			rocks.append(rock)
 	for body in sim.planets:
 		var globe := _planet(str(body.id), float(body.radius), body.pos, str(body.get("style", "")))
 		planets[body.id] = globe
@@ -413,6 +434,21 @@ func _ship(key: String, hull: String, unit: Dictionary, shapes: Array, wreck := 
 
 
 func sync(sim, cam: Eye) -> void:
+	if fighting != Game.combat:
+		fighting = Game.combat
+		space.environment.sky = void_sky if fighting else chart_sky
+		space.environment.ambient_light_energy = 0.19 if fighting else 0.39
+		var lamps := [0.48, 1.2] if fighting else [1.05, 0.66]
+		for child in get_children():
+			if child is DirectionalLight3D:
+				child.light_energy = lamps.pop_front()
+	if fighting:
+		battle_sky.set_shader_parameter("drift", sim.player.pos)
+	for i in rocks.size():
+		var rock := rocks[i]
+		rock.rotation.y = i * 3.5 + sim.time * 0.08
+		rock.position.x = wrapf(rock.position.x - sim.player.pos.x, -550, 550) + sim.player.pos.x
+		rock.position.z = wrapf(rock.position.z - sim.player.pos.y, -580, 240) + sim.player.pos.y
 	targets.clear()
 	for body in sim.planets:
 		var globe: MeshInstance3D = planets[body.id]
@@ -752,7 +788,7 @@ func _paint_life(entry: Dictionary, unit: Dictionary, wear_amt: float, wreck: bo
 		spark.position = spark.get_meta("rest") + Vector3(0, sin(clock * 22.0 + float(i)) * 0.18, 0)
 		i += 1
 	var halo: Node3D = entry.halo
-	halo.visible = boss and not wreck
+	halo.visible = boss and not wreck and not fighting
 	if halo.visible:
 		halo.rotation = Vector3(0, clock * (0.35 if str(unit.get("team", "")) == "vellum_compact" else 0.55), 0)
 	var spool := float(unit.get("spool", 0.0))

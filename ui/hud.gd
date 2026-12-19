@@ -63,6 +63,12 @@ var reseat_button: Button
 var helm_rows: Array = []
 var touch_pad: TouchPad
 var full_button: Button
+var combat_button: Button
+var battle := preload("res://ui/battle_hud.gd").new()
+var results: PanelContainer
+var duel_title: Label
+var finish_at := -1.0
+var campaign_actions: Array[Button] = []
 
 
 func _ready() -> void:
@@ -72,6 +78,8 @@ func _ready() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.theme = ThemeKit.build()
 	add_child(root)
+	battle.director = get_parent().sector.director
+	root.add_child(battle)
 	_build_helm()
 	_build_panel()
 	_build_pause()
@@ -96,6 +104,9 @@ func _ready() -> void:
 	full_button = ThemeKit.button("Full screen")
 	full_button.pressed.connect(_toggle_fullscreen)
 	root.add_child(full_button)
+	combat_button = ThemeKit.button("Combat  [C]")
+	combat_button.pressed.connect(_combat)
+	root.add_child(combat_button)
 	touch_pad = TouchPad.new()
 	touch_pad.visible = false
 	touch_pad.launch.connect(_touch_launch)
@@ -105,6 +116,7 @@ func _ready() -> void:
 	cluster = preload("res://ui/helm_cluster.gd").new()
 	cluster.command.connect(_on_cluster)
 	root.add_child(cluster)
+	_build_results()
 	get_viewport().size_changed.connect(_fit)
 	call_deferred("_fit")
 
@@ -138,19 +150,32 @@ func _fit() -> void:
 	if dead_box != null:
 		dead_box.position = screen * 0.5 - Vector2(220, 160)
 		dead_box.size = Vector2(440, 330)
-	if hold_button != null:
-		var finger := ScreenKit.finger() if ScreenKit.wants_touch() else 40.0
-		hold_button.size = Vector2(maxf(172.0, finger * 2.2), maxf(40.0, finger * 0.72))
-		hold_button.position = Vector2(screen.x - hold_button.size.x - 12.0, 12)
-	if full_button != null:
-		full_button.size = hold_button.size if hold_button != null else Vector2(172, 40)
-		full_button.position = Vector2(hold_button.position.x - full_button.size.x - 8.0, 12)
-		full_button.text = ScreenKit.fullscreen_label()
+	full_button.text = ScreenKit.fullscreen_label()
+	battle.fit(screen)
+	battle.visible = Game.combat
+	cluster.visible = not Game.combat
+	helm_readout.visible = not Game.combat
+	combat_button.visible = not Game.duel
+	combat_button.text = "Helm  [C]" if Game.combat else "Combat  [C]"
+	var scale := minf(2.45, ScreenKit.view_per_window()) if ScreenKit.wants_touch() else 1.0
+	var right := screen.x - 16.0
+	for button in [hold_button, full_button, combat_button]:
+		button.add_theme_font_size_override("font_size", roundi(14 * scale))
+		button.size = Vector2(84 if button == hold_button else 125, 40) * scale
+		right -= button.size.x
+		button.position = Vector2(right, 12)
+		right -= 8
+	if screen.y > screen.x:
+		combat_button.position = Vector2(screen.x - combat_button.size.x - 16, hold_button.get_rect().end.y + 8)
+	results.scale = Vector2.ONE * scale
+	results.position = (screen - results.size * scale) * 0.5
+	pause_box.scale = Vector2.ONE * minf(scale, (screen.y - 30.0) / pause_box.size.y)
+	pause_box.position = (screen - pause_box.size * pause_box.scale) * 0.5
 	if touch_pad != null:
 		var show_touch := ScreenKit.wants_touch()
 		touch_pad.visible = show_touch
 		if show_touch and cluster != null:
-			touch_pad.fit(screen, cluster.position.y)
+			touch_pad.fit(screen, battle.radar.y * battle.unit - 60 * battle.unit if Game.combat else cluster.position.y, Game.combat)
 		elif not show_touch:
 			touch_pad.clear_helm()
 	if options_box != null:
@@ -173,20 +198,65 @@ func _fit() -> void:
 	if hint != null:
 		hint.visible = false
 	if banner != null:
-		banner.position = Vector2(500, 16)
-		banner.size = Vector2(minf(720, screen.x - 700), 48)
+		banner.position = Vector2(450, 16)
+		banner.size = Vector2(maxf(100, minf(720, screen.x - 850)), 48)
+
+
+func _combat() -> void:
+	if Game.paused or Game.duel or Game.sim == null:
+		return
+	_close_panel()
+	options_box.hide()
+	get_parent().sector.set_combat(not Game.combat)
+	_fit()
+
+
+func _build_results() -> void:
+	results = _center_card("")
+	results.hide()
+	results.size = Vector2(440, 300)
+	var box := results.get_child(0)
+	duel_title = box.get_child(0)
+	box.add_child(ThemeKit.label("Practice duel complete. Your campaign log is unchanged.", 16, Color("8ec4d4")))
+	var retry := ThemeKit.button("Rematch")
+	retry.pressed.connect(get_parent().start_duel)
+	box.add_child(retry)
+	var leave := ThemeKit.button("Return to title")
+	leave.pressed.connect(_menu)
+	box.add_child(leave)
+
+
+func _duel_ended() -> bool:
+	if not Game.duel or (Game.sim.player.alive and Game.sim.actors[0].alive):
+		return false
+	if finish_at < 0:
+		finish_at = Game.sim.time + 1.4
+	if Game.sim.time >= finish_at:
+		duel_title.text = "Victory  /  Violet Fang down" if Game.sim.player.alive else "Defeat  /  hull lost"
+		results.show()
+		Game.paused = true
+	return true
 
 
 func _process(_delta: float) -> void:
 	if Game.mode != "sector" or Game.sim == null:
 		return
-	_refresh_helm()
+	var ended := _duel_ended()
+	var blocked: bool = ended or Game.paused or Game.sim.hail_open or options_box.visible or panel.visible
+	if battle.director.blocked != blocked:
+		battle.director.blocked = blocked
+		battle.director.cancel()
+	if Game.combat:
+		log_label.hide()
+	else:
+		_refresh_helm()
 	if full_button != null:
 		full_button.text = ScreenKit.fullscreen_label()
-	if touch_pad != null and touch_pad.visible != ScreenKit.wants_touch():
-		_fit()
-	if cluster != null:
+	touch_pad.visible = ScreenKit.wants_touch() and not blocked
+	if cluster.visible:
 		cluster.read(Game.sim)
+	if ended:
+		return
 	var want := str(Game.sim.ui_open)
 	if want != "":
 		Game.sim.ui_open = ""
@@ -196,7 +266,7 @@ func _process(_delta: float) -> void:
 		if Game.sim.banner != "" and Game.sim.banner_t < 9.0:
 			text = Game.sim.banner
 		banner.text = text
-		banner.visible = text != "" and not bool(Game.sim.hail_open)
+		banner.visible = text != "" and not bool(Game.sim.hail_open) and not Game.duel
 	_refresh_hail()
 	if not Game.sim.player.alive:
 		dead_box.show()
@@ -257,14 +327,26 @@ func _unhandled_input(event: InputEvent) -> void:
 	if Game.mode != "sector" or not (event is InputEventKey) or not event.pressed or event.echo:
 		return
 	var key: Key = (event as InputEventKey).keycode
+	if results.visible or finish_at >= 0:
+		get_viewport().set_input_as_handled()
+		return
 	if key == KEY_ESCAPE:
 		if options_box != null and options_box.visible:
 			options_box.hide()
 		elif panel_kind != "":
 			_close_panel()
+		elif Game.combat and battle.director.weapon != "pivot":
+			battle.director.cancel()
 		elif Game.sim != null and Game.sim.player.alive:
 			_toggle_pause()
 		get_viewport().set_input_as_handled()
+		return
+	if key == KEY_C:
+		_combat()
+		get_viewport().set_input_as_handled()
+		return
+	if Game.combat and not Game.sim.hail_open:
+		# In battle D is yaw, F is the shield, and 1–4 select guns.
 		return
 	if key == KEY_O:
 		_toggle_options()
@@ -465,6 +547,7 @@ func _build_pause() -> void:
 	save.pressed.connect(_save)
 	var load := ThemeKit.button("Read the log")
 	load.pressed.connect(_load)
+	campaign_actions.assign([save, load])
 	var full := ThemeKit.button("Full screen")
 	full.pressed.connect(_toggle_fullscreen)
 	var menu := ThemeKit.button("Leave the Reach")
@@ -833,7 +916,7 @@ func _close_panel() -> void:
 
 
 func _toggle_pause() -> void:
-	if Game.sim == null or not Game.sim.player.alive:
+	if Game.sim == null or not Game.sim.player.alive or finish_at >= 0:
 		return
 	Game.paused = not Game.paused
 	pause_box.visible = Game.paused
@@ -1566,6 +1649,11 @@ func _claim_act(action: String) -> void:
 
 
 func reset_overlays() -> void:
+	results.hide()
+	finish_at = -1
+	for button in campaign_actions:
+		button.visible = not Game.duel
+	_fit()
 	_close_panel()
 	if options_box != null:
 		options_box.hide()
@@ -1613,7 +1701,9 @@ func _load() -> void:
 		if Game.sim != null:
 			Game.sim.say(message)
 		return
+	Game.mode = "sector"
 	Game.paused = false
+	reset_overlays()
 	pause_box.hide()
 	if Game.sim.player.alive:
 		dead_box.hide()

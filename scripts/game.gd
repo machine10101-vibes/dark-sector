@@ -7,6 +7,8 @@ var defs: Dictionary = {}
 var sim: SectorSim
 var mode := "menu"
 var paused := false
+var duel := false
+var combat := false
 var zoom := 0.9
 ## "classic" is the published orbit, chase and tactical rig. "free" is a drag-to-orbit view that zooms out over the Reach.
 var view := "classic"
@@ -36,6 +38,8 @@ func has_save() -> bool:
 
 
 func begin_new(class_id: String) -> void:
+	duel = false
+	combat = false
 	sim = SectorSim.new(defs)
 	sim.new_game(class_id)
 	zoom = 0.9
@@ -44,7 +48,31 @@ func begin_new(class_id: String) -> void:
 	mode = "sector"
 
 
+## A disposable fight in open space, away from the campaign's stations and traffic.
+func begin_duel() -> void:
+	begin_new("kestrel")
+	duel = true
+	combat = true
+	sim.nodes.clear()
+	sim.craft.clear()
+	sim.player.pos = Vector2(42000, -42000)
+	var rival := sim._blank_ship("skiff", "Violet Fang", "agent:red_keel:0", "npc", "red_keel")
+	rival.boss = true
+	rival.ai = {"duel": true, "enraged": true, "phase": 0.0}
+	rival.max_hp = 144
+	rival.hp = rival.max_hp
+	rival.home = sim.player.pos
+	rival.pos = rival.home + Vector2(194, -124)
+	sim.player.rot = (rival.pos - sim.player.pos).angle()
+	rival.rot = sim.player.rot + PI
+	rival.fire_cd = 2.4
+	sim.actors = [rival]
+	sim.lock_actor(rival.id)
+
+
 func write_save() -> String:
+	if duel:
+		return "Duels do not change the campaign log."
 	if sim == null:
 		return "Nothing to write."
 	var data: Dictionary = sim.to_dict()
@@ -72,6 +100,8 @@ func try_load() -> String:
 		return "The log did not parse."
 	if int(data.get("version", 0)) != 1:
 		return "That log is from another keel."
+	duel = false
+	combat = false
 	sim = SectorSim.new(defs)
 	sim.from_dict(data)
 	zoom = clampf(float(data.get("camera_zoom", 0.9)), MIN_ZOOM, MAX_ZOOM)
@@ -83,4 +113,8 @@ func try_load() -> String:
 
 func abandon() -> void:
 	paused = false
+	if duel:
+		sim = null
+	duel = false
+	combat = false
 	mode = "menu"

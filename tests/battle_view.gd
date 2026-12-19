@@ -1,0 +1,100 @@
+extends SceneTree
+
+var fails := 0
+
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+
+func check(ok: bool, label: String) -> void:
+	if not ok:
+		fails += 1
+		push_error(label)
+
+
+func click(at: Vector2, down: bool, touch := false) -> void:
+	if touch:
+		var finger := InputEventScreenTouch.new()
+		finger.position = at
+		finger.index = 1
+		finger.pressed = down
+		root.push_input(finger, true)
+	else:
+		var mouse := InputEventMouseButton.new()
+		mouse.position = at
+		mouse.button_index = MOUSE_BUTTON_LEFT
+		mouse.pressed = down
+		root.push_input(mouse, true)
+
+
+func tap(at: Vector2, touch := false) -> void:
+	click(at, true, touch)
+	click(at, false, touch)
+
+
+func _run() -> void:
+	var main = load("res://scenes/main.tscn").instantiate()
+	root.add_child(main)
+	await process_frame
+	main.menu.start_duel.emit()
+	for i in 3:
+		await process_frame
+	var game = root.get_node("Game")
+	var sim = game.sim
+	var view = main.sector
+	var hud = main.hud
+	var bar = hud.battle
+	check(game.duel and bar.visible and not hud.cluster.visible, "Clean duel HUD")
+	check(game.write_save().begins_with("Duels"), "Practice cannot replace a save")
+	for action in bar.slots:
+		var area: Rect2 = bar.slots[action]
+		check(Rect2(Vector2.ZERO, bar.size / bar.unit).encloses(area), "Visible: " + action)
+		for other in bar.slots:
+			check(action == other or not area.intersects(bar.slots[other]), "Separate buttons: " + action + " / " + other)
+	tap(bar.slots.starfall.get_center() * bar.unit, true)
+	check(view.director.weapon == "starfall", "Finger selects Starfall")
+	var screen: Vector2 = bar.size * Vector2(.65,.42)
+	var dest: Vector2 = view.cam.pick(screen, [])
+	click(screen, true, true)
+	check(view.director.pointer == 1 and sim.salvo.active.is_empty(), "Touch previews without firing")
+	click(screen, false, true)
+	await process_frame
+	check(sim.salvo.active.size() == 1, "Release commits a single volley")
+	if not sim.salvo.active.is_empty():
+		check(sim.salvo.active.front().target.distance_to(dest) < .1, "Exact flight plane placement")
+	tap(bar.slots.aegis.get_center() * bar.unit)
+	tap(bar.slots.broadside.get_center() * bar.unit)
+	tap(screen)
+	await process_frame
+	check(sim.salvo.shield > 0 and sim.salvo.remaining.broadside > 0, "Mouse can defend and place a second pattern")
+	tap(bar.slots.arc.get_center() * bar.unit)
+	click(screen, true)
+	await process_frame
+	check(view.director.charge > 0, "Holding charges Arc")
+	hud._toggle_pause()
+	await process_frame
+	click(screen, false)
+	hud._toggle_pause()
+	await process_frame
+	check(view.director.pointer == -2 and sim.salvo.remaining.arc == 0, "Pause cancels charge")
+	sim.damage_unit(sim.actors[0], 1000, "agent:captain")
+	await process_frame
+	sim.time += 1.5
+	await process_frame
+	check(hud.results.visible and game.paused, "Duel ends")
+	main.start_duel()
+	await process_frame
+	check(not hud.results.visible and game.sim.actors[0].alive and not game.paused, "Clean rematch")
+	hud._menu()
+	main.menu._choose("vesper")
+	await process_frame
+	check(not game.duel and not game.combat and hud.cluster.visible, "Normal campaign unaffected")
+	hud.combat_button.pressed.emit()
+	await process_frame
+	check(game.combat and bar.visible, "Campaign combat switch")
+	hud.combat_button.pressed.emit()
+	await process_frame
+	check(not game.combat and hud.cluster.visible, "Return to instruments")
+	print("BATTLE VIEW PASS" if not fails else "BATTLE VIEW FAIL: %d" % fails)
+	quit(fails)
