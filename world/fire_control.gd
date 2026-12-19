@@ -43,6 +43,7 @@ func handle(event: InputEvent) -> bool:
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode in [KEY_1, KEY_2, KEY_3, KEY_4]:
 			select(WEAPONS[event.keycode - KEY_1])
+			aim = get_viewport().get_mouse_position()
 			return true
 		if event.keycode in [KEY_SHIFT, KEY_F, KEY_TAB]:
 			select({KEY_SHIFT: "boost", KEY_F: "aegis", KEY_TAB: "lock"}[event.keycode])
@@ -144,7 +145,9 @@ func _footprint(kind: String, origin: Vector2, target: Vector2, points: Array, i
 	var direction := origin.direction_to(target)
 	if direction == Vector2.ZERO:
 		direction = Vector2.RIGHT
-	var across := direction.orthogonal()
+	# Positive angles in canvas space point clockwise. Offset each semicircle
+	# outward so the two end missiles sit inside the broadside capsule.
+	var across := direction.rotated(PI / 2)
 	var wide := kind == "broadside"
 	var radius := 20.0 if wide else Salvo.RADIUS
 	var half_width: float = points.front().distance_to(points.back()) * 0.5 if wide else 0.0

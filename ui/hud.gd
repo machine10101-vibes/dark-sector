@@ -266,6 +266,8 @@ func _process(_delta: float) -> void:
 		var text := ""
 		if Game.sim.banner != "" and Game.sim.banner_t < 9.0:
 			text = Game.sim.banner
+		if not Game.combat and Game.sim.salvo.notice_time > 0 and Game.sim.salvo.notice == "INCOMING MISSILES":
+			text = "Incoming missiles! Open Combat [C] to shield or boost."
 		banner.text = text
 		banner.visible = text != "" and not bool(Game.sim.hail_open) and not Game.duel
 	_refresh_hail()
