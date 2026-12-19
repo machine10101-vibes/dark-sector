@@ -1333,7 +1333,9 @@ func _step_npc(actor: Dictionary, dt: float) -> void:
 			open_hail("Vellum Compact cutter: \"You are in the green. Stow the guns, pay the fine, or we cut.\"")
 		if dist < float(gun.range) and aligned and not holding:
 			try_fire(actor, gun)
-		if dist < Salvo.RANGE and aligned and not holding:
+		# Like the captain's launchers, missiles can fire across the beam
+		# while the bow gun is turning away to open distance.
+		if dist < Salvo.RANGE and not holding:
 			salvo.incoming(self, actor)
 		if duel:
 			_fly_duel(actor, stats, dt)

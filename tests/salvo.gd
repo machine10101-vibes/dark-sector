@@ -192,6 +192,8 @@ func _incoming() -> void:
 		return
 	var volley: Dictionary = sim.salvo.active[0]
 	check(volley.enemy and volley.target == sim.player.pos and sim.player.hp == sim.player.max_hp, "warning precedes damage")
+	sim.tick(0.01, {"attack": "starfall", "target": Vector2.ZERO})
+	check(sim.salvo.notice == "INCOMING MISSILES", "a failed placement cannot hide the incoming warning")
 	sim.hold_npc = true
 	sim.player.rot = sim.player.pos.direction_to(volley.origin).angle()
 	var dodge := SectorSim.new(defs)

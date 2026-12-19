@@ -105,7 +105,8 @@ func attack(sim, cmd: Dictionary, gun: Dictionary) -> void:
 			return
 		target = player.pos + offset.limit_length(RANGE)
 	elif offset.length() > RANGE:
-		_notify("OUT OF RANGE", 0.75)
+		if notice != "INCOMING MISSILES":
+			_notify("OUT OF RANGE", 0.75)
 		return
 	if not sim.captain_can_fire():
 		return
