@@ -14,6 +14,7 @@ func _init() -> void:
 	_defense()
 	_incoming()
 	_duel()
+	_sweep()
 	print("SALVO PASS" if fails == 0 else "SALVO FAIL %d" % fails)
 	quit(fails)
 
@@ -228,3 +229,16 @@ func _duel() -> void:
 	var separation: float = rival.pos.distance_to(sim.player.pos)
 	advance(sim, 3.5)
 	check(separation > 340.0 and rival.pos.distance_to(sim.player.pos) < 315.0, "duelist recovers range after a dash")
+
+
+func _sweep() -> void:
+	var sim := make()
+	var skiff: Dictionary = sim.actors[0]
+	skiff.pos = sim.player.pos + Vector2(55, 0)
+	skiff.rot = 0.0
+	sim.player.vel = Vector2(250, 0)
+	sim.try_fire(sim.player, Fit.stats(defs, sim.player).gun)
+	sim.tick(0.05, {})
+	check(skiff.hp == skiff.max_hp - 5, "a fast round cannot tunnel through the skiff")
+	sim.damage_unit(skiff, 10, "agent:captain", "pulse", Vector2.LEFT)
+	check(skiff.get("breach") == "AFT", "an aft breach stays on the struck armor")

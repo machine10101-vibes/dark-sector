@@ -1,6 +1,7 @@
 extends Node
 
-var player: AudioStreamPlayer
+var voices: Array[AudioStreamPlayer] = []
+var next_voice := 0
 var clips: Dictionary = {}
 var ready_audio := false
 
@@ -8,9 +9,11 @@ var ready_audio := false
 func _ready() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
-	player = AudioStreamPlayer.new()
-	player.volume_db = -8.0
-	add_child(player)
+	for i in 6:
+		var voice := AudioStreamPlayer.new()
+		voice.volume_db = -10.0
+		add_child(voice)
+		voices.append(voice)
 	clips = {
 		"gun": _tone(880.0, 0.07, 0.35, 1.2),
 		"launch": _tone(420.0, 0.12, 0.3, 0.8),
@@ -24,6 +27,13 @@ func _ready() -> void:
 		"thrust": _tone(110.0, 0.14, 0.22, 0.8),
 		"save": _tone(360.0, 0.12, 0.22, 0.9),
 		"plasma": _plasma(),
+		"arc": _sweep(1440, 85, 0.44, 0.06),
+		"broadside": _sweep(130, 580, 0.46, 0.55),
+		"starfall": _sweep(210, 970, 0.62, 0.44),
+		"incoming": _sweep(820, 490, 0.4, 0.0),
+		"intercept": _sweep(510, 52, 0.19, 0.42),
+		"aegis": _sweep(180, 740, 0.36, 0.02),
+		"boost": _sweep(76, 175, 0.65, 0.68),
 	}
 	ready_audio = true
 
@@ -33,8 +43,31 @@ func play(kind: String) -> void:
 		return
 	if not clips.has(kind):
 		return
-	player.stream = clips[kind]
-	player.play()
+	var voice := voices[next_voice]
+	next_voice = (next_voice + 1) % voices.size()
+	voice.stream = clips[kind]
+	voice.play()
+
+
+func _sweep(start: float, end: float, duration: float, noise: float) -> AudioStreamWAV:
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = 22050
+	var count := int(duration * wav.mix_rate)
+	var bytes := PackedByteArray()
+	bytes.resize(count * 2)
+	var phase := 0.0
+	var rumble := 0.0
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(start)
+	for i in count:
+		var t := float(i) / count
+		phase += TAU * lerpf(start, end, t) / wav.mix_rate
+		rumble = lerpf(rumble, rng.randf_range(-1, 1), .28)
+		var sample := lerpf(sin(phase) + 0.3 * sin(phase * 1.51), 2.0 * rumble, noise)
+		bytes.encode_s16(i * 2, int(sample * 9000 * smoothstep(0, .04, t) * (1.0 - t)))
+	wav.data = bytes
+	return wav
 
 
 func _plasma() -> AudioStreamWAV:

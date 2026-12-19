@@ -46,6 +46,7 @@ func _run() -> void:
 	var hud = main.hud
 	var bar = hud.battle
 	check(game.duel and bar.visible and not hud.cluster.visible, "Clean duel HUD")
+	check(sim.focus.hp == sim.focus.max_hp, "Lock uses the duelist's actual armor")
 	check(game.write_save().begins_with("Duels"), "Practice cannot replace a save")
 	for action in bar.slots:
 		var area: Rect2 = bar.slots[action]

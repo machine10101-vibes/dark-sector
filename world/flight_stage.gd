@@ -143,7 +143,7 @@ func build(sim) -> void:
 		var stone := _rock("rock_0")
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 821
-		for i in 22:
+		for i in 12:
 			var rock := _instance(self, stone, Vector3.ZERO, rng.randf_range(4, 25))
 			rock.position = Eye.world(sim.player.pos + Vector2(rng.randf_range(-550, 550), rng.randf_range(-580, 240)), -rng.randf_range(54, 195))
 			rock.scale.x *= rng.randf_range(1.2, 1.85)
@@ -350,6 +350,21 @@ func _homestead(sim) -> void:
 	signal_lamp.albedo_color = Color("ff3c21") if sin(sim.time * 4) > 0.4 else Color("672018")
 
 
+func _armor(ship: MeshInstance3D, hostile: bool) -> void:
+	for i in ship.mesh.get_surface_count():
+		var coat := ship.mesh.surface_get_material(i) as StandardMaterial3D
+		if coat == null or coat.emission_enabled:
+			continue
+		if not fighting:
+			ship.set_surface_override_material(i, null)
+			continue
+		var plating := ShaderMaterial.new()
+		plating.shader = preload("res://world/armor.gdshader")
+		plating.set_shader_parameter("paint", coat.albedo_color)
+		plating.set_shader_parameter("trim", Color("e38dff") if hostile else Color("7ccfff"))
+		ship.set_surface_override_material(i, plating)
+
+
 func _ship(key: String, hull: String, unit: Dictionary, shapes: Array, wreck := false) -> void:
 	if not fleet.has(key) or fleet[key].hull != hull or fleet[key].shapes != shapes:
 		if fleet.has(key):
@@ -393,6 +408,9 @@ func _ship(key: String, hull: String, unit: Dictionary, shapes: Array, wreck := 
 		}
 	var entry: Dictionary = fleet[key]
 	var obj: MeshInstance3D = entry.obj
+	if entry.get("armored", false) != fighting and not wreck:
+		entry.armored = fighting
+		_armor(obj, unit.get("team") == "red_keel")
 	obj.visible = true
 	var facing := float(unit.get("rot", deg_to_rad(key.hash() % 360)))
 	var kick := float(unit.get("recoil", 0.0)) * 2.4
@@ -438,7 +456,7 @@ func sync(sim, cam: Eye) -> void:
 		fighting = Game.combat
 		space.environment.sky = void_sky if fighting else chart_sky
 		space.environment.ambient_light_energy = 0.19 if fighting else 0.39
-		var lamps := [0.48, 1.2] if fighting else [1.05, 0.66]
+		var lamps := [0.28, 0.84] if fighting else [1.05, 0.66]
 		for child in get_children():
 			if child is DirectionalLight3D:
 				child.light_energy = lamps.pop_front()
@@ -1140,6 +1158,9 @@ func _place_blast(node: Dictionary, blast: Dictionary, cam: Camera3D) -> void:
 	var boss := bool(blast.get("boss", false))
 	var style := str(blast.get("style", "pulse"))
 	var reach := clampf((28.0 + power * 0.62) * (0.4 + k * 1.25), 22.0, 150.0)
+	var warhead := style in ["broadside", "starfall", "arc", "aegis"] and life < 1.0
+	if warhead:
+		reach *= 0.65
 	if boss:
 		reach *= 1.25
 	var tint: Color = _weapon_color(style)
@@ -1185,7 +1206,7 @@ func _place_blast(node: Dictionary, blast: Dictionary, cam: Camera3D) -> void:
 		card.position = Vector3(0, 0.4 + float(i) * 0.6, 0)
 		card.rotation.x = PI * 0.5
 		card.scale = Vector3(span, span, 1.0)
-		card.visible = wave > 0.01 and wave < 0.92
+		card.visible = not warhead and wave > 0.01 and wave < 0.92
 		var mat: ShaderMaterial = shock.mat
 		mat.set_shader_parameter("tint", tint.lerp(Color("fff4dd"), 0.35))
 		mat.set_shader_parameter("heat", (1.0 - wave) * (0.7 if i == 0 else 0.35) * (0.2 if style == "scrape" else 1.0))
@@ -1248,7 +1269,7 @@ func _place_blast(node: Dictionary, blast: Dictionary, cam: Camera3D) -> void:
 		chunk.position = Vector3(cos(ang) * fly, sin(ang * 2.0) * reach * 0.08 * ease, sin(ang) * fly)
 		chunk.rotation = Vector3(k * (2.2 + float(i) * 0.3), ang + k * 1.4, k * 0.8)
 		chunk.scale = Vector3(1.5, 0.45, 0.9) * (1.8 + power * 0.015) * (1.0 - k * 0.1)
-		chunk.visible = style != "scrape"
+		chunk.visible = not warhead and style != "scrape"
 		var mat: ShaderMaterial = plate.mat
 		mat.set_shader_parameter("tint", tint)
 		mat.set_shader_parameter("heat", (1.0 - k) * 0.9)

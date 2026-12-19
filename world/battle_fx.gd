@@ -156,10 +156,10 @@ func _volley(v: Dictionary, stagger: float) -> void:
 		# Open broadside tubes out to one side, with enough loft to hook
 		# back down. Starfall climbs steeply and fans above the target.
 		var spread := (hit - target).dot(side)
-		var bank := reach * (0.38 if starfall else 0.58) + spread * 0.8
-		var height := reach * (0.56 if starfall else 0.25)
+		var bank := reach * (0.24 if starfall else 0.48) + spread * 0.6
+		var height := reach * (0.42 if starfall else 0.25)
 		if starfall:
-			bank += reach * lane * 0.38
+			bank += reach * lane * 0.32
 			height *= 1.0 - absf(lane) * 0.45
 		var launch := origin + side * (spread * 0.22) + Eye.world(direction) * lane * 15.0
 		var climb := launch + side * bank + Vector3.UP * height
@@ -289,7 +289,7 @@ func _ship(ship: Dictionary, boost: float, shield: float) -> void:
 	var bow := Silhouette.bounds(hull).end.x
 	var spool := maxf(ship.get("spool", 0.0), smoothstep(0.0, 0.18, boost))
 	var tint := IRIS if ship.team == "red_keel" else ICE
-	var thrust := 0.22 + 0.78 * spool
+	var thrust := 0.45 + 0.55 * spool
 	var shapes := Silhouette.shapes_of(_sim.defs, ship.modules)
 	for seat in Silhouette.exhaust_seats(hull, shapes):
 		var nozzle := pos + Eye.world(Vector2(seat[0], seat[1]).rotated(ship.rot))
@@ -301,10 +301,14 @@ func _ship(ship: Dictionary, boost: float, shield: float) -> void:
 		_glow(plume, 8.0 * px, Color(tint, thrust * 0.58))
 	if shield > 0.0:
 		_shield(pos, ship.rot, bow + 9.0, px, shield)
-	var damage := 1.0 - smoothstep(0.14, 0.51, float(ship.hp) / maxf(1, ship.max_hp))
+	var damage := 1.0 - smoothstep(0.14, 0.77, float(ship.hp) / maxf(1, ship.max_hp))
 	if damage > 0.0:
-		var breach := pos + Eye.world(forward * bow * 0.68, 5.0)
-		_fire(breach, ship.vel, damage, px)
+		var section := forward * bow * 0.68
+		match ship.get("breach", "FRONT"):
+			"AFT": section = -section
+			"PORT": section = -forward.orthogonal() * bow * .23
+			"STARBOARD": section = forward.orthogonal() * bow * .23
+		_fire(pos + Eye.world(section, 5.0), ship.vel, damage, px)
 
 
 func _shield(pos: Vector3, heading: float, radius: float, px: float, left: float) -> void:

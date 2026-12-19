@@ -105,6 +105,8 @@ func _frame_battle(ship: Dictionary, zoom: float, delta: float) -> void:
 	battle_span = lerpf(battle_span, span, blend)
 	var distance := battle_span * 0.9 / clampf(zoom, 0.28, 1.45)
 	var anchor := world(ship.pos + framing.limit_length(distance * minf(0.25, aspect * 0.32)))
+	# In portrait the lower third is reserved for the thumb controls.
+	anchor.z += distance * 0.17 * (1.0 - smoothstep(0.58, 1.0, aspect))
 	look_at_from_position(anchor + Vector3(0, 0.813, 0.582) * distance, anchor, Vector3.UP)
 
 

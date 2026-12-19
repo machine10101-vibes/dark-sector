@@ -42,7 +42,7 @@ func fit(screen: Vector2) -> void:
 	var x := minf(w * 0.48 - 157.0, w - 680.0)
 	var y := h - 77.0
 	if tall:
-		radar = Vector2(60, h - 251)
+		radar = Vector2(w - 185, h - 251)
 		x = w * 0.5 - 157
 		y = h - 177
 	for i in 3:
@@ -81,10 +81,14 @@ func _process(_dt: float) -> void:
 
 
 func _text(at: Vector2, text: String, ink: Color, pixels := 13, centered := false) -> void:
+	draw_set_transform(Vector2.ZERO)
+	pixels = roundi(pixels * unit)
+	at *= unit
 	if centered:
 		at.x -= font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, pixels).x * 0.5
 	draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, pixels, 3, Color("030c16cc"))
 	draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, pixels, ink)
+	draw_set_transform(Vector2.ZERO, 0, Vector2.ONE * unit)
 
 
 func _draw() -> void:
@@ -106,10 +110,10 @@ func _draw() -> void:
 		message = sim.salvo.notice
 	elif hull < 0.25:
 		message = "Warning  /  hull critical"
-	elif Game.duel and sim.time < 5.0:
+	elif Game.duel and sim.time < 1.8 and sim.salvo.active.is_empty():
 		message = "Select a weapon, then tap to fire" if touch else "Select a weapon, then click to fire"
 	if message != "":
-		_text(Vector2(viewport.x * 0.5, 98 if tall else 64), message.to_upper(), PALE, 14, true)
+		_text(Vector2(viewport.x * 0.5, 126 if tall else 64), message.to_upper(), PALE, 14, true)
 	_radar(sim)
 	var readout := radar + Vector2(68, 3)
 	var velocity: float = sim.player.vel.length() * (-1.0 if sim.player.vel.dot(Vector2.from_angle(sim.player.rot)) < 0 else 1.0)
@@ -117,7 +121,7 @@ func _draw() -> void:
 	_text(readout, "%d" % velocity, PALE, 23)
 	_text(readout + Vector2(66, 0), "m/s", MUTED)
 	_text(readout + Vector2(0, 24), "HULL  %d%%" % ceil(100 * hull), WARN if hull < 0.5 else PALE)
-	var status := "SHIELD UP" if sim.salvo.shield > 0 else ("BREACH" if hull < 0.5 else "")
+	var status := "SHIELD UP" if sim.salvo.shield > 0 else ("%s BREACH" % sim.player.get("breach", "HULL") if hull <= 0.70 else "")
 	_text(readout + Vector2(0, 43), status, CYAN if sim.salvo.shield > 0 else WARN, 11)
 	for i in ACTIONS.size():
 		_key(ACTIONS[i], SHORTCUTS[i], false)

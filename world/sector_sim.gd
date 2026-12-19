@@ -527,7 +527,7 @@ func _live_mark(mark: Dictionary) -> Dictionary:
 				next.pos = actor.pos
 				var actor_stats := Fit.stats(defs, actor)
 				next.hp = int(actor.hp)
-				next.max_hp = int(actor_stats.hp_max)
+				next.max_hp = int(actor.max_hp)
 				next.vel = actor.vel
 				next.radius = float(actor_stats.hit_radius)
 				found = true
@@ -796,7 +796,7 @@ func lock_actor(id: String) -> void:
 			"team": team,
 			"team_name": team_name,
 			"hp": int(actor.hp),
-			"max_hp": int(stats.hp_max),
+			"max_hp": int(actor.max_hp),
 			"vel": actor.vel,
 		}
 		say(_inspect_line(focus))
@@ -932,7 +932,7 @@ func try_fire(unit: Dictionary, gun: Dictionary, dir := Vector2.ZERO) -> bool:
 	return true
 
 
-func damage_unit(unit: Dictionary, amount: float, attacker: String, style: String = "pulse") -> void:
+func damage_unit(unit: Dictionary, amount: float, attacker: String, style: String = "pulse", incoming := Vector2.ZERO) -> void:
 	if unit.has("state"):
 		if str(unit.state) == "docked" or str(unit.state) == "lost":
 			return
@@ -949,6 +949,10 @@ func damage_unit(unit: Dictionary, amount: float, attacker: String, style: Strin
 		return
 	unit.hp = float(unit.hp) - amount
 	unit.hurt_cd = 0.4
+	if unit.hp > 0 and unit.hp <= unit.max_hp * 0.7 and unit.hp + amount > unit.max_hp * 0.7:
+		# Store the breach relative to the hull so its fire follows subsequent turns.
+		var angle := wrapf(incoming.angle() - float(unit.rot), -PI, PI) if not incoming.is_zero_approx() else 0.0
+		unit.breach = ["FRONT", "STARBOARD", "AFT", "PORT"][posmod(roundi(angle * 2 / PI), 4)]
 	_note_impact(unit, amount, style)
 	if float(unit.hp) > 0.0:
 		_keel_shear(unit, amount)
@@ -1400,38 +1404,41 @@ func _step_projectiles(dt: float) -> void:
 		if float(shot.ttl) <= 0.0:
 			continue
 		shot.pos += shot.vel * dt
-		var hit = _projectile_hit(shot)
+		var hit = _projectile_hit(shot, dt)
 		if hit != null:
 			if is_same(hit, player) and salvo.intercept(self, -shot.vel, false):
 				continue
-			damage_unit(hit, float(shot.damage), str(shot.agent_id), str(shot.get("style", "pulse")))
+			damage_unit(hit, float(shot.damage), str(shot.agent_id), str(shot.get("style", "pulse")), -shot.vel)
 			sfx("hit")
 			continue
 		kept.append(shot)
 	projectiles = kept
 
 
-func _projectile_hit(shot: Dictionary):
+func _projectile_hit(shot: Dictionary, dt: float):
 	var bodies: Array = []
 	if player.alive:
 		bodies.append(player)
 	for actor in actors:
 		if bool(actor.alive):
 			bodies.append(actor)
-	for unit in bodies:
-		if str(unit.team) == str(shot.team):
-			continue
-		var radius = float(Fit.stats(defs, unit).hit_radius)
-		if shot.pos.distance_to(unit.pos) <= radius:
-			return unit
 	for item in craft:
-		if str(item.state) == "docked" or str(item.state) == "lost":
+		if item.state not in ["docked", "lost"]:
+			bodies.append(item)
+	# Sweep relative motion: a dart and a boosting ship can cross between frames.
+	var first := INF
+	var struck = null
+	for unit in bodies:
+		if unit.team == shot.team:
 			continue
-		if str(item.team) == str(shot.team):
-			continue
-		if shot.pos.distance_to(item.pos) <= float(item.radius) + 4.0:
-			return item
-	return null
+		var radius := float(unit.radius) + 4.0 if unit.has("state") else float(Fit.stats(defs, unit).hit_radius)
+		var end: Vector2 = shot.pos - unit.pos
+		var start: Vector2 = end - (shot.vel - unit.vel) * dt
+		var t := 0.0 if start.length_squared() <= radius * radius else Geometry2D.segment_intersects_circle(start, end, Vector2.ZERO, radius)
+		if t >= 0 and t < first:
+			first = t
+			struck = unit
+	return struck
 
 
 func _bump_world(ship: Dictionary) -> void:

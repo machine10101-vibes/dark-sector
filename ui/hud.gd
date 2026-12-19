@@ -175,7 +175,8 @@ func _fit() -> void:
 		var show_touch := ScreenKit.wants_touch()
 		touch_pad.visible = show_touch
 		if show_touch and cluster != null:
-			touch_pad.fit(screen, battle.radar.y * battle.unit - 60 * battle.unit if Game.combat else cluster.position.y, Game.combat)
+			var floor_y := (battle.radar.y + (63 if battle.tall else -60)) * battle.unit
+			touch_pad.fit(screen, floor_y if Game.combat else cluster.position.y, Game.combat)
 		elif not show_touch:
 			touch_pad.clear_helm()
 	if options_box != null:

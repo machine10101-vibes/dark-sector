@@ -5,7 +5,7 @@ extends RefCounted
 ## the simulation all use the same impact order and clock.
 const RANGE := 900.0
 const RADIUS := 66.0
-const STAGGER := 0.085
+const STAGGER := 0.055
 const FADE := 0.55
 const SPLASH := 40.0
 const SHIELD_TIME := 2.2
@@ -100,11 +100,9 @@ func attack(sim, cmd: Dictionary, gun: Dictionary) -> void:
 		return
 	if kind not in ["arc", "broadside", "starfall"] or remaining[kind] > 0.0:
 		return
-	if kind == "arc":
-		if offset.is_zero_approx():
-			return
-		target = player.pos + offset.limit_length(RANGE)
-	elif offset.length() > RANGE:
+	if kind == "arc" and offset.is_zero_approx():
+		return
+	if offset.length() > RANGE:
 		if notice != "INCOMING MISSILES":
 			_notify("OUT OF RANGE", 0.75)
 		return
@@ -155,7 +153,7 @@ func _beam(sim, volley: Dictionary) -> void:
 			first = t
 	if not hit.is_empty():
 		volley.target = volley.origin.lerp(volley.target, first)
-		sim.damage_unit(hit, lerpf(8.0, 32.0, volley.charge), volley.agent_id, "arc")
+		sim.damage_unit(hit, lerpf(8.0, 32.0, volley.charge), volley.agent_id, "arc", volley.origin - hit.pos)
 		sim._note_blast({"pos": volley.target, "team": hit.team}, 0.35, "arc")
 
 
@@ -189,7 +187,7 @@ func _impact(sim, volley: Dictionary, point: Vector2) -> void:
 			continue
 		if volley.enemy and intercept(sim, volley.origin - unit.pos, true):
 			return
-		sim.damage_unit(unit, damage * (1.0 - distance / SPLASH), volley.agent_id, volley.kind)
+		sim.damage_unit(unit, damage * (1.0 - distance / SPLASH), volley.agent_id, volley.kind, volley.origin - unit.pos)
 	sim._note_blast({"pos": point, "team": volley.team}, 0.55, volley.kind)
 	sim.sfx("hit")
 
