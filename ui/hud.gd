@@ -925,6 +925,7 @@ func _toggle_pause() -> void:
 	pause_box.visible = Game.paused
 	if Game.paused:
 		_close_panel()
+		Game.cloud_save()
 
 
 func _goods_button(caption: String, id: String) -> Button:

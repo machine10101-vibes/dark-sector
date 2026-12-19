@@ -72,6 +72,12 @@ func maneuver(sim, cmd: Dictionary, forward: Vector2, dt: float, vmax: float) ->
 		shield = SHIELD_TIME
 		remaining.aegis = COOLDOWN.aegis
 		sim.sfx("aegis")
+		if Online.in_world():
+			Online.report_world({
+				"kind": "aegis",
+				"origin": Serde.vec_out(sim.player.pos),
+				"target": Serde.vec_out(sim.player.pos + forward * 40.0),
+			})
 	if cmd.get("boost", false) and remaining.boost <= 0.0:
 		var along := float(cmd.get("thrust", 0.0)) - float(cmd.get("retro", 0.0))
 		var across := float(cmd.get("strafe", 0.0))
@@ -118,6 +124,36 @@ func attack(sim, cmd: Dictionary, gun: Dictionary) -> void:
 	if kind == "arc":
 		volley.charge = clampf(float(cmd.get("charge", 0.0)), 0.0, 1.0)
 		_beam(sim, volley)
+	if Online.in_world():
+		Online.report_world({
+			"kind": "salvo",
+			"weapon": kind,
+			"origin": Serde.vec_out(player.pos),
+			"target": Serde.vec_out(target),
+			"charge": float(cmd.get("charge", 0.0)),
+		})
+
+
+func play_remote(sim, payload: Dictionary) -> void:
+	var weapon := str(payload.get("weapon", ""))
+	if weapon not in ["arc", "broadside", "starfall"]:
+		return
+	var origin := Serde.vec_in(payload.get("origin", []))
+	var shooter := {
+		"pos": origin,
+		"agent_id": "pilot",
+		"team": "pilot",
+	}
+	for actor in sim.actors:
+		if str(actor.get("controller", "")) == "pilot" and actor.pos.distance_to(origin) < 80.0:
+			actor.flash = 1.0
+			actor.recoil = 1.0
+			break
+	var volley := _launch(weapon, shooter, Serde.vec_in(payload.get("target", [])), false)
+	if weapon == "arc":
+		volley.charge = clampf(float(payload.get("charge", 0.0)), 0.0, 1.0)
+		_beam(sim, volley)
+	sim.sfx(weapon)
 
 
 func incoming(sim, actor: Dictionary) -> void:
@@ -144,7 +180,10 @@ func _launch(kind: String, shooter: Dictionary, target: Vector2, enemy: bool) ->
 func _beam(sim, volley: Dictionary) -> void:
 	var first := INF
 	var hit: Dictionary = {}
-	for actor in sim.actors:
+	var bodies: Array = sim.actors.duplicate()
+	if sim.player.alive:
+		bodies.append(sim.player)
+	for actor in bodies:
 		if not actor.alive or actor.team == volley.team:
 			continue
 		var radius := float(Fit.stats(sim.defs, actor).hit_radius) + 4.0

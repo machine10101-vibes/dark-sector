@@ -11,7 +11,7 @@ npm install
 DATABASE_URL=postgres://darksector:darksector@127.0.0.1:5432/darksector npm start
 ```
 
-Create an account with email and password, commission Needle, Barn, or Beak, then enter World 1. A mothership log is stored on the account. Other captains in World 1 show as marked contacts.
+Create an account with email and password, commission Needle, Barn, or Beak, then enter World 1. The mothership log is written to the account database on pause, hangar, launch, leaving the world, and every few seconds in flight. Other captains in World 1 appear as live hulls. Guns, missiles, Arc, and Aegis are shared, so a volley one ship fires is visible to the others.
 
 `npm test` checks register, sign-in, mothership saves, and World 1.
 

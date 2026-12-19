@@ -14,6 +14,7 @@ var zoom := 0.9
 var view := "classic"
 ## Touch helm. Keyboard flight is merged with this in the sector view.
 var helm := {"thrust": 0.0, "retro": 0.0, "rot": 0.0, "strafe": 0.0, "fire": false}
+var _cloud_clock := 0.0
 
 
 func _ready() -> void:
@@ -77,6 +78,14 @@ func snapshot() -> Dictionary:
 	return data
 
 
+func cloud_save() -> void:
+	if duel or sim == null:
+		return
+	if not Online.signed_in() or Online.mothership_id == "":
+		return
+	Online.push_save(snapshot())
+
+
 func write_save() -> String:
 	if duel:
 		return "Duels do not change the campaign log."
@@ -88,11 +97,20 @@ func write_save() -> String:
 		return "The slate would not take the log."
 	file.store_string(JSON.stringify(data, "\t"))
 	file.close()
-	if Online.in_world():
-		Online.push_save(data)
+	cloud_save()
 	sim.say("Log written.")
 	sim.sfx("save")
 	return "Log written."
+
+
+func _process(delta: float) -> void:
+	if duel or sim == null or not Online.in_world():
+		return
+	_cloud_clock += delta
+	var hurry: bool = float(sim.player.get("hurt_cd", 0.0)) > 0.0
+	if _cloud_clock >= (4.0 if hurry else 12.0):
+		_cloud_clock = 0.0
+		cloud_save()
 
 
 func load_online(data: Dictionary, class_id: String) -> String:

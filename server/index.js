@@ -171,17 +171,51 @@ function publicShip(row) {
 }
 
 async function migrate() {
-  const ready = await pool.query("SELECT to_regclass('public.accounts') AS accounts");
-  if (ready.rows[0].accounts) {
+  const sql = fs.readFileSync(path.join(root, "server", "schema.sql"), "utf8");
+  try {
+    await pool.query(sql);
+  } catch (error) {
+    const ready = await pool.query("SELECT to_regclass('public.accounts') AS accounts");
+    if (!ready.rows[0].accounts) throw error;
     await pool.query(
       `INSERT INTO worlds (id, name, status)
        VALUES ('world-1', 'World 1', 'available')
        ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, status = EXCLUDED.status`,
     );
-    return;
   }
-  const sql = fs.readFileSync(path.join(root, "server", "schema.sql"), "utf8");
-  await pool.query(sql);
+}
+
+function clipNum(value, lo, hi) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return 0;
+  return Math.min(hi, Math.max(lo, n));
+}
+
+function pair(value) {
+  const row = Array.isArray(value) ? value : [];
+  return [clipNum(row[0], -2_000_000, 2_000_000), clipNum(row[1], -2_000_000, 2_000_000)];
+}
+
+function packEvent(row) {
+  if (!row || typeof row !== "object") return null;
+  const kind = String(row.kind || "").slice(0, 24);
+  if (!["shot", "salvo", "aegis"].includes(kind)) return null;
+  const payload = {
+    origin: pair(row.origin),
+    target: pair(row.target),
+  };
+  if (kind === "shot") {
+    payload.vel = pair(row.vel);
+    payload.damage = clipNum(row.damage, 0, 80);
+    payload.ttl = clipNum(row.ttl, 0.05, 4);
+    payload.style = String(row.style || "pulse").slice(0, 24);
+  }
+  if (kind === "salvo") {
+    payload.weapon = String(row.weapon || "").slice(0, 24);
+    if (!["arc", "broadside", "starfall"].includes(payload.weapon)) return null;
+    payload.charge = clipNum(row.charge, 0, 1);
+  }
+  return { kind, payload };
 }
 
 async function api(req, res, url) {
@@ -403,7 +437,7 @@ async function api(req, res, url) {
     const account = await requireAccount(req, res);
     if (!account) return;
     const rows = await pool.query(
-      `SELECT callsign, class_id, x, y, rot
+      `SELECT account_id, mothership_id, callsign, class_id, x, y, rot, vx, vy, hp, thrusting, shield
        FROM presence
        WHERE world_id = $1
          AND account_id <> $2
@@ -420,11 +454,93 @@ async function api(req, res, url) {
     const body = await readJson(req, 8_000);
     await pool.query(
       `UPDATE presence
-       SET x = $1, y = $2, rot = $3, updated_at = now()
-       WHERE account_id = $4 AND world_id = $5`,
-      [Number(body.x) || 0, Number(body.y) || 0, Number(body.rot) || 0, account.id, presenceMatch[1]],
+       SET x = $1, y = $2, rot = $3, vx = $4, vy = $5, hp = $6, thrusting = $7, shield = $8, updated_at = now()
+       WHERE account_id = $9 AND world_id = $10`,
+      [
+        clipNum(body.x, -2_000_000, 2_000_000),
+        clipNum(body.y, -2_000_000, 2_000_000),
+        clipNum(body.rot, -10, 10),
+        clipNum(body.vx, -4000, 4000),
+        clipNum(body.vy, -4000, 4000),
+        clipNum(body.hp, 0, 400),
+        Boolean(body.thrusting),
+        clipNum(body.shield, 0, 4),
+        account.id,
+        presenceMatch[1],
+      ],
     );
     send(res, 200, { ok: true });
+    return;
+  }
+
+  const syncMatch = url.pathname.match(/^\/api\/worlds\/([a-z0-9-]+)\/sync$/);
+  if (syncMatch && req.method === "POST") {
+    const account = await requireAccount(req, res);
+    if (!account) return;
+    const worldId = syncMatch[1];
+    const body = await readJson(req, 48_000);
+    const here = await pool.query("SELECT account_id FROM presence WHERE account_id = $1 AND world_id = $2", [
+      account.id,
+      worldId,
+    ]);
+    if (!here.rows[0]) {
+      send(res, 404, { error: "Enter the world before flying it." });
+      return;
+    }
+    await pool.query(
+      `UPDATE presence
+       SET x = $1, y = $2, rot = $3, vx = $4, vy = $5, hp = $6, thrusting = $7, shield = $8, updated_at = now()
+       WHERE account_id = $9 AND world_id = $10`,
+      [
+        clipNum(body.x, -2_000_000, 2_000_000),
+        clipNum(body.y, -2_000_000, 2_000_000),
+        clipNum(body.rot, -10, 10),
+        clipNum(body.vx, -4000, 4000),
+        clipNum(body.vy, -4000, 4000),
+        clipNum(body.hp, 0, 400),
+        Boolean(body.thrusting),
+        clipNum(body.shield, 0, 4),
+        account.id,
+        worldId,
+      ],
+    );
+    const packed = Array.isArray(body.events) ? body.events.slice(0, 16).map(packEvent).filter(Boolean) : [];
+    for (const event of packed) {
+      await pool.query(
+        `INSERT INTO world_events (world_id, account_id, kind, payload)
+         VALUES ($1, $2, $3, $4::jsonb)`,
+        [worldId, account.id, event.kind, JSON.stringify(event.payload)],
+      );
+    }
+    const since = Number.isFinite(Number(body.since)) ? Math.max(0, Math.floor(Number(body.since))) : 0;
+    const events = await pool.query(
+      `SELECT id, account_id, kind, payload
+       FROM world_events
+       WHERE world_id = $1
+         AND account_id <> $2
+         AND id > $3
+         AND created_at > now() - interval '4 seconds'
+       ORDER BY id ASC
+       LIMIT 40`,
+      [worldId, account.id, since],
+    );
+    const seq = await pool.query("SELECT COALESCE(MAX(id), 0)::bigint AS seq FROM world_events WHERE world_id = $1", [
+      worldId,
+    ]);
+    const pilots = await pool.query(
+      `SELECT account_id, mothership_id, callsign, class_id, x, y, rot, vx, vy, hp, thrusting, shield
+       FROM presence
+       WHERE world_id = $1
+         AND account_id <> $2
+         AND updated_at > now() - interval '8 seconds'`,
+      [worldId, account.id],
+    );
+    await pool.query("DELETE FROM world_events WHERE created_at < now() - interval '8 seconds'");
+    send(res, 200, {
+      seq: Number(seq.rows[0].seq),
+      pilots: pilots.rows,
+      events: events.rows,
+    });
     return;
   }
 

@@ -917,7 +917,7 @@ func try_fire(unit: Dictionary, gun: Dictionary, dir := Vector2.ZERO) -> bool:
 	unit.recoil = 1.0
 	if dir.is_zero_approx():
 		dir = Vector2.from_angle(float(unit.rot))
-	projectiles.append({
+	var shot := {
 		"pos": unit.pos + dir * (float(unit.get("muzzle", 28.0))),
 		"vel": unit.vel + dir * float(gun.speed),
 		"damage": float(gun.damage),
@@ -925,10 +925,21 @@ func try_fire(unit: Dictionary, gun: Dictionary, dir := Vector2.ZERO) -> bool:
 		"ttl": float(gun.get("ttl", 1.1)),
 		"agent_id": unit.agent_id,
 		"style": gun_style(unit),
-	})
+	}
+	projectiles.append(shot)
 	sfx("gun")
 	if str(unit.team) == "captain":
 		Ownership.on_captain_shot(self, unit.pos)
+		if Online.in_world():
+			Online.report_world({
+				"kind": "shot",
+				"origin": Serde.vec_out(shot.pos),
+				"target": Serde.vec_out(shot.pos + shot.vel),
+				"vel": Serde.vec_out(shot.vel),
+				"damage": shot.damage,
+				"ttl": shot.ttl,
+				"style": shot.style,
+			})
 	return true
 
 
@@ -956,6 +967,10 @@ func damage_unit(unit: Dictionary, amount: float, attacker: String, style: Strin
 	_note_impact(unit, amount, style)
 	if float(unit.hp) > 0.0:
 		_keel_shear(unit, amount)
+	if str(unit.get("controller", "")) == "pilot":
+		unit.hp = maxf(1.0, float(unit.hp))
+		unit.alive = true
+		return
 	if float(unit.hp) <= 0.0:
 		_kill(unit, attacker, style)
 
@@ -1062,6 +1077,8 @@ func to_dict() -> Dictionary:
 	stash()
 	var actor_rows: Array = []
 	for actor in actors:
+		if str(actor.get("controller", "")) == "pilot":
+			continue
 		actor_rows.append(_ship_out(actor))
 	var craft_rows: Array = []
 	for item in craft:
@@ -1212,7 +1229,10 @@ func _step(dt: float, cmd: Dictionary) -> void:
 		CraftOrders.step(self, item, dt)
 	if not hold_npc:
 		for actor in actors:
-			_step_npc(actor, dt)
+			if str(actor.get("controller", "")) == "pilot":
+				_step_pilot(actor, dt)
+			else:
+				_step_npc(actor, dt)
 	PocketRules.tick(self, dt)
 	_step_projectiles(dt)
 	salvo.step(self, dt)
@@ -1296,6 +1316,84 @@ func _step_player(dt: float, cmd: Dictionary) -> void:
 		salvo.attack(self, cmd, stats.gun)
 	if bool(cmd.get("fire", false)):
 		try_fire(player, stats.gun)
+
+
+func _step_pilot(actor: Dictionary, dt: float) -> void:
+	actor.fire_cd = maxf(0.0, float(actor.fire_cd) - dt)
+	actor.hurt_cd = maxf(0.0, float(actor.hurt_cd) - dt)
+	actor.flash = maxf(0.0, float(actor.get("flash", 0.0)) - dt * 3.0)
+	actor.recoil = maxf(0.0, float(actor.get("recoil", 0.0)) - dt * 4.0)
+	var dest: Vector2 = actor.home
+	actor.pos = actor.pos.lerp(dest, clampf(dt * 8.0, 0.0, 1.0))
+	actor.rot = lerp_angle(float(actor.rot), float(actor.get("net_rot", actor.rot)), clampf(dt * 10.0, 0.0, 1.0))
+	_pose(actor, dt, 0.0, 0.0, bool(actor.thrusting), false)
+
+
+func sync_pilots(rows: Array) -> void:
+	var keep := {}
+	for row in rows:
+		if typeof(row) != TYPE_DICTIONARY:
+			continue
+		var pid := "pilot:%s" % str(row.get("account_id", row.get("callsign", "")))
+		keep[pid] = true
+		var actor = _pilot_by_id(pid)
+		var class_id := str(row.get("class_id", "vesper"))
+		if not defs.ships.has(class_id):
+			class_id = "vesper"
+		if actor == null:
+			actor = _blank_ship(class_id, str(row.get("callsign", "Captain")), pid, "pilot", "pilot")
+			actor.id = pid
+			actor.pos = Vector2(float(row.get("x", 0.0)), float(row.get("y", 0.0)))
+			actor.rot = float(row.get("rot", 0.0))
+			actors.append(actor)
+		actor.name = str(row.get("callsign", actor.name))
+		actor.class_id = class_id
+		actor.home = Vector2(float(row.get("x", 0.0)), float(row.get("y", 0.0)))
+		actor.vel = Vector2(float(row.get("vx", 0.0)), float(row.get("vy", 0.0)))
+		actor.net_rot = float(row.get("rot", 0.0))
+		actor.thrusting = bool(row.get("thrusting", false))
+		if row.has("hp"):
+			actor.hp = maxf(1.0, float(row.hp))
+			actor.max_hp = maxf(float(actor.max_hp), actor.hp)
+		actor.alive = true
+	var next: Array = []
+	for actor in actors:
+		if str(actor.get("controller", "")) == "pilot" and not keep.has(str(actor.id)):
+			continue
+		next.append(actor)
+	actors = next
+
+
+func _pilot_by_id(pid: String):
+	for actor in actors:
+		if str(actor.id) == pid:
+			return actor
+	return null
+
+
+func play_world_event(row: Dictionary) -> void:
+	var kind := str(row.get("kind", ""))
+	var payload: Dictionary = row.get("payload", {})
+	if typeof(payload) != TYPE_DICTIONARY:
+		payload = row
+	if kind == "shot":
+		projectiles.append({
+			"pos": Serde.vec_in(payload.get("origin", [])),
+			"vel": Serde.vec_in(payload.get("vel", [])),
+			"damage": float(payload.get("damage", 5.0)),
+			"team": "pilot",
+			"ttl": float(payload.get("ttl", 1.1)),
+			"agent_id": str(row.get("account_id", "pilot")),
+			"style": str(payload.get("style", "pulse")),
+		})
+		sfx("gun")
+		return
+	if kind == "salvo":
+		salvo.play_remote(self, payload)
+		return
+	if kind == "aegis":
+		_note_blast({"pos": Serde.vec_in(payload.get("origin", [])), "team": "pilot"}, 0.32, "aegis")
+		sfx("aegis")
 
 
 func _step_npc(actor: Dictionary, dt: float) -> void:

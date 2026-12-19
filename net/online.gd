@@ -18,10 +18,13 @@ var pilots: Array = []
 var busy := false
 
 var _http: HTTPRequest
+var _live: HTTPRequest
 var _queue: Array = []
 var _active := ""
-var _beat := 0.0
-var _poll := 0.0
+var _live_busy := false
+var _pending_events: Array = []
+var _since := 0
+var _sync_clock := 0.0
 
 
 func _ready() -> void:
@@ -29,6 +32,10 @@ func _ready() -> void:
 	_http.timeout = 20.0
 	add_child(_http)
 	_http.request_completed.connect(_done)
+	_live = HTTPRequest.new()
+	_live.timeout = 8.0
+	add_child(_live)
+	_live.request_completed.connect(_live_done)
 	api_base = _default_base()
 	_restore()
 	_load_config()
@@ -85,30 +92,82 @@ func leave_world() -> void:
 		_enqueue("POST", "/api/worlds/%s/leave" % world_id, {}, true)
 	world_id = ""
 	pilots.clear()
+	_pending_events.clear()
+	_since = 0
+
+
+func report_world(event: Dictionary) -> void:
+	if not in_world():
+		return
+	if _pending_events.size() >= 24:
+		_pending_events.pop_front()
+	_pending_events.append(event)
 
 
 func push_save(save: Dictionary) -> void:
 	if not signed_in() or mothership_id == "":
 		return
+	var kept: Array = []
+	for job in _queue:
+		if not str(job.path).ends_with("/save"):
+			kept.append(job)
+	_queue = kept
 	_enqueue("PUT", "/api/motherships/%s/save" % mothership_id, {"save": save}, true)
 
 
 func _process(delta: float) -> void:
 	if not in_world() or Game.sim == null or Game.duel:
 		return
-	_beat += delta
-	_poll += delta
-	if _beat >= 2.0:
-		_beat = 0.0
-		var ship: Dictionary = Game.sim.player
-		_enqueue("POST", "/api/worlds/%s/presence" % world_id, {
-			"x": ship.pos.x,
-			"y": ship.pos.y,
-			"rot": ship.rot,
-		}, true)
-	if _poll >= 2.0:
-		_poll = 0.0
-		_enqueue("GET", "/api/worlds/%s/presence" % world_id, {}, true)
+	_sync_clock += delta
+	if _sync_clock >= 0.18:
+		_sync_clock = 0.0
+		_send_live()
+
+
+func _send_live() -> void:
+	if _live_busy or api_base == "":
+		return
+	var ship: Dictionary = Game.sim.player
+	var events := _pending_events.duplicate(true)
+	_pending_events.clear()
+	_live_busy = true
+	var headers := PackedStringArray(["Content-Type: application/json"])
+	if token != "":
+		headers.append("Authorization: Bearer %s" % token)
+	var body := {
+		"x": ship.pos.x,
+		"y": ship.pos.y,
+		"rot": ship.rot,
+		"vx": ship.vel.x,
+		"vy": ship.vel.y,
+		"hp": ship.hp,
+		"thrusting": bool(ship.get("thrusting", false)),
+		"shield": Game.sim.salvo.shield,
+		"since": _since,
+		"events": events,
+	}
+	var err := _live.request(api_base + "/api/worlds/%s/sync" % world_id, headers, HTTPClient.METHOD_POST, JSON.stringify(body))
+	if err != OK:
+		_live_busy = false
+		for event in events:
+			_pending_events.append(event)
+
+
+func _live_done(_result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	_live_busy = false
+	var parsed = JSON.parse_string(body.get_string_from_utf8())
+	var data: Dictionary = parsed if typeof(parsed) == TYPE_DICTIONARY else {}
+	if code < 200 or code >= 300:
+		return
+	_since = int(data.get("seq", _since))
+	if data.has("pilots"):
+		pilots = data.pilots
+		if Game.sim != null:
+			Game.sim.sync_pilots(pilots)
+	if Game.sim != null:
+		for row in data.get("events", []):
+			if typeof(row) == TYPE_DICTIONARY:
+				Game.sim.play_world_event(row)
 
 
 func _default_base() -> String:
@@ -223,8 +282,12 @@ func _done(_result: int, code: int, _headers: PackedStringArray, body: PackedByt
 		_store()
 	if ok and _active.ends_with("/enter"):
 		world_id = str(data.get("world", {}).get("id", "world-1"))
+		_since = 0
+		_pending_events.clear()
 	if ok and _active.ends_with("/presence") and data.has("pilots"):
 		pilots = data.pilots
+		if Game.sim != null:
+			Game.sim.sync_pilots(pilots)
 	if code == 401:
 		_clear_session()
 	finished.emit(_active, ok, data)

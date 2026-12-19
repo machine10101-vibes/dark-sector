@@ -123,7 +123,7 @@ test("accounts, motherships, and World 1", async (t) => {
   const beat = await call("/api/worlds/world-1/presence", {
     method: "POST",
     token,
-    body: { x: 12, y: -4, rot: 0.5 },
+    body: { x: 12, y: -4, rot: 0.5, vx: 40, vy: -8, hp: 64, thrusting: true },
   });
   assert.equal(beat.status, 200);
 
@@ -146,6 +146,46 @@ test("accounts, motherships, and World 1", async (t) => {
   assert.equal(seen.status, 200);
   assert.equal(seen.data.pilots.length, 1);
   assert.equal(seen.data.pilots[0].callsign, "Beak");
+  assert.equal(seen.data.pilots[0].thrusting, true);
+
+  const fired = await call("/api/worlds/world-1/sync", {
+    method: "POST",
+    token,
+    body: {
+      x: 12,
+      y: -4,
+      rot: 0.5,
+      since: 0,
+      events: [
+        {
+          kind: "salvo",
+          weapon: "starfall",
+          origin: [12, -4],
+          target: [80, 10],
+        },
+        {
+          kind: "shot",
+          origin: [12, -4],
+          vel: [760, 0],
+          damage: 5,
+          ttl: 1.1,
+          style: "pulse",
+        },
+      ],
+    },
+  });
+  assert.equal(fired.status, 200);
+
+  const watch = await call("/api/worlds/world-1/sync", {
+    method: "POST",
+    token: other.data.token,
+    body: { x: 80, y: 10, rot: 3.1, since: 0, events: [] },
+  });
+  assert.equal(watch.status, 200);
+  assert.equal(watch.data.pilots.length, 1);
+  const kinds = watch.data.events.map((row) => row.kind).sort();
+  assert.deepEqual(kinds, ["salvo", "shot"]);
+  assert.equal(watch.data.events.find((row) => row.kind === "salvo").payload.weapon, "starfall");
 
   const closed = await call("/api/worlds/world-2/enter", {
     method: "POST",
