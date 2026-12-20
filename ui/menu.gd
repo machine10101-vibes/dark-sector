@@ -179,7 +179,9 @@ func _fit() -> void:
 	root.position = Vector2.ZERO
 	root.size = screen
 	_touch_menu()
+	_scale_marks()
 	var touch := ScreenKit.wants_touch()
+	var mark_y := 18.0
 	var menu_h := maxf(430.0, root_box.get_combined_minimum_size().y)
 	var menu_w := screen.x * 0.9 if touch else 500.0
 	root_box.position = Vector2(screen.x * 0.05, maxf(28.0, (screen.y - menu_h) * 0.5))
@@ -199,22 +201,28 @@ func _fit() -> void:
 		login_plate.visible = login_box != null and login_box.visible
 	if login_box != null:
 		var login_w := minf(460.0, screen.x * 0.9)
+		if touch:
+			login_w = minf(screen.x * 0.86, 460.0 * ScreenKit.view_per_window())
 		var login_h := maxf(280.0, login_box.get_combined_minimum_size().y)
 		login_h = minf(login_h, screen.y - 150.0)
 		login_box.size = Vector2(login_w, login_h)
-		login_box.position = Vector2((screen.x - login_w) * 0.5, maxf(108.0, (screen.y - login_h) * 0.42))
+		var login_top := (mark_y + login_mark.size.y + 12.0) if touch else 108.0
+		login_box.position = Vector2((screen.x - login_w) * 0.5, maxf(login_top, (screen.y - login_h) * 0.42))
 		if login_plate != null:
 			login_plate.position = login_box.position - Vector2(18, 16)
 			login_plate.size = login_box.size + Vector2(36, 32)
 	if login_mark != null:
-		login_mark.size = Vector2(minf(420.0, screen.x * 0.8), 72)
-		login_mark.position = Vector2((screen.x - login_mark.size.x) * 0.5, 22)
+		var mark_w := screen.x * 0.72 if touch else minf(420.0, screen.x * 0.8)
+		login_mark.size = Vector2(mark_w, 110.0 if touch else 72.0)
+		login_mark.position = Vector2((screen.x - login_mark.size.x) * 0.5, mark_y)
 	if ships_box != null:
-		ships_box.position = Vector2(24, 96)
-		ships_box.size = Vector2(screen.x - 48, screen.y - 168)
+		var ships_top := (mark_y + 156.0) if touch else 96.0
+		ships_box.position = Vector2(24, ships_top)
+		ships_box.size = Vector2(screen.x - 48, screen.y - ships_top - 72.0)
 	if ships_mark != null:
-		ships_mark.size = Vector2(minf(420.0, screen.x * 0.8), 72)
-		ships_mark.position = Vector2((screen.x - ships_mark.size.x) * 0.5, 16)
+		var ships_mark_w := screen.x * 0.72 if touch else minf(420.0, screen.x * 0.8)
+		ships_mark.size = Vector2(ships_mark_w, 110.0 if touch else 72.0)
+		ships_mark.position = Vector2((screen.x - ships_mark.size.x) * 0.5, mark_y)
 	if ships_foot != null:
 		ships_foot.size = Vector2(screen.x, 32)
 		ships_foot.position = Vector2(0, screen.y - 52)
@@ -235,7 +243,31 @@ func _fit() -> void:
 		full_button.text = ScreenKit.fullscreen_label()
 		if ScreenKit.wants_touch():
 			full_button.add_theme_font_size_override("font_size", int(finger * 0.28))
+		if touch:
+			mark_y = full_button.position.y + full_button.size.y + 10.0
+			if login_mark != null and login_mark.visible:
+				login_mark.position.y = mark_y
+			if ships_mark != null and ships_mark.visible:
+				ships_mark.position.y = mark_y
+			if login_box != null and login_box.visible:
+				login_box.position.y = maxf(login_box.position.y, mark_y + login_mark.size.y + 12.0)
+				if login_plate != null:
+					login_plate.position = login_box.position - Vector2(18, 16)
+			if ships_box != null and ships_box.visible:
+				ships_box.position.y = mark_y + 156.0
+				ships_box.size.y = screen.y - ships_box.position.y - 72.0
 	backdrop.queue_redraw()
+
+
+func _scale_marks() -> void:
+	if not ScreenKit.wants_touch():
+		return
+	var finger := ScreenKit.finger()
+	for mark in [login_mark, ships_mark]:
+		if mark != null:
+			_touch_branch(mark, finger)
+	if ships_foot != null:
+		_touch_branch(ships_foot, finger)
 
 
 func _touch_menu() -> void:
