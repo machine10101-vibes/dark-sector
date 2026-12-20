@@ -35,12 +35,26 @@ func _ready() -> void:
 
 func set_mode(next: String) -> void:
 	mode = next
-	hub.visible = mode != "select"
+	hub.visible = mode == "title" or mode == "keel"
 	hub.position = Vector3.ZERO
 	hub.scale = Vector3.ONE * 1.35
 	if planet != null:
-		planet.position = Vector3(92, 28, -160) if mode == "title" else Vector3(-78, 22, -120)
-	if mode == "title":
+		planet.scale = Vector3.ONE
+		if mode == "title":
+			planet.position = Vector3(92, 28, -160)
+		elif mode == "login":
+			planet.scale = Vector3.ONE * 1.25
+			planet.position = Vector3(2, -38, -58)
+		elif mode == "hangar":
+			planet.scale = Vector3.ONE * 0.95
+			planet.position = Vector3(48, 10, -70)
+		else:
+			planet.position = Vector3(-78, 22, -120)
+	if mode == "login":
+		_stage_login()
+	elif mode == "hangar":
+		_stage_hangar()
+	elif mode == "title":
 		hub.position = Vector3(24, 6.4, 0)
 		_moor_title()
 		_refit(hulls.kestrel, _signature("kestrel"))
@@ -104,8 +118,11 @@ func _process(delta: float) -> void:
 		node.rotation = Vector3(t * 0.4, ang, t * 0.2)
 	if traffic != null:
 		var lap := t * 0.22
-		traffic.visible = mode != "title"
-		if mode == "select":
+		traffic.visible = mode == "keel" or mode == "hangar"
+		if mode == "hangar":
+			traffic.position = Vector3(-28.0, -6.0 + sin(t * 0.7) * 0.4, 10.0)
+			traffic.rotation.y = 1.1
+		elif mode == "select":
 			traffic.visible = false
 		else:
 			traffic.position = Vector3(sin(lap) * 36.0, 8.0 + sin(t * 0.8) * 1.4, cos(lap) * 22.0 - 6.0)
@@ -116,7 +133,7 @@ func _process(delta: float) -> void:
 		if not root.visible:
 			continue
 		var phase := float(entry.phase)
-		if mode == "title":
+		if mode == "title" or mode == "login" or mode == "hangar":
 			root.position = entry.base
 			root.rotation = entry.moor
 		else:
@@ -145,6 +162,14 @@ func _frame() -> void:
 		camera.fov = 44
 		camera.position = Vector3(10.0 + sway, 15.5, face + 76.0)
 		camera.look_at(Vector3(30.0, 7.6, 4.0))
+	elif mode == "login":
+		camera.fov = 50
+		camera.position = Vector3(sin(clock * 0.08) * 0.5, 4.8, 30.0)
+		camera.look_at(Vector3(0.0, -4.0, -6.0))
+	elif mode == "hangar":
+		camera.fov = 46
+		camera.position = Vector3(sin(clock * 0.07) * 0.6, 2.4, 40.0)
+		camera.look_at(Vector3(0.0, -2.0, -4.0))
 	elif mode == "select":
 		var view := get_viewport().get_visible_rect().size
 		if view.y > view.x:
@@ -160,6 +185,30 @@ func _frame() -> void:
 		camera.fov = 34
 		camera.position = Vector3(-11.0 + drift * 0.25, 4.8, 16.0)
 		camera.look_at(Vector3(0, 0.4, 0))
+
+
+func _stage_login() -> void:
+	_seat("vesper", Vector3(-14.0, -8.0, -4.0), 9.0, true)
+	_seat("anvil", Vector3(16.0, -7.0, -8.0), 11.0, true)
+	_seat("kestrel", Vector3(0.5, -5.6, 13.0), 15.0, true)
+	hulls.vesper.moor = Vector3(0.15, 0.7, 0.05)
+	hulls.anvil.moor = Vector3(0.1, -0.55, -0.04)
+	hulls.kestrel.moor = Vector3(0.35, 0.15, 0.0)
+	_refit(hulls.kestrel, _signature("kestrel"))
+	_refit(hulls.vesper, _signature("vesper"))
+	_refit(hulls.anvil, _signature("anvil"))
+
+
+func _stage_hangar() -> void:
+	_seat("kestrel", Vector3(-20.0, -2.0, 2.0), 22.0, true)
+	_seat("vesper", Vector3(-12.0, -9.0, 10.0), 10.0, true)
+	_seat("anvil", Vector3(22.0, -6.0, -2.0), 12.0, true)
+	hulls.kestrel.moor = Vector3(0.2, 0.85, 0.08)
+	hulls.vesper.moor = Vector3(0.25, 0.4, 0.0)
+	hulls.anvil.moor = Vector3(0.12, -0.7, -0.05)
+	_refit(hulls.kestrel, _signature("kestrel"))
+	_refit(hulls.vesper, _signature("vesper"))
+	_refit(hulls.anvil, _signature("anvil"))
 
 
 func _moor_title() -> void:

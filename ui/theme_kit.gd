@@ -52,6 +52,30 @@ static func build() -> Theme:
 	return theme
 
 
+static func login_panel() -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color(0.015, 0.02, 0.028, 0.88)
+	box.border_color = Color(0.45, 0.62, 0.7, 0.35)
+	box.set_border_width_all(1)
+	box.content_margin_left = 28
+	box.content_margin_right = 28
+	box.content_margin_top = 22
+	box.content_margin_bottom = 22
+	return box
+
+
+static func slot(accent: Color = Color("3ec8e0")) -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color(0.02, 0.035, 0.05, 0.9)
+	box.border_color = accent
+	box.set_border_width_all(1)
+	box.content_margin_left = 10
+	box.content_margin_right = 10
+	box.content_margin_top = 10
+	box.content_margin_bottom = 10
+	return box
+
+
 static func glass() -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
 	box.bg_color = Color(0.015, 0.045, 0.07, 0.88)
