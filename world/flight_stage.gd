@@ -239,14 +239,15 @@ func _raise_city(sim) -> void:
 	deck_mesh.material = steel
 	finish.plate(_instance(city, deck_mesh, Vector3(0, 24, 0)), finish.ICE, 0.15)
 	var ring := TorusMesh.new()
-	ring.inner_radius = 470.0
-	ring.outer_radius = 640.0
+	ring.inner_radius = 550.0
+	ring.outer_radius = 626.0
+	ring.rings = 112
 	ring.material = dark
 	city_spin = Node3D.new()
-	city_spin.position = Vector3(0, 46, 0)
+	city_spin.position = Vector3(0, 20, 0)
 	city.add_child(city_spin)
 	var halo := _instance(city_spin, ring)
-	halo.rotation.x = -0.11
+	halo.rotation.x = -0.04
 	finish.plate(halo, finish.ICE, 0.15)
 	var inner := TorusMesh.new()
 	inner.inner_radius = 280.0
@@ -269,6 +270,7 @@ func _raise_city(sim) -> void:
 	lamp.material = warm
 	_instance(city, lamp, Vector3(0, 470, 0))
 	finish.corona(city, Vector3(0, 470, 0), 360, finish.AMBER)
+	_districts(steel, dark)
 	for i in 14:
 		var tower := BoxMesh.new()
 		var tall := 110.0 + float(i % 5) * 38.0
@@ -283,10 +285,65 @@ func _raise_city(sim) -> void:
 		window.material = warm
 		var window_lamp := _instance(block, window, Vector3(0, tall * 0.5, 0))
 		city_windows.append({"node": window_lamp, "phase": float(i) * 0.7, "rate": 1.4 + float(i % 4) * 0.35})
-	var tram := BoxMesh.new()
-	tram.size = Vector3(36, 14, 18)
-	tram.material = warm
-	city_tram = _instance(city, tram, Vector3(520, 78, 0))
+	city_tram = _instance(city, model("salvage_tender"), Vector3(520, 78, 0), 3.0)
+	finish.plate(city_tram, finish.AMBER)
+
+
+func _districts(steel: Material, dark: Material) -> void:
+	# Anchor a terraced skyline between the radial berths. Batch hundreds of
+	# individual buildings into one draw instead of one node per building.
+	var buildings := MultiMesh.new()
+	buildings.transform_format = MultiMesh.TRANSFORM_3D
+	buildings.mesh = BoxMesh.new()
+	var lots: Array[Transform3D] = []
+	for belt in 5:
+		var radius := [126., 184., 245., 373., 433.][belt] as float
+		var count := (belt + 2) * 14
+		for i in count:
+			if i % (belt + 2) == 0:
+				continue
+			var angle := TAU * i / count
+			var height := 35.0 + (i * 79 + belt * 13) % 104
+			if belt == 0:
+				height += 86.0
+			var axis := Basis(Vector3.UP, -angle)
+			var origin := axis * Vector3(radius, 42 + height * .5, 0)
+			lots.append(Transform3D(axis.scaled_local(Vector3(40, height, 24)), origin))
+			if i % 3 == 0:
+				lots.append(Transform3D(axis.scaled_local(Vector3(22, 25, 14)), origin + Vector3.UP * (height * .5 + 12)))
+	buildings.instance_count = lots.size()
+	for i in lots.size():
+		buildings.set_instance_transform(i, lots[i])
+	var skyline := MultiMeshInstance3D.new()
+	skyline.multimesh = buildings
+	var windows := ShaderMaterial.new()
+	windows.shader = preload("res://world/district.gdshader")
+	skyline.material_override = windows
+	city.add_child(skyline)
+	for profile in [[610, -22, 52], [524, -72, 48], [390, -141, 90], [156, 112, 50], [81, 277, 52], [65, 372, 30]]:
+		var drum := CylinderMesh.new()
+		drum.radial_segments = 96
+		drum.top_radius = profile[0]
+		drum.bottom_radius = profile[0] * .88
+		drum.height = profile[2]
+		drum.material = steel if profile[1] > 0 else dark
+		finish.plate(_instance(city, drum, Vector3.UP * profile[1]), finish.ICE, .35)
+		var strip := TorusMesh.new()
+		strip.inner_radius = profile[0] - 5
+		strip.outer_radius = profile[0] + 2
+		strip.rings = 112
+		strip.ring_segments = 6
+		strip.material = _emissive(finish.AMBER if profile[1] < 0 else finish.ICE)
+		_instance(city, strip, Vector3.UP * (profile[1] + profile[2] * .42))
+	var pier := BoxMesh.new()
+	pier.size = Vector3(202, 31, 58)
+	pier.material = steel
+	for i in 14:
+		var angle := TAU * i / 14
+		var dock := _instance(city, pier, Vector3(cos(angle) * 628, 64, sin(angle) * 628))
+		dock.rotation.y = -angle
+		finish.plate(dock, finish.AMBER, .4)
+		finish.corona(dock, Vector3(102, 17, 0), 114, finish.ICE)
 
 
 func _planet(id: String, radius: float, pos: Vector2, style: String = "") -> MeshInstance3D:
@@ -724,8 +781,8 @@ func _sync_station(sim) -> void:
 		glow.visible = sin(t * float(window.rate) + float(window.phase)) > -0.2
 	if city_tram != null:
 		var tram_ang := t * 0.15
-		city_tram.position = Vector3(cos(tram_ang) * 520.0, 78.0 + sin(t * 1.4) * 4.0, sin(tram_ang) * 520.0)
-		city_tram.rotation.y = -tram_ang
+		city_tram.position = Vector3(cos(tram_ang) * 634.0, 126.0 + sin(t * 1.4) * 4.0, sin(tram_ang) * 634.0)
+		city_tram.rotation.y = -tram_ang - PI * .5
 
 
 func _nav_lights(ship: MeshInstance3D) -> Array:
