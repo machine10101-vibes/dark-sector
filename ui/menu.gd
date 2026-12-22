@@ -186,13 +186,13 @@ func _fit() -> void:
 	var mark_y := 18.0
 	var menu_w := screen.x * .86 if portrait else 374.0
 	mast.text = "DARK SECTOR" if portrait else "DARK\nSECTOR"
-	mast.add_theme_font_size_override("font_size", int(menu_w * (.118 if portrait else .204)))
+	mast.add_theme_font_size_override("font_size", int(menu_w * (.116 if portrait else .201)))
 	mast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if portrait else HORIZONTAL_ALIGNMENT_LEFT
 	var menu_h := root_box.get_combined_minimum_size().y
 	root_box.position = Vector2(screen.x * .07, screen.y * .92 - menu_h if portrait else (screen.y - menu_h) * .5)
 	root_box.size = Vector2(menu_w, menu_h)
 	var scale := _slot_scale()
-	preview.size = Vector2(356 * scale, 44 * scale)
+	preview.size = Vector2(minf(screen.x * .91, 410 * scale), 48 * scale)
 	preview.position = Vector2((screen.x - preview.size.x) * .5, root_box.position.y - preview.size.y - 32) if portrait else screen - preview.size - Vector2(44, 36)
 	select_box.position = Vector2(28, 18)
 	select_box.size = screen - Vector2(56, 32)
@@ -237,8 +237,10 @@ func _fit() -> void:
 		worlds_box.size = Vector2(world_w, world_h)
 		worlds_box.position = Vector2((screen.x - world_w) * 0.5, maxf(36.0, (screen.y - world_h) * 0.5))
 	_place_chrome()
+	var register_scale := minf(screen.x / 750.0, ScreenKit.view_per_window()) if portrait else 1.0
 	register.position = Vector2(36, 36)
-	register.size = screen - Vector2(72, 72)
+	register.scale = Vector2.ONE * register_scale
+	register.size = (screen - Vector2(72, 72)) / register_scale
 	chart.position = Vector2(28, 18)
 	chart.size = screen - Vector2(56, 36)
 	if full_button != null:
@@ -250,6 +252,9 @@ func _fit() -> void:
 			full_button.add_theme_font_size_override("font_size", int(finger * 0.28))
 		if touch:
 			mark_y = full_button.position.y + full_button.size.y + 10.0
+			if portrait:
+				select_box.position.y = mark_y
+				select_box.size.y = screen.y - mark_y - 14
 			if login_mark != null and login_mark.visible:
 				login_mark.position.y = mark_y
 			if ships_mark != null and ships_mark.visible:
@@ -259,7 +264,7 @@ func _fit() -> void:
 				if login_plate != null:
 					login_plate.position = login_box.position - Vector2(18, 16)
 			if ships_box != null and ships_box.visible:
-				ships_box.position.y = mark_y + 156.0
+				ships_box.position.y = mark_y + ships_mark.size.y + 32.0
 				ships_box.size.y = screen.y - ships_box.position.y - 72.0
 	backdrop.queue_redraw()
 
@@ -487,9 +492,11 @@ func _build_preview() -> void:
 	preview.add_theme_constant_override("separation", 0)
 	root.add_child(preview)
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", ThemeKit.glass())
+	var glass := ThemeKit.glass()
+	glass.set_content_margin_all(6)
+	panel.add_theme_stylebox_override("panel", glass)
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	preview_label = ThemeKit.label("", 16, Color("c6edff"))
+	preview_label = ThemeKit.label("", 15, Color("c6edff"))
 	preview_label.add_theme_font_override("font", ThemeKit.CONSOLE)
 	preview_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	preview_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -673,9 +680,14 @@ func _ship_card(ship: Dictionary) -> PanelContainer:
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(title)
 	var art_h := 124.0 * _slot_scale()
+	var plate := HullPlate.new()
+	plate.custom_minimum_size.y = art_h
+	plate.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(plate)
 	var art := _portrait(class_id, art_h)
-	art.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	box.add_child(art)
+	plate.add_child(art)
+	art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var klass := ThemeKit.label("%s  ·  %s" % [hull.callsign, hull.class_name], 13, Color("5ad7f0"))
 	klass.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(klass)
@@ -858,7 +870,9 @@ func _card(class_id: String) -> PanelContainer:
 		box.add_child(_portrait(class_id, 120 * _slot_scale()))
 	box.add_child(ThemeKit.heading(str(hull.callsign), 20))
 	box.add_child(ThemeKit.label(str(hull.class_name), 13, Color("5ad7f0")))
-	box.add_child(ThemeKit.label(str(hull.select_blurb), 15, Color("d9e3f2")))
+	var blurb := ThemeKit.label(str(hull.select_blurb), 15, Color("d9e3f2"))
+	blurb.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	box.add_child(blurb)
 	var stats := Fit.stats(Game.defs, {"class_id": class_id, "modules": []})
 	box.add_child(ThemeKit.label(
 		"Hull %d   Hold %d   Yaw %.0f°/s" % [int(hull.hp), stats.cargo_cap, stats.yaw_deg],
@@ -869,6 +883,13 @@ func _card(class_id: String) -> PanelContainer:
 	choose.pressed.connect(_choose.bind(class_id))
 	box.add_child(choose)
 	return card
+
+
+class HullPlate extends Control:
+	func _draw() -> void:
+		var board := Rect2(Vector2.ZERO, size).grow(-4)
+		Silhouette.drafting_grid(self, board, 32)
+		draw_arc(board.get_center(), minf(size.x, size.y) * .4, 0, TAU, 96, Color("5ad7f044"), 1.3, true)
 
 
 class NavGlyph extends Control:
@@ -920,7 +941,10 @@ class Backdrop extends Control:
 		draw_set_transform(Vector2(size.x, 0), PI * .5)
 		draw_texture_rect(fade, Rect2(0, 0, size.y * .24, size.x), false, Color(1, 1, 1, .76))
 		draw_set_transform(Vector2(0, size.y), -PI * .5)
-		draw_texture_rect(fade, Rect2(0, 0, size.y * (.8 if portrait or wash == "bottom" else .24), size.x), false)
+		var amount := .8 if portrait or wash == "bottom" else .24
+		if wash == "cinema":
+			amount = .09
+		draw_texture_rect(fade, Rect2(0, 0, size.y * amount, size.x), false)
 		if wash != "left":
 			return
 		draw_set_transform(Vector2.ZERO)
@@ -932,4 +956,5 @@ class Backdrop extends Control:
 		for i in 3:
 			var x := 9 * i
 			draw_line(Vector2(x, 7), Vector2(x + 7, -7), amber, 4, true)
-		draw_string(ThemeKit.CONSOLE, Vector2(38, 6), "A S H E N    R E A C H", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color("c6e9ff"))
+		draw_set_transform(Vector2(size.x * .07, 42 * k))
+		draw_string(ThemeKit.CONSOLE, Vector2(38, 6) * k, "A S H E N    R E A C H", HORIZONTAL_ALIGNMENT_LEFT, -1, int(17 * k), Color("c6e9ff"))

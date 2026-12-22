@@ -1,4 +1,4 @@
-extends HBoxContainer
+extends BoxContainer
 
 ## Positions are fractions of each tightly cropped three-quarter portrait.
 ## The first two leaders run up, the third down.
@@ -29,12 +29,12 @@ var buttons: Dictionary = {}
 var toggle := ThemeKit.button("Top view")
 var next_hull := ThemeKit.button("Next hull  →")
 var variant := 0
+var rail := GridContainer.new()
 
 
 func _ready() -> void:
 	add_theme_constant_override("separation", 16)
-	var rail := VBoxContainer.new()
-	rail.add_theme_constant_override("separation", 2)
+	rail.add_theme_constant_override("v_separation", 2)
 	rail.custom_minimum_size.x = 232
 	add_child(rail)
 	rail.add_child(ThemeKit.label("FLEET REGISTER", 22))
@@ -99,6 +99,20 @@ func _ready() -> void:
 	next_hull.offset_bottom = 58
 	next_hull.pressed.connect(_next_hull)
 	_select("vesper")
+	resized.connect(_layout)
+	_layout()
+
+
+func _layout() -> void:
+	var stacked := size.y > size.x
+	vertical = stacked
+	rail.columns = 3 if stacked else 1
+	plate.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	for item in rail.get_children():
+		item.visible = not stacked or item is Button
+		if item is Button:
+			item.custom_minimum_size.y = 64 if stacked else 34
+	move_child(rail, 1 if stacked else 0)
 
 
 func _draw() -> void:

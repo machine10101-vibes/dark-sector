@@ -39,7 +39,7 @@ func set_mode(next: String) -> void:
 	mode = next
 	hub.visible = mode == "title" or mode == "keel"
 	hub.position = Vector3.ZERO
-	hub.rotation.z = 0
+	hub.rotation = Vector3.ZERO
 	hub.scale = Vector3.ONE * 1.35
 	if planet != null:
 		planet.scale = Vector3.ONE
@@ -160,11 +160,12 @@ func _frame() -> void:
 	camera.keep_aspect = Camera3D.KEEP_HEIGHT
 	if mode == "title":
 		var aspect := get_viewport().get_visible_rect().size.aspect()
+		hub.visible = aspect >= 1.15
 		camera.fov = 40
 		camera.position = Vector3(drift * .4, 0, 40)
 		if aspect < 1.15:
-			camera.position = Vector3(11, -10 / aspect, 40.0 / aspect)
-			camera.look_at(Vector3(11, -10 / aspect, 0))
+			camera.position = Vector3(11, -8 / aspect, 40.0 / aspect)
+			camera.look_at(Vector3(11, -8 / aspect, 0))
 		else:
 			camera.position.z = maxf(40, 65 / aspect)
 			camera.look_at(Vector3(11.0 - maxf(aspect, 1.62) * 5.5, 0, 0))
@@ -182,7 +183,7 @@ func _frame() -> void:
 			camera.keep_aspect = Camera3D.KEEP_WIDTH
 			camera.fov = 55
 			camera.position = Vector3(drift * 0.3, 15.2, 42.0)
-			camera.look_at(Vector3(0, 8.0, 0.0))
+			camera.look_at(Vector3(0, 11.6 - 7.0 / view.aspect(), 0.0))
 		else:
 			camera.keep_aspect = Camera3D.KEEP_WIDTH
 			camera.fov = 60
@@ -195,11 +196,11 @@ func _frame() -> void:
 
 
 func _stage_login() -> void:
-	_seat("vesper", Vector3(-22.0, -5.0, -4.0), 12.0, true)
-	_seat("anvil", Vector3(25.0, -3.0, -8.0), 11.0, true)
-	_seat("kestrel", Vector3(0.5, -7.3, 9.0), 12.0, true)
+	_seat("vesper", Vector3(-21.0, -5.0, -4.0), 10.0, true)
+	_seat("anvil", Vector3(25.0, -3.0, -8.0), 10.0, true)
+	_seat("kestrel", Vector3(0.5, -7.0, 9.0), 10.5, true)
 	hulls.vesper.moor = Vector3(.34, .7, .24)
-	hulls.anvil.moor = Vector3(.26, 2.45, .16)
+	hulls.anvil.moor = Vector3(.61, 3.55, .16)
 	hulls.kestrel.moor = Vector3(.18, .56, .14)
 	_refit(hulls.kestrel, _signature("kestrel"))
 	_refit(hulls.vesper, _signature("vesper"))
@@ -226,8 +227,8 @@ func feature(id: String) -> void:
 	hub.scale = Vector3.ONE * .26
 	hub.rotation = Vector3(.35, .3, .16)
 	_seat(id, Vector3(11, 1.25, 0), 24.5 if id != "anvil" else 19.0, true)
-	_seat(escorts[0], Vector3(14, -11.5, -20), 10.5, true)
-	_seat(escorts[1], Vector3(30, -9.5, -35), 10.0, true)
+	_seat(escorts[0], Vector3(8.5, -11.0, -20), 9.0, true)
+	_seat(escorts[1], Vector3(25, -13, -35), 8.5, true)
 	hulls[id].moor = Vector3(.48, .48, .27)
 	hulls[escorts[0]].moor = Vector3(.39, .57, .18)
 	hulls[escorts[1]].moor = Vector3(.5, .56, .22)
