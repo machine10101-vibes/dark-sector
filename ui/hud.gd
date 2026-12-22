@@ -1838,7 +1838,9 @@ class BayPreview extends Control:
 		elif candidate in sheared:
 			status = "SHEARED"
 		var plan := Silhouette.bounds(hull, display_shapes)
-		custom_minimum_size.y = clampf(340.0 / plan.size.aspect(), 96, 188) + 130
+		# Reserve room for the yard part's blurb and bolt action above the helm.
+		var max_height := 162 if candidate in ship.get("yard", []) else 188
+		custom_minimum_size.y = clampf(340.0 / plan.size.aspect(), 96, max_height) + 130
 		stats = [
 			["OVER MASS" if after.keel_warn else "MASS", before.mass, after.mass],
 			["YAW  °/S", before.yaw_deg, after.yaw_deg],
@@ -1858,7 +1860,7 @@ class BayPreview extends Control:
 	func _draw() -> void:
 		if hull == "":
 			return
-		var font := ThemeDB.fallback_font
+		var font := get_theme_font("font", "Label")
 		var board := Rect2(1, 1, size.x - 2, size.y - 95)
 		Silhouette.drafting_grid(self, board, 20)
 		draw_string(font, Vector2(12, 23), caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE)

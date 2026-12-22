@@ -30,6 +30,7 @@ func _ready() -> void:
 	add_child(root)
 	viewport = SubViewport.new()
 	viewport.own_world_3d = true
+	viewport.msaa_3d = Viewport.MSAA_2X
 	viewport.transparent_bg = false
 	viewport.handle_input_locally = false
 	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
@@ -39,7 +40,7 @@ func _ready() -> void:
 	viewport.add_child(world)
 	var plate := TextureRect.new()
 	plate.name = "plate"
-	plate.set_anchors_preset(Control.PRESET_FULL_RECT)
+	plate.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	plate.texture = viewport.get_texture()
 	plate.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	plate.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
@@ -133,6 +134,7 @@ func _fill() -> void:
 		owned[str(row.class_id)] = row.ship
 	for class_id in ORDER:
 		var button := Button.new()
+		button.accessibility_name = ("Select " if owned.has(class_id) else "Commission ") + str(Game.sim.defs.ships[class_id].callsign)
 		button.focus_mode = Control.FOCUS_NONE
 		button.custom_minimum_size = Vector2(280, 92)
 		button.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
@@ -150,7 +152,7 @@ func _fill() -> void:
 
 
 func _row(button: Button, id: String, ship: Dictionary) -> void:
-	var font := ThemeDB.fallback_font
+	var font := button.get_theme_font("font", "Label")
 	var hull: Dictionary = Game.sim.defs.ships[id]
 	var shapes := Silhouette.shapes_of(Game.sim.defs, ship.get("modules", []))
 	var region := Rect2(10, 11, 114, 70)
@@ -169,7 +171,7 @@ func _readings() -> void:
 		return
 	var stats := Fit.stats(Game.sim.defs, Game.sim.player)
 	var values := {"HOLD": stats.cargo_cap, "SENSOR": stats.sensor, "YAW  °/S": stats.yaw_deg, "SPARE POWER": stats.power_spare}
-	var font := ThemeDB.fallback_font
+	var font := readings.get_theme_font("font", "Label")
 	var cell := readings.size.x * 0.5
 	var i := 0
 	for key in values:

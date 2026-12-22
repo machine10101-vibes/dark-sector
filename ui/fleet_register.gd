@@ -203,7 +203,7 @@ class Illustration extends Control:
 			if x > 0:
 				draw_line(Vector2(x, size.y - 61), Vector2(x, size.y - 21), RULE)
 			draw_string(font, Vector2(x, size.y - 49), label, HORIZONTAL_ALIGNMENT_CENTER, unit, 13, MUTED)
-			var value := String.num(readings[label], 1)
+			var value := String.num(readings[label], 1).trim_suffix(".0")
 			draw_string(font, Vector2(x, size.y - 20), value, HORIZONTAL_ALIGNMENT_CENTER, unit, 21, INK)
 			x += unit
 
