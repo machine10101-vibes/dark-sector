@@ -15,10 +15,10 @@ float dust(vec2 p) {
 
 void sky() {
 	vec2 plane = EYEDIR.xz / max(-EYEDIR.y, .12);
-	vec2 uv = plane * .26 + drift * .00006;
-	vec3 mist = texture(nebula, uv + vec2(.53, .34)).rgb;
+	vec2 uv = .5 + EYEDIR.xz * vec2(.43, .47);
+	vec3 mist = texture(nebula, uv).rgb;
 	float cloud = dot(mist, vec3(.2, .42, .38));
 	float stars = dust(plane * 27. + drift * .014) + dust(plane * 47. + drift * .055) * .65;
-	COLOR = vec3(.014, .034, .059) + vec3(.065, .135, .17) * cloud
-		+ vec3(.26, .59, .77) * stars * .42 + mist * .054;
+	COLOR = vec3(.008, .014, .03) + vec3(.01, .055, .1) * cloud
+		+ vec3(.47, .74, .98) * stars * .52 + mist * .38;
 }

@@ -7,9 +7,8 @@ void sky() {
 	vec3 d = EYEDIR;
 	vec3 weight = pow(abs(d), vec3(6.0));
 	weight /= dot(weight, vec3(1.0));
-	vec2 scale = vec2(0.42, 0.54);
-	vec3 x = texture(nebula, d.zy * scale + vec2(0.5, 0.66)).rgb;
-	vec3 y = texture(nebula, d.xz * scale + vec2(0.49, 0.77)).rgb;
-	vec3 z = texture(nebula, d.xy * scale + vec2(0.5, 0.64)).rgb;
-	COLOR = (x * weight.x + y * weight.y + z * weight.z) * 0.92;
+	vec3 x = texture(nebula, d.zy * vec2(.38, .47) + vec2(.43, .5)).rgb;
+	vec3 y = texture(nebula, d.zx * vec2(.42, -.48) + vec2(.55, .49)).rgb;
+	vec3 z = texture(nebula, d.xy * vec2(.45, .51) + vec2(.5, .55)).rgb;
+	COLOR = (x * weight.x + y * weight.y + z * weight.z) * 0.85;
 }

@@ -60,33 +60,39 @@ def sky():
     x, y = np.meshgrid(
         np.linspace(-1.5, 1.5, 2400, dtype=np.float32), np.linspace(-1, 1, 1600, dtype=np.float32)
     )
-    warp = field(52, x, y, 1.9, 7)
-    u, v = x + 0.11 * warp, y + 0.12 * field(21, x, y, 2.4, 7)
-    filaments = field(3, u, v, 3, 9, 0.66)
-    clouds = field(22, u, v, 4, 8, 0.64)
-    ridge = v - 0.34 * np.sin(u * 4 + 1.3) + 0.36 * u + 0.09 * filaments
-    haze = np.exp(-1.5 * np.abs(ridge)) * (0.46 + 0.26 * clouds)
-    gas = np.exp(-4 * np.abs(ridge)) * (0.44 + 0.16 * filaments + 0.3 * clouds)
-    dust = np.exp(-9 * np.abs(ridge - 0.11)) * (0.55 + 0.26 * warp)
-    color = rgb([4, 7, 21]) + light(np.maximum(haze, 0), [12, 35, 104])
-    tint = mix(rgb([32, 56, 184]), rgb([166, 39, 217]), 0.52 + 0.61 * np.sin(3 * x + y + warp * 0.45))
-    color += tint * np.maximum(gas, 0)[..., None] ** 1.45
-    color *= 1 - saturate(dust)[..., None] * 0.83
-    color += light(np.exp(-41 * np.abs(ridge)) * np.maximum(0, clouds + 0.47), [16, 24, 52])
+    # Two turbulent fronts with cold dust in front of the ionised gas.
+    # Bake fine structure here rather than running noise octaves per eye ray.
+    warp = field(52, x, y, 1.9, 8)
+    u = x + 0.092 * warp
+    v = y + 0.085 * field(21, x, y, 2.4, 8)
+    clouds = field(22, u, v, 4, 9, 0.67)
+    filaments = field(3, u + 0.044 * clouds, v, 6, 8, 0.66)
+    ridge = v - 0.25 * np.sin(u * 3 + 1.3) - 0.37 * u + 0.055 * filaments
+    dust = ridge + 0.046 * clouds + 0.016 * warp
+    gas = np.exp(-3.4 * np.abs(ridge)) * np.maximum(0.62 + 0.18 * clouds + 0.13 * filaments, 0)
+    core = np.exp(-9 * np.abs(dust)) * np.maximum(0.85 + 0.28 * clouds, 0)
+    warm = saturate(0.46 + 0.56 * np.sin(3.8 * u - 2.3 * v - 1) + 0.11 * clouds)
+    color = rgb([3, 6, 14]) + light(np.exp(-1.7 * np.abs(ridge)), [11, 20, 35])
+    color += mix(rgb([26, 97, 154]), rgb([162, 65, 48]), warm) * gas[..., None]
+    color += mix(rgb([88, 166, 198]), rgb([237, 156, 86]), warm) * core[..., None]
+    color *= np.exp(-2.9 * np.exp(-16 * np.abs(dust - 0.03)) * saturate(0.63 + 0.2 * filaments))[..., None]
+    color += light(saturate(0.24 + 0.18 * warp - 0.08 * filaments), [12, 18, 32])
+    color = 255 * (1 - np.exp(-color / 220))
     rng = np.random.default_rng(48291)
-    for i in range(12600):
-        radius = 50 if i < 62 else 9 if i < 720 else 2
+    for i in range(22600):
+        radius = 48 if i < 40 else 9 if i < 820 else 2
         a, b = rng.integers(radius, 2400 - radius), rng.integers(radius, 1600 - radius)
         xx, yy = grid(2 * radius + 1, radius)
         d = xx**2 + yy**2
-        strength = 210 if i < 62 else 112 if i < 720 else rng.uniform(15, 85)
-        spot = np.exp(-d / (3.9 if i < 62 else 0.68))
-        if i < 720:
-            spot += 0.25 * np.exp(-np.sqrt(d) * 0.15)
-        if i < 62:
-            spot += 0.34 * np.exp(-np.abs(xx * yy) * 0.34 - d / 350)
+        strength = 310 if i < 40 else 168 if i < 820 else rng.uniform(15, 120)
+        spot = np.exp(-d / (2.9 if i < 40 else 0.68))
+        if i < 820:
+            spot += 0.24 * np.exp(-np.sqrt(d) * (0.12 if i < 40 else 0.45))
+        if i < 40:
+            spot += 0.29 * np.exp(-np.abs(xx * yy) * 0.26 - d / 200)
+        tint = mix(rgb([0.55, 0.79, 1.25]), rgb([1.32, 0.97, 0.61]), rng.random() ** 2)
         color[b - radius : b + radius + 1, a - radius : a + radius + 1] += light(
-            spot * strength, [0.73, 0.85, 1.28]
+            spot * strength, tint
         )
     save("reach", color)
 

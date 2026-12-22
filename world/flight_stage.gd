@@ -6,6 +6,8 @@ const LATCH_SCALE := 3.25
 const LATCH_Y := -36.0
 const DOCK_ANGLES := {"sentinel": 140, "claim_core": 3, "dome": 252}
 var meshes := {}
+var finish := preload("res://world/ship_finish.gd").new()
+var minerals := {}
 var targets: Array = []
 var planets := {}
 var docks := {}
@@ -63,8 +65,8 @@ func _ready() -> void:
 	env.sky = Sky.new()
 	env.sky.sky_material = sky_mat
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("adbce2")
-	env.ambient_light_energy = 0.39
+	env.ambient_light_color = Color("90addd")
+	env.ambient_light_energy = 0.32
 	chart_sky = env.sky
 	battle_sky.shader = preload("res://world/umbra.gdshader")
 	battle_sky.set_shader_parameter("nebula", SectorArt.texture("reach"))
@@ -72,8 +74,8 @@ func _ready() -> void:
 	void_sky.radiance_size = Sky.RADIANCE_SIZE_32
 	space.environment = env
 	add_child(space)
-	_light(Vector3(-42, -38, 0), Color("fff1df"), 1.05, true)
-	_light(Vector3(-20, 145, 0), Color("83b4ff"), 0.66)
+	_light(Vector3(-37, -38, 0), Color("ffdfbd"), 1.18, true)
+	_light(Vector3(-12, 145, 0), Color("77bdff"), 0.74)
 	soot.albedo_color = Color("514652")
 	signal_lamp.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	signal_lamp.albedo_color = Color("ff3c21")
@@ -174,6 +176,7 @@ func build(sim) -> void:
 		if body.junk:
 			for i in 6:
 				var chunk := _instance(self, model(BodyRender.DEBRIS[i % 3]), globe.position, 0.72)
+				finish.plate(chunk, finish.AMBER, 2.0)
 				debris.append({"obj": chunk, "body": body, "index": i})
 	var sun := Sprite3D.new()
 	sun.texture = SectorArt.texture("ash_lamp")
@@ -181,11 +184,13 @@ func build(sim) -> void:
 	sun.pixel_size = sim.defs.system.star.radius * 3.32 / sun.texture.get_width()
 	add_child(sun)
 	station = _instance(self, model("latch"), Eye.world(sim.pocket_pos, LATCH_Y), LATCH_SCALE)
+	finish.plate(station, finish.ICE, 2.6)
 	_dress_hub()
 	_raise_city(sim)
 	for id in DOCK_ANGLES:
 		var center := Vector2.from_angle(-deg_to_rad(DOCK_ANGLES[id])) * 22.5
 		docks[id] = _instance(station, model(id), Eye.world(center), 1.13)
+		finish.plate(docks[id], finish.AMBER, 2.0)
 	docks.kale = _instance(docks.dome, model("ember_kale"), Vector3(-1.8, 4.2, 0.8), 0.42)
 	docks.hen = _instance(docks.dome, model("ash_hen"), Vector3(1.8, 4.2, 1), 0.52)
 	docks.lichen = _instance(docks.dome, model("ember_kale"), Vector3(-1.1, 4.2, -1.5), 0.34)
@@ -241,7 +246,7 @@ func _raise_city(sim) -> void:
 	deck_mesh.bottom_radius = 620.0
 	deck_mesh.height = 36.0
 	deck_mesh.material = steel
-	_instance(city, deck_mesh, Vector3(0, 24, 0))
+	finish.plate(_instance(city, deck_mesh, Vector3(0, 24, 0)), finish.ICE, 0.15)
 	var ring := TorusMesh.new()
 	ring.inner_radius = 470.0
 	ring.outer_radius = 640.0
@@ -250,7 +255,8 @@ func _raise_city(sim) -> void:
 	city_spin.position = Vector3(0, 46, 0)
 	city.add_child(city_spin)
 	var halo := _instance(city_spin, ring)
-	halo.rotation.x = PI * 0.5
+	halo.rotation.x = -0.11
+	finish.plate(halo, finish.ICE, 0.15)
 	var inner := TorusMesh.new()
 	inner.inner_radius = 280.0
 	inner.outer_radius = 310.0
@@ -258,29 +264,33 @@ func _raise_city(sim) -> void:
 	city_inner = Node3D.new()
 	city.add_child(city_inner)
 	var inner_band := _instance(city_inner, inner, Vector3(0, 58, 0))
-	inner_band.rotation.x = PI * 0.5
+	inner_band.rotation.x = 0.16
+	finish.plate(inner_band, finish.AMBER, 0.2)
 	var spire_mesh := CylinderMesh.new()
 	spire_mesh.top_radius = 16.0
 	spire_mesh.bottom_radius = 54.0
 	spire_mesh.height = 420.0
 	spire_mesh.material = steel
-	_instance(city, spire_mesh, Vector3(0, 250, 0))
+	finish.plate(_instance(city, spire_mesh, Vector3(0, 250, 0)), finish.AMBER, 0.45)
 	var lamp := SphereMesh.new()
 	lamp.radius = 22.0
 	lamp.height = 44.0
 	lamp.material = warm
 	_instance(city, lamp, Vector3(0, 470, 0))
+	finish.corona(city, Vector3(0, 470, 0), 360, finish.AMBER)
 	for i in 14:
 		var tower := BoxMesh.new()
 		var tall := 110.0 + float(i % 5) * 38.0
 		tower.size = Vector3(42, tall, 42)
 		tower.material = steel if i % 2 == 0 else dark
 		var ang := TAU * float(i) / 14.0
-		_instance(city, tower, Vector3(cos(ang) * 500.0, 40.0 + tall * 0.5, sin(ang) * 500.0))
+		var block := _instance(city, tower, Vector3(cos(ang) * 500.0, 40.0 + tall * 0.5, sin(ang) * 500.0))
+		block.rotation.y = -ang
+		finish.plate(block, finish.AMBER if i % 3 == 0 else finish.ICE, .48)
 		var window := BoxMesh.new()
 		window.size = Vector3(8, 18, 8)
 		window.material = warm
-		var window_lamp := _instance(city, window, Vector3(cos(ang) * 500.0, 70.0 + float(i % 3) * 24.0, sin(ang) * 500.0))
+		var window_lamp := _instance(block, window, Vector3(0, tall * 0.5, 0))
 		city_windows.append({"node": window_lamp, "phase": float(i) * 0.7, "rate": 1.4 + float(i % 4) * 0.35})
 	var tram := BoxMesh.new()
 	tram.size = Vector3(36, 14, 18)
@@ -289,23 +299,14 @@ func _raise_city(sim) -> void:
 
 
 func _planet(id: String, radius: float, pos: Vector2, style: String = "") -> MeshInstance3D:
-	var sphere := SphereMesh.new()
-	sphere.radius = radius
-	sphere.height = radius * 2
-	sphere.radial_segments = 96
-	sphere.rings = 64
-	var surface := ShaderMaterial.new()
-	surface.shader = preload("res://world/planet.gdshader")
+	var globe := SectorArt.globe(radius)
 	var look := style if style != "" else id
 	if look not in ["cinder", "mire", "vellum", "moon"]:
 		look = "cinder"
-	surface.set_shader_parameter("surface_map", SectorArt.texture(look + "_surface"))
-	surface.set_shader_parameter("sunlight", Eye.world(-pos.normalized(), 0.52).normalized())
-	var colors := {"cinder": "ff6329", "mire": "49eac1", "vellum": "53b8ff", "moon": "556887"}
-	surface.set_shader_parameter("atmosphere", Color(colors[look]))
-	surface.set_shader_parameter("glow", Color("ff7018") if look == "cinder" else Color("ffcb77"))
-	sphere.material = surface
-	return _instance(self, sphere, Eye.world(pos))
+	SectorArt.light_globe(globe, look, Eye.world(-pos.normalized(), 0.52))
+	globe.position = Eye.world(pos)
+	add_child(globe)
+	return globe
 
 
 func _homestead(sim) -> void:
@@ -350,29 +351,18 @@ func _homestead(sim) -> void:
 	signal_lamp.albedo_color = Color("ff3c21") if sin(sim.time * 4) > 0.4 else Color("672018")
 
 
-func _armor(ship: MeshInstance3D, hostile: bool) -> void:
-	for i in ship.mesh.get_surface_count():
-		var coat := ship.mesh.surface_get_material(i) as StandardMaterial3D
-		if coat == null or coat.emission_enabled:
-			continue
-		if not fighting:
-			ship.set_surface_override_material(i, null)
-			continue
-		var plating := ShaderMaterial.new()
-		plating.shader = preload("res://world/armor.gdshader")
-		plating.set_shader_parameter("paint", coat.albedo_color)
-		plating.set_shader_parameter("trim", Color("e38dff") if hostile else Color("7ccfff"))
-		ship.set_surface_override_material(i, plating)
-
-
 func _ship(key: String, hull: String, unit: Dictionary, shapes: Array, wreck := false) -> void:
 	if not fleet.has(key) or fleet[key].hull != hull or fleet[key].shapes != shapes:
 		if fleet.has(key):
 			fleet[key].obj.hide()
 			fleet[key].obj.queue_free()
 		var ship := _instance(self, model(hull))
+		var trim := Color("ff6650") if unit.get("team") == "red_keel" else finish.ICE
+		if not wreck:
+			finish.plate(ship, trim, 1.0 if Silhouette.SPINES.has(hull) else 1.75)
 		for shape in shapes:
 			var part := _instance(ship, model(Silhouette.fitting_id(hull, shape)))
+			finish.plate(part, finish.AMBER if shape in ["coil", "lance", "sponson"] else trim, 1.6)
 			part.transform = Silhouette.mount(hull, shape)
 			part.set_meta("shape", shape)
 			part.set_meta("rest", part.transform)
@@ -391,6 +381,7 @@ func _ship(key: String, hull: String, unit: Dictionary, shapes: Array, wreck := 
 			tail.set_meta("rest", tail.scale)
 			var glow := _instance(seat, muzzle, Vector3.ZERO, 0.35)
 			glow.material_override = _bolt_mat(Color("ffb15a") if Silhouette.warm_jet(hull, jet) else Color("7ee7ff"))
+			finish.corona(seat, Vector3.LEFT * 0.5, 9.0 * jet[2], finish.AMBER if Silhouette.warm_jet(hull, jet) else finish.ICE)
 			glows.append(glow)
 		var flash := _instance(ship, muzzle, Vector3(30, 1.2, 0), 0.85)
 		var flash_mat := muzzle_mat.duplicate()
@@ -408,9 +399,6 @@ func _ship(key: String, hull: String, unit: Dictionary, shapes: Array, wreck := 
 		}
 	var entry: Dictionary = fleet[key]
 	var obj: MeshInstance3D = entry.obj
-	if entry.get("armored", false) != fighting and not wreck:
-		entry.armored = fighting
-		_armor(obj, unit.get("team") == "red_keel")
 	obj.visible = true
 	var facing := float(unit.get("rot", deg_to_rad(key.hash() % 360)))
 	var kick := float(unit.get("recoil", 0.0)) * 2.4
@@ -455,8 +443,8 @@ func sync(sim, cam: Eye) -> void:
 	if fighting != Game.combat:
 		fighting = Game.combat
 		space.environment.sky = void_sky if fighting else chart_sky
-		space.environment.ambient_light_energy = 0.19 if fighting else 0.39
-		var lamps := [0.28, 0.84] if fighting else [1.05, 0.66]
+		space.environment.ambient_light_energy = 0.23 if fighting else 0.32
+		var lamps := [0.64, 0.96] if fighting else [1.18, 0.74]
 		for child in get_children():
 			if child is DirectionalLight3D:
 				child.light_energy = lamps.pop_front()
@@ -575,12 +563,15 @@ func _body(node: Dictionary) -> MeshInstance3D:
 	var size := float(node.size)
 	if node.kind == "derelict":
 		var hulk := _instance(self, model(node.class_id), Vector3.ZERO, size / 34.0)
+		finish.plate(hulk, finish.AMBER)
 		hulk.rotation.z = 0.52
 		return hulk
 	var id: String = node.visual.image
 	if node.kind == "wreckage":
 		var piece := model(id)
-		return _instance(self, piece, Vector3.ZERO, size * 2 / piece.get_aabb().size.x)
+		var wreckage := _instance(self, piece, Vector3.ZERO, size * 2 / piece.get_aabb().size.x)
+		finish.plate(wreckage, finish.AMBER, 2.0)
+		return wreckage
 	if not meshes.has(id):
 		meshes[id] = _rock(id)
 	var obj := _instance(self, meshes[id], Vector3.ZERO, size)
@@ -588,9 +579,29 @@ func _body(node: Dictionary) -> MeshInstance3D:
 		var offset: Vector2 = cluster.pos / size
 		var height := sqrt(1.0 - offset.length_squared()) * 0.78
 		var deposit := _instance(obj, model(cluster.mat), Eye.world(offset, height))
+		_mineral(deposit, cluster.mat)
 		deposit.rotation.y = cluster.rot
 		deposit.set_meta("cluster", cluster.merged({"width": cluster.width / size}, true))
 	return obj
+
+
+func _mineral(deposit: MeshInstance3D, id: String) -> void:
+	if not Game.defs.harvest.materials.has(id):
+		# Salvage embedded in a meteor (e.g. shard) uses the wreck finish.
+		finish.plate(deposit, finish.AMBER, 2.0)
+		return
+	var spec: Dictionary = Game.defs.harvest.materials[id]
+	for i in deposit.mesh.get_surface_count():
+		var key := [id, i]
+		if not minerals.has(key):
+			var coat := deposit.mesh.surface_get_material(i) as StandardMaterial3D
+			var mat := ShaderMaterial.new()
+			mat.shader = preload("res://world/mineral.gdshader")
+			mat.set_shader_parameter("base", coat.albedo_color if coat else Color(spec.albedo))
+			mat.set_shader_parameter("vein", Color(spec.vein))
+			mat.set_shader_parameter("gloss", float(spec.gloss))
+			minerals[key] = mat
+		deposit.set_surface_override_material(i, minerals[key])
 
 
 func _rock(id: String, segments := 32) -> Mesh:
@@ -601,12 +612,22 @@ func _rock(id: String, segments := 32) -> Mesh:
 	sphere.rings = segments * 2 / 3
 	var arrays := sphere.get_mesh_arrays()
 	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
 	var noise := FastNoiseLite.new()
 	noise.seed = id.hash()
 	noise.frequency = 1.85
 	for i in points.size():
-		points[i] *= 0.89 + 0.32 * noise.get_noise_3dv(points[i])
+		var n := points[i].normalized()
+		points[i] = _stone_point(n, noise)
+		# Sample the same relief across the UV seam and at both poles. The
+		# original sphere normals made every chipped face look inflated.
+		var u := n.cross(Vector3.UP if absf(n.y) < .95 else Vector3.RIGHT).normalized() * .055
+		var v := n.cross(u)
+		var dx := _stone_point(n + u, noise) - _stone_point(n - u, noise)
+		var dy := _stone_point(n + v, noise) - _stone_point(n - v, noise)
+		normals[i] = dx.cross(dy).normalized()
 	arrays[Mesh.ARRAY_VERTEX] = points
+	arrays[Mesh.ARRAY_NORMAL] = normals
 	var result := ArrayMesh.new()
 	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	var stone := ShaderMaterial.new()
@@ -615,6 +636,12 @@ func _rock(id: String, segments := 32) -> Mesh:
 	stone.set_shader_parameter("distant", segments < 32)
 	result.surface_set_material(0, stone)
 	return result
+
+
+func _stone_point(direction: Vector3, noise: FastNoiseLite) -> Vector3:
+	var n := direction.normalized()
+	var ridge := absf(noise.get_noise_3dv(n * 2.6))
+	return n * (.93 + .29 * noise.get_noise_3dv(n) - .12 * ridge) * Vector3(1.04, .94, .98)
 
 
 func _dress_hub() -> void:
@@ -629,14 +656,14 @@ func _dress_hub() -> void:
 		var mesh := TorusMesh.new()
 		mesh.inner_radius = radii[i] - 0.32
 		mesh.outer_radius = radii[i] + 0.32
-		mesh.ring_segments = 56
-		mesh.rings = 8
+		mesh.ring_segments = 8
+		mesh.rings = 96
 		var glow := _emissive(colors[i])
 		glow.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		glow.albedo_color.a = 0.82
+		glow.albedo_color.a = 0.32
 		mesh.material = glow
 		var band := _instance(spin, mesh)
-		band.rotation.x = PI * 0.5
+		band.rotation.x = 0.06
 		band.rotation.z = tilts[i]
 		hub_rings.append(spin)
 		for n in 6:
@@ -648,6 +675,7 @@ func _dress_hub() -> void:
 			bulb.material = _emissive(colors[i])
 			var ang := TAU * float(n) / 6.0
 			var lamp := _instance(spin, bulb, Vector3(cos(ang) * radii[i], 0.8, sin(ang) * radii[i]))
+			finish.corona(lamp, Vector3.ZERO, 7.0, colors[i])
 			hub_lamps.append({"node": lamp, "phase": ang + float(i), "rate": 2.1 + float(i) * 0.45 + float(n) * 0.17})
 	hub_gantry = Node3D.new()
 	hub_gantry.position = Vector3(22.4, 2.4, 0)
