@@ -197,10 +197,10 @@ func _frame() -> void:
 
 func _stage_login() -> void:
 	_seat("vesper", Vector3(-21.0, -5.0, -4.0), 10.0, true)
-	_seat("anvil", Vector3(25.0, -3.0, -8.0), 10.0, true)
+	_seat("anvil", Vector3(23.5, -3.0, -8.0), 9.5, true)
 	_seat("kestrel", Vector3(0.5, -7.0, 9.0), 10.5, true)
 	hulls.vesper.moor = Vector3(.34, .7, .24)
-	hulls.anvil.moor = Vector3(.61, 3.55, .16)
+	hulls.anvil.moor = Vector3(-.34, 2.63, -.12)
 	hulls.kestrel.moor = Vector3(.18, .56, .14)
 	_refit(hulls.kestrel, _signature("kestrel"))
 	_refit(hulls.vesper, _signature("vesper"))
