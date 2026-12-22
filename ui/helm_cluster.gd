@@ -13,6 +13,7 @@ const COMMANDS := [
 	["Dossier", "dossier"], ["Home", "claim"], ["Heat", "heat"], ["Quests", "quest"],
 	["Build", "bay"], ["Hangar", "hangar"], ["Zoom −", "zoom_out"], ["Zoom +", "zoom_in"],
 ]
+const TOUCH_COMMANDS := COMMANDS + [["Options", "options"], ["Cycle", "cycle"]]
 
 var hull_frac := 1.0
 var power_frac := 1.0
@@ -23,6 +24,7 @@ var shapes: Array = []
 var solution: Dictionary = {}
 var sweep := 0.0
 var touch := false
+var compact := false
 var modules: Array = []
 var free_slots: Array = []
 var cargo: Array = []
@@ -45,6 +47,7 @@ func _ready() -> void:
 
 func _check_touch() -> void:
 	touch = ScreenKit.wants_touch()
+	compact = touch and ScreenKit.view_per_window() > 1.25
 
 
 func read(sim) -> void:
@@ -151,19 +154,31 @@ func _gui_input(event: InputEvent) -> void:
 			return
 
 
+func _deck() -> Rect2:
+	# The expanding canvas is at least 1280 wide. Keep instruments grouped
+	# around the centre on ultrawide screens instead of stretching the dials.
+	var w := minf(size.x, 1480)
+	return Rect2(roundf((size.x - w) * 0.5), 0, w, size.y)
+
+
+func _has_point(point: Vector2) -> bool:
+	return _deck().has_point(point)
+
+
 func _draw() -> void:
 	slots.clear()
 	if size.x < 1 or hull_id == "":
 		return
-	# The expanding canvas is at least 1280 wide. Keep instruments grouped
-	# around the centre on ultrawide screens instead of stretching the dials.
-	var w := minf(size.x, 1480)
-	var x := roundf((size.x - w) * 0.5)
-	var deck := Rect2(x, 0, w, size.y)
+	var deck := _deck()
+	var w := deck.size.x
+	var x := deck.position.x
 	draw_rect(deck, Color("030b14ee"))
 	draw_rect(deck, RULE, false, 1)
 	draw_rect(Rect2(x, 0, w, 2), Color("478199"))
 	Silhouette.corners(self, deck, CYAN, 13)
+	if compact:
+		_touch_deck(x, w)
+		return
 	var helm := roundf(w * 0.24)
 	var rack := roundf(w * 0.17)
 	var commands := roundf(w * 0.15)
@@ -241,12 +256,33 @@ func _controls(x: float, width: float) -> void:
 		_chip(rect, COMMANDS[i][0], COMMANDS[i][1])
 
 
-func _chip(rect: Rect2, text: String, action: String) -> void:
+func _chip(rect: Rect2, text: String, action: String, pixels := 14) -> void:
 	var hot := not touch and rect.has_point(get_local_mouse_position())
 	draw_rect(rect, Color("144059") if hot else Color("0c2132"))
 	draw_rect(rect, CYAN if hot else Color("2c5369"), false, 1)
-	_text(rect.position.x, rect.get_center().y + 5, text, CYAN if hot else PALE, 14, rect.size.x, HORIZONTAL_ALIGNMENT_CENTER)
+	_text(rect.position.x, rect.get_center().y + pixels * 0.35, text, CYAN if hot else PALE, pixels, rect.size.x, HORIZONTAL_ALIGNMENT_CENTER)
 	slots.append({"rect": rect, "action": action, "id": ""})
+
+
+func _touch_deck(x: float, width: float) -> void:
+	# At phone scale the full rack would leave each key only ~10 px high.
+	# Build still opens the same bay as the module and inventory cells.
+	var left := x + 18
+	_text(left, 44, "%d m/s" % int(speed), PALE, 34)
+	_text(left, 83, "Hull   %d%%" % roundi(hull_frac * 100), CYAN if hull_frac > 0.35 else WARN, 26)
+	meter(self, Rect2(left, 94, 192, 8), hull_frac, CYAN if hull_frac > 0.35 else WARN)
+	_text(left, 135, "Spare   %d%%" % roundi(power_frac * 100), AMBER, 24)
+	_text(left, 167, "Hold   %d/%d" % [cargo_used, cargo_cap], MUTED, 24)
+	var step := (width - 568) / 5
+	for i in TOUCH_COMMANDS.size():
+		var key: Array = TOUCH_COMMANDS[i]
+		var rect := Rect2(x + 230 + step * (i % 5), 11 + floori(i / 5.0) * 87, step - 8, 79)
+		_chip(rect, key[0], key[1], 26)
+	var right := x + width - 338
+	_text(right, 51, "SENSORS", CYAN, 24)
+	_text(right, 90, "%d m" % int(sensor) if solution.is_empty() else "%d m" % solution.distance, PALE, 28)
+	_text(right, 130, "No lock" if solution.is_empty() else "Locked", MUTED if solution.is_empty() else AMBER, 24)
+	_radar(Vector2(x + width - 91, 94), 74)
 
 
 func _module_icon(center: Vector2, shape: String, image: Texture2D) -> void:
@@ -334,10 +370,7 @@ func _inventory(x: float, width: float) -> void:
 	meter(self, Rect2(x, 164, width, 6), fill, ink)
 
 
-func _tracking(x: float, width: float) -> void:
-	_section(x, width, "SENSORS", "%d m" % int(sensor))
-	var center := Vector2(x + width - 72, 106)
-	var radius := 64.0
+func _radar(center: Vector2, radius: float) -> void:
 	scope(self, center, radius, facing, sweep)
 	for contact in contacts:
 		var rel: Vector2 = contact.rel
@@ -349,7 +382,13 @@ func _tracking(x: float, width: float) -> void:
 			color = Color("9fd0c8")
 		blip(self, at, color, contact.locked)
 		if str(contact.team) != "craft":
-			slots.append({"rect": Rect2(at - Vector2(8, 8), Vector2(16, 16)), "action": "lock", "id": str(contact.id)})
+			var half := Vector2.ONE * (18 if touch else 8)
+			slots.append({"rect": Rect2(at - half, half * 2), "action": "lock", "id": str(contact.id)})
+
+
+func _tracking(x: float, width: float) -> void:
+	_section(x, width, "SENSORS", "%d m" % int(sensor))
+	_radar(Vector2(x + width - 72, 106), 64)
 	width -= 154
 	if solution.is_empty():
 		_text(x, 56, "No lock", PALE, 17)
