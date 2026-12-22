@@ -141,7 +141,7 @@ func _fit() -> void:
 		cluster.size = Vector2(screen.x - 16, 188)
 	if panel != null:
 		# Keep the sheet clear of Hold, which sits on the top-right corner.
-		panel.position = Vector2(screen.x - 620, 12)
+		panel.position = Vector2(screen.x - 436, 64)
 		# Leave the last upgrade in the scroll area above the radar's hit box.
 		panel.size = Vector2(420, cluster.position.y - panel.position.y - 8)
 	if pause_box != null:
@@ -194,7 +194,7 @@ func _fit() -> void:
 		hint.offset_top = -222
 		hint.offset_bottom = -200
 	if log_label != null:
-		log_label.size = Vector2(460, 0)
+		log_label.size = Vector2(422, 0)
 		_place_log()
 	if hint != null:
 		hint.visible = false
@@ -397,12 +397,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 
 
-func _scrim() -> StyleBoxFlat:
+func _scrim(accent := Color("58cced")) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.02, 0.07, 0.12, 0.72)
-	style.border_color = Color("3ec8e0")
-	style.set_border_width_all(1)
-	style.set_content_margin_all(7)
+	style.bg_color = Color("04101ede")
+	style.border_color = accent
+	style.border_width_left = 3
+	style.set_content_margin_all(11)
 	return style
 
 
@@ -418,8 +418,9 @@ func _build_helm() -> void:
 	box.custom_minimum_size = Vector2(400, 0)
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	readout.add_child(box)
-	helm_name = ThemeKit.label("DARK SECTOR", 13, Color("5ad7f0"))
-	helm_flight = ThemeKit.label("", 16, Color("e7f7ff"))
+	helm_name = ThemeKit.label("DARK SECTOR", 18, Color("74e7ff"))
+	helm_name.add_theme_font_override("font", ThemeKit.CONSOLE)
+	helm_flight = ThemeKit.label("", 15, Color("e7f7ff"))
 	helm_zone = ThemeKit.label("", 14, Color("8ec4d4"))
 	helm_cargo = ThemeKit.label("", 14, Color("b7e7f2"))
 	helm_craft = ThemeKit.label("", 14, Color("7ed4e6"))
@@ -445,8 +446,8 @@ func _build_helm() -> void:
 	banner = ThemeKit.label("", 16, Color("5ad7f0"))
 	banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(banner)
-	log_label = ThemeKit.label("", 13, Color("c7c4bd"))
-	log_label.add_theme_stylebox_override("normal", _scrim())
+	log_label = ThemeKit.label("", 14, Color("d9d5cd"))
+	log_label.add_theme_stylebox_override("normal", _scrim(Color("ffbd72")))
 	log_label.grow_vertical = Control.GROW_DIRECTION_END
 	log_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(log_label)
@@ -454,6 +455,7 @@ func _build_helm() -> void:
 
 func _build_panel() -> void:
 	panel = PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", ThemeKit.glass())
 	panel.visible = false
 	panel.custom_minimum_size = Vector2(420, 400)
 	root.add_child(panel)
@@ -465,11 +467,16 @@ func _build_panel() -> void:
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	box.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	margin.add_child(box)
-	panel_title = ThemeKit.label("", 20, Color("e7f7ff"))
-	box.add_child(panel_title)
+	var bar := HBoxContainer.new()
+	box.add_child(bar)
+	panel_title = ThemeKit.heading("", 18)
+	panel_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	panel_title.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	bar.add_child(panel_title)
 	var close := ThemeKit.button("Close")
+	close.size_flags_horizontal = Control.SIZE_SHRINK_END
 	close.pressed.connect(_close_panel)
-	box.add_child(close)
+	bar.add_child(close)
 	var scroll := ScrollContainer.new()
 	panel_scroll = scroll
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -736,25 +743,25 @@ func _refresh_helm() -> void:
 		zoom_word = "Free orbit"
 	if Game.zoom < 0.28:
 		zoom_word = "Sector" if Game.view != "free" else "Free orbit · sector"
-	helm_name.text = "ASHEN REACH    %s    %s    hull %d/%d" % [
-		hull.class_name,
-		hull.callsign,
+	helm_name.text = "%s   /   %s      hull %d/%d" % [
+		str(hull.callsign).to_upper(),
+		str(hull.class_name).to_upper(),
 		int(sim.player.hp),
 		int(sim.player.max_hp),
 	]
-	var keel := "Keel complaining." if stats.keel_warn else "Keel within tolerance."
+	var keel := "   /   Keel strain" if stats.keel_warn else ""
 	var shear := _shear_line(sim)
-	helm_flight.text = "%d m/s    yaw %.0f°/s    %s    sig %s    %s    %s%s" % [
+	helm_flight.text = "%d m/s    yaw %.0f°/s    %s    sig %s    %s%s%s" % [
 		int(sim.player.vel.length()),
 		stats.yaw_deg,
 		_mass_line(stats),
 		stats.signature_word,
-		keel,
 		zoom_word,
+		keel,
 		shear,
 	]
 	var heat := float(sim.heat.get("vellum_compact", 0.0))
-	helm_zone.text = "%s    Compact heat %s (%.0f)" % [sim.zone_label(zone), HeatWords.word(heat), heat]
+	helm_zone.text = "%s\nCompact heat %s (%.0f)" % [sim.zone_label(zone), HeatWords.word(heat), heat]
 	helm_cargo.text = _cargo_line(sim, stats)
 	var job := Contracts.helm_line(sim)
 	helm_craft.text = _craft_line(sim) + _gather_line(sim) + (("    " + job) if job != "" else "")
