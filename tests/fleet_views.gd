@@ -78,6 +78,20 @@ func _run() -> void:
 	await _settle()
 	var menu = main.menu
 	var defs: Dictionary = root.get_node("Game").defs
+	for id in ["vesper", "anvil", "kestrel"]:
+		menu.preview.get_child(2).pressed.emit()
+		await _settle()
+		_check(menu.stage.featured == id, "Wrong featured mothership: " + id)
+		_check(menu.preview_label.text.contains(str(defs.ships[id].callsign).to_upper()), "Wrong preview label")
+		var hull = menu.stage.hulls[id].hull
+		_check(hull.get_surface_override_material(0) is ShaderMaterial, "Missing hull finish: " + id)
+	menu._show_login()
+	menu._set_create_mode(true)
+	await _settle()
+	_check(menu.confirm_edit.visible and menu.create_button.visible, "Account form missing")
+	_check(root.get_visible_rect().encloses(menu.login_plate.get_global_rect()), "Account form clipped")
+	menu._login_back()
+	menu._login_back()
 	menu._show_register()
 	await _settle()
 	var register = menu.register
@@ -108,6 +122,8 @@ func _run() -> void:
 	menu._show_select()
 	await _settle()
 	_check(root.get_visible_rect().encloses(menu.select_box.get_global_rect()), "Keel selector clipped")
+	if menu.select_row.columns == 3:
+		_check(menu.select_scroll.size.y >= menu.select_row.size.y, "Commissioning actions clipped")
 	menu.start_game.emit("kestrel")
 	var game = root.get_node("Game")
 	game.paused = true
@@ -121,8 +137,12 @@ func _run() -> void:
 		hulls[hull] = true
 	for offset in [Vector2.ZERO, Vector2(-49, -39), Vector2(82, 20), Vector2(-45, 58)]:
 		_check(sim.point_at(sim.pocket_pos + offset).get("kind") == "latch", "Unreachable Latch dock")
-	for id in defs.harvest.prices.keys() + ["reach", "latch", "ash_lamp", "rings", "moon"]:
+	for id in defs.harvest.prices.keys() + ["reach", "latch", "ash_lamp", "rings", "moon", "lamp_moth", "cinder_newt", "rime_hare"]:
 		_check(SectorArt.texture(id) != null, "Missing sector render: " + id)
+	for id in defs.harvest.materials:
+		_check(main.sector.stage.model(id) != null, "Missing chartable deposit: " + id)
+	var cache := PlasmaHarvest.by_id(sim, "lamp_cache")
+	_check(not cache.is_empty() and cache.visual.ore[0].mat == "lamp_lichen", "Lamp cache needs visible lichen")
 	for planet in sim.planets:
 		_check(SectorArt.texture(planet.id) != null, "Missing planet: " + str(planet.id))
 	for node in sim.nodes:
