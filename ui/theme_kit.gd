@@ -1,12 +1,16 @@
 class_name ThemeKit
 extends RefCounted
 
+const DISPLAY := preload("res://ui/fonts/orbitron.ttf")
+const CONSOLE := preload("res://ui/fonts/rajdhani.ttf")
+
 
 static func build() -> Theme:
 	var theme := Theme.new()
+	theme.set_font("font", "Button", CONSOLE)
 	var normal := StyleBoxFlat.new()
 	normal.bg_color = Color(0.03, 0.09, 0.14, 0.82)
-	normal.border_color = Color("3ec8e0")
+	normal.border_color = Color("386076")
 	normal.set_border_width_all(1)
 	normal.content_margin_left = 12
 	normal.content_margin_right = 12
@@ -29,10 +33,10 @@ static func build() -> Theme:
 	theme.set_color("font_disabled_color", "Button", Color("6f93a0"))
 	theme.set_color("font_color", "Label", Color("e7f7ff"))
 	theme.set_font_size("font_size", "Label", 15)
-	theme.set_font_size("font_size", "Button", 15)
+	theme.set_font_size("font_size", "Button", 17)
 	var panel := StyleBoxFlat.new()
 	panel.bg_color = Color(0.02, 0.06, 0.1, 0.78)
-	panel.border_color = Color("3ec8e0")
+	panel.border_color = Color("355a70")
 	panel.set_border_width_all(1)
 	panel.content_margin_left = 14
 	panel.content_margin_right = 14
@@ -41,22 +45,27 @@ static func build() -> Theme:
 	theme.set_stylebox("panel", "PanelContainer", panel)
 	var field := StyleBoxFlat.new()
 	field.bg_color = Color(0.015, 0.05, 0.08, 0.92)
-	field.border_color = Color("2f8ea3")
+	field.border_color = Color("385265")
 	field.set_border_width_all(1)
 	field.content_margin_left = 12
 	field.content_margin_right = 12
 	field.content_margin_top = 8
 	field.content_margin_bottom = 8
 	theme.set_stylebox("normal", "LineEdit", field)
-	theme.set_stylebox("focus", "LineEdit", field)
+	var focus := field.duplicate() as StyleBoxFlat
+	focus.border_color = Color("7de5fd")
+	theme.set_stylebox("focus", "LineEdit", focus)
 	return theme
 
 
 static func login_panel() -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
-	box.bg_color = Color(0.015, 0.02, 0.028, 0.88)
-	box.border_color = Color(0.45, 0.62, 0.7, 0.35)
+	box.bg_color = Color("040f1bec")
+	box.border_color = Color("456680")
 	box.set_border_width_all(1)
+	box.border_width_top = 3
+	box.shadow_size = 18
+	box.shadow_color = Color("00061066")
 	box.content_margin_left = 28
 	box.content_margin_right = 28
 	box.content_margin_top = 22
@@ -66,20 +75,18 @@ static func login_panel() -> StyleBoxFlat:
 
 static func slot(accent: Color = Color("3ec8e0")) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
-	box.bg_color = Color(0.02, 0.035, 0.05, 0.9)
+	box.bg_color = Color("041221ed")
 	box.border_color = accent
-	box.set_border_width_all(1)
-	box.content_margin_left = 10
-	box.content_margin_right = 10
-	box.content_margin_top = 10
-	box.content_margin_bottom = 10
+	box.border_width_top = 3
+	box.border_width_bottom = 1
+	box.set_content_margin_all(16)
 	return box
 
 
 static func glass() -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
 	box.bg_color = Color(0.015, 0.045, 0.07, 0.88)
-	box.border_color = Color("3ec8e0")
+	box.border_color = Color("386076")
 	box.set_border_width_all(1)
 	box.content_margin_left = 18
 	box.content_margin_right = 18
@@ -92,7 +99,7 @@ static func card(accent: Color = Color("3ec8e0")) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
 	box.bg_color = Color(0.02, 0.07, 0.11, 0.92)
 	box.border_color = accent
-	box.set_border_width_all(1)
+	box.border_width_top = 3
 	box.content_margin_left = 10
 	box.content_margin_right = 10
 	box.content_margin_top = 8
@@ -103,21 +110,28 @@ static func card(accent: Color = Color("3ec8e0")) -> StyleBoxFlat:
 static func primary(text: String) -> Button:
 	var node := button(text)
 	var normal := StyleBoxFlat.new()
-	normal.bg_color = Color(0.08, 0.42, 0.52, 0.96)
-	normal.border_color = Color("b7f4ff")
-	normal.set_border_width_all(1)
+	normal.bg_color = Color("66d9f0")
+	normal.border_color = Color("baf6ff")
+	normal.border_width_top = 1
 	normal.content_margin_left = 12
 	normal.content_margin_right = 12
 	normal.content_margin_top = 10
 	normal.content_margin_bottom = 10
 	var hover := normal.duplicate() as StyleBoxFlat
-	hover.bg_color = Color(0.12, 0.55, 0.66, 0.98)
+	hover.bg_color = Color("adf6ff")
 	var pressed := normal.duplicate() as StyleBoxFlat
-	pressed.bg_color = Color(0.05, 0.3, 0.38, 0.98)
+	pressed.bg_color = Color("43b3d1")
 	node.add_theme_stylebox_override("normal", normal)
 	node.add_theme_stylebox_override("hover", hover)
 	node.add_theme_stylebox_override("pressed", pressed)
-	node.add_theme_color_override("font_color", Color("f4fdff"))
+	for key in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
+		node.add_theme_color_override(key, Color("041524"))
+	return node
+
+
+static func heading(text: String, size: int, color := Color("f4fdff")) -> Label:
+	var node := label(text, size, color)
+	node.add_theme_font_override("font", DISPLAY)
 	return node
 
 

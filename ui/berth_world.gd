@@ -8,8 +8,9 @@ var camera: Camera3D
 var clock := 0.0
 var mode := "title"
 var shown := "kestrel"
+var featured := "kestrel"
 var hub: Node3D
-var latch_half := Vector3.ZERO
+var finish := preload("res://world/ship_finish.gd").new()
 var rings: Array = []
 var lamps: Array = []
 var gantry: Node3D
@@ -24,7 +25,8 @@ var meshes := {}
 
 func _ready() -> void:
 	_sky()
-	_planet()
+	planet = SectorArt.globe(34.0)
+	add_child(planet)
 	_debris()
 	_traffic()
 	_hub()
@@ -37,14 +39,16 @@ func set_mode(next: String) -> void:
 	mode = next
 	hub.visible = mode == "title" or mode == "keel"
 	hub.position = Vector3.ZERO
+	hub.rotation.z = 0
 	hub.scale = Vector3.ONE * 1.35
 	if planet != null:
 		planet.scale = Vector3.ONE
+		SectorArt.light_globe(planet, "vellum" if mode == "login" else "cinder", Vector3(-.86, .52, -.47))
 		if mode == "title":
-			planet.position = Vector3(92, 28, -160)
+			planet.position = Vector3(56, 28, -88)
 		elif mode == "login":
 			planet.scale = Vector3.ONE * 1.25
-			planet.position = Vector3(2, -38, -58)
+			planet.position = Vector3(2, -67, -58)
 		elif mode == "hangar":
 			planet.scale = Vector3.ONE * 0.95
 			planet.position = Vector3(48, 10, -70)
@@ -55,13 +59,13 @@ func set_mode(next: String) -> void:
 	elif mode == "hangar":
 		_stage_hangar()
 	elif mode == "title":
-		hub.position = Vector3(24, 6.4, 0)
-		_moor_title()
-		_refit(hulls.kestrel, _signature("kestrel"))
-	elif mode == "select":
-		var seats := {"vesper": -11.2, "anvil": 0.0, "kestrel": 11.2}
+		feature(featured)
 		for id in HULLS:
-			_seat(id, Vector3(seats[id], 11.6, 0.0), 12.4, true)
+			_refit(hulls[id], _signature(id))
+	elif mode == "select":
+		var seats := {"vesper": -14.4, "anvil": 0.0, "kestrel": 14.4}
+		for id in HULLS:
+			_seat(id, Vector3(seats[id], 11.6, 0.0), 11.5, true)
 			_refit(hulls[id], _signature(id))
 		hub.position = Vector3(0, 36, -120)
 		hub.scale = Vector3.ONE * 0.42
@@ -108,7 +112,7 @@ func _process(delta: float) -> void:
 		beacon.visible = dress
 	if planet != null:
 		planet.visible = mode != "select"
-		planet.rotation.y = t * 0.05
+		planet.rotation.y = t * 0.012
 	for chunk in debris:
 		var ang := t * float(chunk.speed) + float(chunk.phase)
 		var node: Node3D = chunk.node
@@ -134,17 +138,15 @@ func _process(delta: float) -> void:
 			continue
 		var phase := float(entry.phase)
 		if mode == "title" or mode == "login" or mode == "hangar":
-			root.position = entry.base
-			root.rotation = entry.moor
+			root.position = entry.base + Vector3(0, .24 * sin(.46 * t + phase), 0)
+			root.rotation = entry.moor + Vector3(.028 * sin(.32 * t + phase), 0, 0)
 		else:
 			root.position = entry.base + Vector3(0, sin(t * 0.65 + phase) * 0.55, 0)
 			if mode == "select":
-				root.rotation.y = 0.65 + sin(t * 0.45 + phase) * 0.22
+				root.rotation = Vector3(.36, .53 + sin(t * .36 + phase) * .21, .1)
 			else:
 				root.rotation.y = t * float(entry.spin) + phase
 			root.rotation.z = sin(t * 0.4 + phase) * 0.05
-		var glow: MeshInstance3D = entry.glow
-		glow.scale = Vector3.ONE * (0.75 + sin(t * 6.0 + phase) * 0.18)
 		var i := 0
 		for light in entry.lights:
 			var bulb: MeshInstance3D = light
@@ -157,11 +159,15 @@ func _frame() -> void:
 	var drift := sin(clock * 0.17) * 1.6
 	camera.keep_aspect = Camera3D.KEEP_HEIGHT
 	if mode == "title":
-		var face := latch_half.z * hub.scale.z
-		var sway := sin(clock * 0.1) * 2.5
-		camera.fov = 44
-		camera.position = Vector3(10.0 + sway, 15.5, face + 76.0)
-		camera.look_at(Vector3(30.0, 7.6, 4.0))
+		var aspect := get_viewport().get_visible_rect().size.aspect()
+		camera.fov = 40
+		camera.position = Vector3(drift * .4, 0, 40)
+		if aspect < 1.15:
+			camera.position = Vector3(11, -10 / aspect, 40.0 / aspect)
+			camera.look_at(Vector3(11, -10 / aspect, 0))
+		else:
+			camera.position.z = maxf(40, 65 / aspect)
+			camera.look_at(Vector3(11.0 - maxf(aspect, 1.62) * 5.5, 0, 0))
 	elif mode == "login":
 		camera.fov = 50
 		camera.position = Vector3(sin(clock * 0.08) * 0.5, 4.8, 30.0)
@@ -174,13 +180,14 @@ func _frame() -> void:
 		var view := get_viewport().get_visible_rect().size
 		if view.y > view.x:
 			camera.keep_aspect = Camera3D.KEEP_WIDTH
-			camera.fov = 48
+			camera.fov = 55
 			camera.position = Vector3(drift * 0.3, 15.2, 42.0)
 			camera.look_at(Vector3(0, 8.0, 0.0))
 		else:
-			camera.fov = 36
-			camera.position = Vector3(drift * 0.4, 14.8, 41.0)
-			camera.look_at(Vector3(0, 6.4, 0.0))
+			camera.keep_aspect = Camera3D.KEEP_WIDTH
+			camera.fov = 60
+			camera.position = Vector3(drift * 0.4, 14.8, 40.0)
+			camera.look_at(Vector3(0, 6.5, 0.0))
 	else:
 		camera.fov = 34
 		camera.position = Vector3(-11.0 + drift * 0.25, 4.8, 16.0)
@@ -188,12 +195,12 @@ func _frame() -> void:
 
 
 func _stage_login() -> void:
-	_seat("vesper", Vector3(-14.0, -8.0, -4.0), 9.0, true)
-	_seat("anvil", Vector3(16.0, -7.0, -8.0), 11.0, true)
-	_seat("kestrel", Vector3(0.5, -5.6, 13.0), 15.0, true)
-	hulls.vesper.moor = Vector3(0.15, 0.7, 0.05)
-	hulls.anvil.moor = Vector3(0.1, -0.55, -0.04)
-	hulls.kestrel.moor = Vector3(0.35, 0.15, 0.0)
+	_seat("vesper", Vector3(-22.0, -5.0, -4.0), 12.0, true)
+	_seat("anvil", Vector3(25.0, -3.0, -8.0), 11.0, true)
+	_seat("kestrel", Vector3(0.5, -7.3, 9.0), 12.0, true)
+	hulls.vesper.moor = Vector3(.34, .7, .24)
+	hulls.anvil.moor = Vector3(.26, 2.45, .16)
+	hulls.kestrel.moor = Vector3(.18, .56, .14)
 	_refit(hulls.kestrel, _signature("kestrel"))
 	_refit(hulls.vesper, _signature("vesper"))
 	_refit(hulls.anvil, _signature("anvil"))
@@ -211,21 +218,19 @@ func _stage_hangar() -> void:
 	_refit(hulls.anvil, _signature("anvil"))
 
 
-func _moor_title() -> void:
-	var face := latch_half.z * hub.scale.z
-	var slips := {
-		"vesper": Vector2(2.0, 6.2),
-		"anvil": Vector2(18.0, 5.4),
-		"kestrel": Vector2(34.0, 6.2),
-	}
-	var lengths := {"vesper": 20.0, "anvil": 23.0, "kestrel": 20.0}
-	for id in HULLS:
-		var slip: Vector2 = slips[id]
-		_seat(id, Vector3.ZERO, float(lengths[id]), true)
-		var hull: MeshInstance3D = hulls[id].hull
-		var half_z := hull.mesh.get_aabb().size.z * absf(hull.scale.z) * 0.5
-		hulls[id].base = hub.position + Vector3(slip.x, slip.y, face + half_z * 0.35)
-		hulls[id].moor = Vector3.ZERO
+func feature(id: String) -> void:
+	featured = id
+	var escorts := HULLS.duplicate()
+	escorts.erase(id)
+	hub.position = Vector3(7, 20, -55)
+	hub.scale = Vector3.ONE * .26
+	hub.rotation = Vector3(.35, .3, .16)
+	_seat(id, Vector3(11, 1.25, 0), 24.5 if id != "anvil" else 19.0, true)
+	_seat(escorts[0], Vector3(14, -11.5, -20), 10.5, true)
+	_seat(escorts[1], Vector3(30, -9.5, -35), 10.0, true)
+	hulls[id].moor = Vector3(.48, .48, .27)
+	hulls[escorts[0]].moor = Vector3(.39, .57, .18)
+	hulls[escorts[1]].moor = Vector3(.5, .56, .22)
 
 
 func _seat(id: String, base: Vector3, length: float, visible: bool) -> void:
@@ -255,6 +260,7 @@ func _refit(entry: Dictionary, modules: Array) -> void:
 	for shape in Silhouette.shapes_of(Game.defs, modules):
 		var part := MeshInstance3D.new()
 		part.mesh = _mesh(Silhouette.fitting_id(str(entry.id), shape))
+		finish.plate(part, finish.AMBER if shape in ["coil", "lance", "sponson"] else finish.ICE, 1.6)
 		part.transform = Silhouette.mount(str(entry.id), shape)
 		part.set_meta("kind", "part")
 		hull.add_child(part)
@@ -265,17 +271,33 @@ func _make_hull(id: String) -> Dictionary:
 	add_child(root)
 	var hull := MeshInstance3D.new()
 	hull.mesh = _mesh(id)
+	finish.plate(hull)
 	root.add_child(hull)
 	var aabb := hull.mesh.get_aabb()
 	var lights := _lights(hull, aabb)
-	var glow := _nozzle(hull, aabb)
+	var drives := Node3D.new()
+	hull.add_child(drives)
+	for jet in Silhouette.exhaust_seats(id, []):
+		var tint := finish.AMBER if Silhouette.warm_jet(id, jet) else finish.ICE
+		var at := Vector3(jet[0] - .6, 0, jet[1])
+		finish.corona(hull, at, jet[2] * 9.0, tint)
+		var plume := CylinderMesh.new()
+		plume.top_radius = 0
+		plume.bottom_radius = jet[2] * .74
+		plume.radial_segments = 12
+		var flame := ShaderMaterial.new()
+		flame.shader = preload("res://world/exhaust.gdshader")
+		flame.set_shader_parameter("tint", tint)
+		plume.material = flame
+		var tail := _place(drives, plume, at + Vector3.LEFT * jet[2] * 2.4, 1.0)
+		tail.scale.y = jet[2] * 2.4
+		tail.rotation.z = PI * .5
 	root.visible = false
 	return {
 		"id": id,
 		"root": root,
 		"hull": hull,
 		"lights": lights,
-		"glow": glow,
 		"base": Vector3.ZERO,
 		"moor": Vector3.ZERO,
 		"phase": float(HULLS.find(id)) * 2.1,
@@ -316,7 +338,7 @@ func _hub() -> void:
 	add_child(hub)
 	var body := _place(hub, _mesh("latch"), Vector3.ZERO, 1.0)
 	body.position = -body.mesh.get_aabb().get_center()
-	latch_half = body.mesh.get_aabb().size * 0.5
+	finish.plate(body, finish.ICE, 2.6)
 	var colors: Array[Color] = [Color("7ee7ff"), Color("ffd27a"), Color("ff6a4a")]
 	var radii := [15.5, 22.4, 29.2]
 	var speeds := [0.22, -0.14, 0.08]
@@ -327,8 +349,8 @@ func _hub() -> void:
 		var mesh := TorusMesh.new()
 		mesh.inner_radius = radii[i] - 0.45
 		mesh.outer_radius = radii[i] + 0.45
-		mesh.ring_segments = 48
-		mesh.rings = 14
+		mesh.ring_segments = 10
+		mesh.rings = 96
 		var glow := _emissive(colors[i])
 		glow.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		glow.albedo_color.a = 0.9
@@ -375,26 +397,11 @@ func _hub() -> void:
 	beacon = _place(hub, beacon_mesh, Vector3(0, body.mesh.get_aabb().size.y * 0.42, 0), 1.2)
 
 
-func _planet() -> void:
-	var sphere := SphereMesh.new()
-	sphere.radius = 34.0
-	sphere.height = 68.0
-	sphere.radial_segments = 48
-	sphere.rings = 32
-	var surface := ShaderMaterial.new()
-	surface.shader = preload("res://world/planet.gdshader")
-	surface.set_shader_parameter("surface_map", SectorArt.texture("cinder_surface"))
-	surface.set_shader_parameter("sunlight", Vector3(0.4, 0.55, 0.7).normalized())
-	surface.set_shader_parameter("atmosphere", Color("ff6329"))
-	surface.set_shader_parameter("glow", Color("ff7018"))
-	sphere.material = surface
-	planet = _place(self, sphere, Vector3(-78, 22, -120), 1.0)
-
-
 func _debris() -> void:
 	var kinds := ["wreck_plate", "scrap", "shard"]
 	for i in 8:
 		var node := _place(self, _mesh(kinds[i % 3]), Vector3.ZERO, 0.35 + float(i % 3) * 0.12)
+		finish.plate(node, finish.AMBER, 2.0)
 		debris.append({
 			"node": node,
 			"radius": 16.0 + float(i) * 3.4,
@@ -408,6 +415,7 @@ func _traffic() -> void:
 	traffic = Node3D.new()
 	add_child(traffic)
 	var hull := _place(traffic, _mesh("fighter"), Vector3.ZERO, 1.0)
+	finish.plate(hull, finish.ICE, 1.75)
 	var aabb := hull.mesh.get_aabb()
 	var span := 7.0 / maxf(aabb.size.length(), 0.01)
 	hull.scale = Vector3.ONE * span
@@ -427,16 +435,18 @@ func _sky() -> void:
 	world_env.sky = sky
 	world_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	world_env.ambient_light_color = Color("8ea4d4")
-	world_env.ambient_light_energy = 0.62
+	world_env.ambient_light_energy = 0.31
 	env.environment = world_env
 	add_child(env)
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-32, -48, 0)
-	sun.light_color = Color("ffe6cc")
-	sun.light_energy = 2.6
+	sun.rotation_degrees = Vector3(-28, 112, 0)
+	sun.light_color = Color("ffce98")
+	sun.light_energy = 1.85
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 100.0
 	add_child(sun)
 	var rim := DirectionalLight3D.new()
-	rim.rotation_degrees = Vector3(18, 140, 0)
+	rim.rotation_degrees = Vector3(-12, -48, 0)
 	rim.light_color = Color("7eb6ff")
 	rim.light_energy = 1.15
 	add_child(rim)
