@@ -61,6 +61,10 @@ If the URL 404s, the repo still needs Pages pointed at the `gh-pages` branch, fo
 
 ## Fleet and sector artwork
 
+The title arrows cycle the live 3D preview through Beak, Needle and Barn without selecting a ship or changing a save. **Enter the Reach** opens the account flow; use **Commission a mothership** to compare the three starter hulls. **Build** in flight previews a proposed fitting and its effect on the current ship.
+
+`world/ship_finish.gd` shares panel, glass, trim and engine materials between the yard and flight scenes. `SectorArt.globe()` pairs planetary terrain with an atmosphere shell, and `world/district.gdshader` lights the Spindle's instanced buildings. Orbitron and Rajdhani are bundled in `ui/fonts/` with their OFL licenses.
+
 Flight uses lit 3D meshes from `world/models/` for ships, fittings, docks and deposits. The perspective camera starts in orbit (42° above the flight plane); chase follows the bow at 21°. Options, on the helm, switches that Classic rig with Free orbit. The wheel and Zoom out pull back until the Reach reads as a sector. The flight HUD is a bottom instrument row: a ship-status dial for hull, power and speed, circular module slots, an inventory grid, and a sensor radar. Tab locks a contact; the lock line and brackets carry the gun solution and the target's hull, and hits rise as damage numbers. The simulation still uses planar coordinates, mapped to X/Z in flight. The bay, hangar and yard use overhead renders; the register and starting cards use 1,600-pixel portraits. `ships/renders/fleet.json` records projection bounds and exhaust positions in metres. Neither Blender nor Python is required to play.
 
 **Reach chart**, on the title menu, is the guild ledger. It opens with the guild account. After sign-in that account's email and password can be changed; the new lock is a salted hash on this machine. The chart is a tiled map of the Reach: add, revise, move, duplicate, or remove worlds, regions, deposits and NPCs. Type a position, drag the selected mark, or click the map. A pale ring shows the edit before it is saved. The list can show every mark, only chart marks, or only removed ones. Near the selection, ordinary deposits outside that neighbourhood drop off the map. Save * means the inspector still differs from the chart. Latch, Nest, and zoom sit on their own row, and Undo puts back the last edit. A new keel, a continued log, and a chart edit while a sector is loaded all read that chart. The Latch follows its anchor world when that world moves.
@@ -72,11 +76,16 @@ uv run --no-project --python 3.13 --with bpy==5.3.1 --with pillow==13.0.0 python
 uv run --no-project --python 3.13 --with bpy==5.3.1 --with pillow==13.0.0 python -B tools/fleet/latch.py
 uv run --no-project --python 3.13 --with bpy==5.3.1 --with pillow==13.0.0 python -B tools/fleet/resources.py
 uv run --no-project --python 3.13 --with bpy==5.3.1 --with pillow==13.0.0 python -B tools/fleet/flight.py
+uv run --no-project --python 3.13 --with bpy==5.3.1 --with pillow==13.0.0 python -B tools/fleet/harvest_art.py
+uv run --no-project --python 3.13 --with bpy==5.3.1 --with pillow==13.0.0 python -B tools/fleet/fauna.py
 uv run --no-project --python 3.13 --with scipy==1.18.1 --with pillow==13.0.0 python -B tools/fleet/sky.py
+uv run --no-project --python 3.13 --with pillow==13.0.0 python -B tools/fleet/splash.py
 godot --headless --path . --import
 ```
 
 Append IDs to `bake.py` (e.g. `vesper mast`) or `sky.py` (e.g. `rocks vellum rings`) for a partial bake. Keep the WebPs, Godot `.import` settings and catalog together. If a portrait changes shape, check the normalized callout positions in `ui/fleet_register.gd`.
+
+Run `harvest_art.py` after the base resource bake to produce the inventory portraits and missing chartable deposit meshes. `fauna.py` produces colony models and icons; both tools also accept individual IDs. Regenerate `ui/splash.png` after changing the Kestrel portrait or Reach sky. When refreshing the online client, copy `index.html`, `index.png` and `index.pck` together from `export/web/` into `web/` after `tools/export_web.sh`; retain the server's `web/config.json`.
 
 For fitting changes, pass the same IDs to `bake.py` and `flight.py`. The Needle uses `plate` and `composite`; the other belt profiles add `anvil_` or `kestrel_` to those IDs. `Silhouette.mount()` places the same design in flight and in the overhead preview. After importing, `tests/upgrade_fit.gd` checks hull contact, clearance between upgrades, matching preview bounds, HUD art and exhaust seats on each playable hull.
 
