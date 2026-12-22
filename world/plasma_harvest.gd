@@ -738,8 +738,6 @@ static func _clutter(sim, rng: RandomNumberGenerator, clutter: Dictionary) -> vo
 	var cache := _make(sim, "lamp_cache", "meteor", "Lamp cache", "lamp_lichen", {"lamp_lichen": 3}, cache_pos, rng, 28.0)
 	cache.belt = "latch"
 	cache.tier = "rich"
-	for cluster in cache.visual.ore:
-		cluster.mat = "shard"
 	sim.nodes.append(cache)
 
 
