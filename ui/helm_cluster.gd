@@ -3,12 +3,28 @@ extends Control
 ## Bottom instrument row: ship-status dial, module slots, hold grid, and a sensor radar.
 signal command(action: String, id: String)
 
+const CYAN := Color("71e5fa")
+const PALE := Color("e4f5ff")
+const MUTED := Color("93b7ca")
+const AMBER := Color("ffbf72")
+const WARN := Color("ff7561")
+const RULE := Color("25475d")
+const COMMANDS := [
+	["Dossier", "dossier"], ["Home", "claim"], ["Heat", "heat"], ["Quests", "quest"],
+	["Build", "bay"], ["Hangar", "hangar"], ["Zoom −", "zoom_out"], ["Zoom +", "zoom_in"],
+]
+
 var hull_frac := 1.0
 var power_frac := 1.0
 var speed := 0.0
 var callsign := ""
-var lock_line := "No lock. Click a contact or press Tab."
+var hull_id := ""
+var shapes: Array = []
+var solution: Dictionary = {}
+var sweep := 0.0
+var touch := false
 var modules: Array = []
+var free_slots: Array = []
 var cargo: Array = []
 var cargo_used := 0
 var cargo_cap := 0
@@ -20,9 +36,15 @@ var font: Font
 
 
 func _ready() -> void:
-	font = ThemeDB.fallback_font
+	font = get_theme_default_font()
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	get_viewport().size_changed.connect(_check_touch)
+	_check_touch()
+
+
+func _check_touch() -> void:
+	touch = ScreenKit.wants_touch()
 
 
 func read(sim) -> void:
@@ -32,10 +54,14 @@ func read(sim) -> void:
 	var power := maxf(1.0, float(stats.power))
 	power_frac = clampf(float(stats.power_spare) / power, 0.0, 1.0)
 	speed = float(sim.player.vel.length())
+	hull_id = str(sim.player.class_id)
+	shapes = Silhouette.shapes_of(sim.defs, Fit.live_modules(sim.player))
 	callsign = str(sim.defs.ships[sim.player.class_id].callsign)
 	sensor = maxf(200.0, float(stats.sensor))
 	facing = float(sim.player.rot)
+	sweep = float(sim.time) * 1.25 - PI * 0.5
 	modules = []
+	free_slots = Fit.free_slots(sim.defs, sim.player)
 	for module_id in sim.player.get("modules", []):
 		var spec: Dictionary = sim.defs.modules.get(module_id, {})
 		var shape := str(spec.get("shape", ""))
@@ -87,22 +113,7 @@ func read(sim) -> void:
 			"team": "craft",
 			"locked": false,
 		})
-	var solved: Dictionary = sim.solution()
-	if solved.is_empty():
-		lock_line = "No lock. Click a contact or press Tab."
-	else:
-		var arc := "SOLUTION" if bool(solved.in_arc) else ("IN RANGE" if bool(solved.in_range) else "OUT OF RANGE")
-		var hull := ""
-		if bool(solved.has_hull) and int(solved.max_hp) > 0:
-			hull = "  hull %d/%d" % [int(solved.hp), int(solved.max_hp)]
-		var shots := ""
-		if int(solved.get("shots", 0)) > 0:
-			shots = "  %d shots" % int(solved.shots)
-		if float(solved.get("lead_m", 0.0)) > 12.0:
-			shots += "  lead %d" % int(solved.lead_m)
-		lock_line = "%s  %d m  %s  gun %d%s%s" % [
-			str(solved.name), int(solved.distance), arc, int(solved.damage), hull, shots,
-		]
+	solution = sim.solution()
 	queue_redraw()
 
 
@@ -125,14 +136,16 @@ func _module_value(spec: Dictionary) -> String:
 
 
 func _gui_input(event: InputEvent) -> void:
-	if not (event is InputEventMouseButton):
+	if event is InputEventMouseButton:
+		if event.device == InputEvent.DEVICE_ID_EMULATION or event.button_index != MOUSE_BUTTON_LEFT:
+			return
+	elif not (event is InputEventScreenTouch):
 		return
-	var button := event as InputEventMouseButton
-	if not button.pressed or button.button_index != MOUSE_BUTTON_LEFT:
+	if not event.pressed:
 		return
 	for slot in slots:
 		var rect: Rect2 = slot.rect
-		if rect.has_point(button.position):
+		if rect.has_point(event.position):
 			command.emit(str(slot.action), str(slot.id))
 			accept_event()
 			return
@@ -140,64 +153,100 @@ func _gui_input(event: InputEvent) -> void:
 
 func _draw() -> void:
 	slots.clear()
-	draw_rect(Rect2(Vector2.ZERO, size), Color(0.015, 0.05, 0.08, 0.82))
-	draw_rect(Rect2(Vector2.ZERO, size), Color("3ec8e0"), false, 1.0)
-	var dial := Rect2(8, 28, 150, 150)
-	_dial(dial)
-	_caption(Vector2(dial.position.x, 8), "Ship status")
-	_chip(Rect2(dial.position.x - 2, dial.position.y + 18, 22, 22), "‹", "cycle", "")
-	_chip(Rect2(dial.end.x - 20, dial.position.y + 8, 22, 22), "Opt", "options", "")
-	_chip(Rect2(dial.position.x + 4, dial.end.y - 8, 52, 20), "Build", "bay", "")
-	_chip(Rect2(dial.end.x - 54, dial.end.y - 8, 52, 20), "Hangar", "hangar", "")
-	var modules_at := Vector2(dial.end.x + 28, 28)
-	var sheared_n := 0
-	for spec in modules:
-		if bool(spec.get("sheared", false)):
-			sheared_n += 1
-	_caption(modules_at + Vector2(0, -20), "Modules · shear" if sheared_n > 0 else "Modules")
-	_modules(modules_at)
-	var hold_at := Vector2(modules_at.x + 248, 28)
-	_caption(hold_at + Vector2(0, -20), "Hold  %d/%d" % [cargo_used, cargo_cap])
-	_inventory(hold_at)
-	var tools := hold_at + Vector2(124, 8)
-	var names := [["Dossier", "dossier"], ["Home", "claim"], ["Heat", "heat"], ["Quests", "quest"], ["Zoom out", "zoom_out"], ["Zoom in", "zoom_in"]]
-	for i in names.size():
-		_chip(Rect2(tools + Vector2(0, i * 24), Vector2(88, 20)), names[i][0], names[i][1], "")
-	var radar := Rect2(size.x - 168, 22, 150, 150)
-	_caption(Vector2(radar.position.x, 4), "Sensors")
-	_radar(radar)
-	_lock_line()
+	if size.x < 1 or hull_id == "":
+		return
+	# The expanding canvas is at least 1280 wide. Keep instruments grouped
+	# around the centre on ultrawide screens instead of stretching the dials.
+	var w := minf(size.x, 1480)
+	var x := roundf((size.x - w) * 0.5)
+	var deck := Rect2(x, 0, w, size.y)
+	draw_rect(deck, Color("030b14ee"))
+	draw_rect(deck, RULE, false, 1)
+	draw_rect(Rect2(x, 0, w, 2), Color("478199"))
+	Silhouette.corners(self, deck, CYAN, 13)
+	var helm := roundf(w * 0.24)
+	var rack := roundf(w * 0.17)
+	var commands := roundf(w * 0.15)
+	_flight(x + 14, helm - 28)
+	x += helm
+	_modules(x + 12, rack - 24)
+	_inventory(x + rack + 12, rack - 24)
+	x += rack * 2
+	_controls(x + 12, commands - 24)
+	x += commands
+	_tracking(x + 12, deck.end.x - x - 24)
 
 
-func _caption(at: Vector2, text: String) -> void:
-	draw_string(font, at + Vector2(0, 12), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("8ec4d4"))
+func _text(x: float, y: float, value: String, ink: Color, pixels := 13, width := -1.0, align := HORIZONTAL_ALIGNMENT_LEFT) -> void:
+	draw_string(font, Vector2(x, y).round(), value, align, width, pixels, ink)
 
 
-func _dial(rect: Rect2) -> void:
-	var center := rect.get_center()
-	var radius := rect.size.x * 0.46
-	draw_circle(center, radius, Color("061018"))
-	draw_arc(center, radius - 2.0, 0, TAU, 80, Color("3ec8e0"), 2.0, true)
-	var hull_color := Color("7ee7ff") if hull_frac > 0.35 else Color("ff6954")
-	draw_arc(center, radius - 11.0, -PI * 0.15, -PI * 0.15 + TAU * 0.72 * hull_frac, 48, hull_color, 5.0, true)
-	draw_arc(center, radius - 11.0, PI * 0.72, PI * 0.72 + 0.7 * power_frac, 16, Color("3ec6e0"), 6.0, true)
-	draw_circle(center, radius * 0.42, Color("07141c"))
-	draw_arc(center, radius * 0.34, 0, TAU, 40, Color("5ad7f0"), 2.0, true)
-	draw_circle(center, 7, Color("8aecff"))
-	var text := "%d m/s" % int(speed)
-	var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
-	draw_string(font, center + Vector2(-width * 0.5, radius * 0.72), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("e7f7ff"))
-	for i in 8:
-		var angle := i * TAU / 8.0
-		draw_line(center + Vector2.from_angle(angle) * 10.0, center + Vector2.from_angle(angle) * (radius * 0.28), Color("3ec8e0"), 1.2, true)
+func _section(x: float, width: float, title: String, info := "", ink := MUTED) -> void:
+	draw_rect(Rect2(x - 12, 12, 1, size.y - 24), RULE)
+	draw_rect(Rect2(x, 13, 3, 12), CYAN)
+	_text(x + 10, 24, title, CYAN, 13)
+	_text(x, 24, info, ink, 13, width, HORIZONTAL_ALIGNMENT_RIGHT)
 
 
-func _chip(rect: Rect2, text: String, action: String, id: String) -> void:
-	draw_rect(rect, Color(0.03, 0.09, 0.14, 0.9))
-	draw_rect(rect, Color("3ec8e0"), false, 1.0)
-	var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
-	draw_string(font, rect.position + Vector2((rect.size.x - width) * 0.5, 15), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("e7f7ff"))
-	slots.append({"rect": rect, "action": action, "id": id})
+static func meter(ci: CanvasItem, box: Rect2, level: float, ink: Color) -> void:
+	ci.draw_rect(box, Color("183447"))
+	ci.draw_rect(Rect2(box.position, Vector2(box.size.x * clampf(level, 0, 1), box.size.y)), ink)
+	for i in range(1, 10):
+		var pos := box.position + Vector2(roundf(box.size.x * i / 10.0), 0)
+		ci.draw_rect(Rect2(pos, Vector2(2, box.size.y)), Color("05111d"))
+
+
+func _flight(x: float, width: float) -> void:
+	var center := Vector2(x + 65, 91)
+	var start := PI * 0.75
+	var span := PI * 1.5
+	var fraction := clampf(speed / Fit.VMAX, 0, 1)
+	draw_circle(center, 65, Color("081e2c"))
+	Silhouette.light(self, Rect2(center - Vector2(65, 65), Vector2(130, 130)), Color("228bb54d"))
+	draw_arc(center, 65, 0, TAU, 80, RULE, 1.5, true)
+	draw_arc(center, 52, start, start + span, 72, Color("215068"), 5, true)
+	if fraction > 0:
+		draw_arc(center, 52, start, start + span * fraction, 72, CYAN, 5, true)
+	for i in 41:
+		var dir := Vector2.from_angle(start + span * i / 40.0)
+		draw_line(center + dir * 57, center + dir * (64 if i % 5 == 0 else 60), CYAN if i % 5 == 0 else MUTED, 1, true)
+	var needle := Vector2.from_angle(start + span * fraction)
+	draw_line(center + needle * 44, center + needle * 65, AMBER, 3, true)
+	_text(x, 98, str(int(speed)), PALE, 33, 130, HORIZONTAL_ALIGNMENT_CENTER)
+	_text(x, 119, "m/s", CYAN, 14, 130, HORIZONTAL_ALIGNMENT_CENTER)
+	_text(x, 148, "SPEED", MUTED, 12, 130, HORIZONTAL_ALIGNMENT_CENTER)
+	x += 143
+	width -= 143
+	_text(x, 27, callsign.to_upper(), PALE, 16)
+	var plate := Rect2(x, 37, width, 59)
+	Silhouette.light(self, plate, Color("195476b0"))
+	Silhouette.corners(self, plate, RULE, 7)
+	Silhouette.preview(self, hull_id, shapes, hull_frac, Vector2.ZERO, plate)
+	_reading(x, 119, width, "Hull", hull_frac, CYAN if hull_frac > 0.35 else WARN)
+	_reading(x, 157, width, "Spare power", power_frac, AMBER)
+
+
+func _reading(x: float, y: float, width: float, label: String, value: float, ink: Color) -> void:
+	_text(x, y, label, MUTED)
+	_text(x, y, "%d%%" % roundi(value * 100), PALE, 13, width, HORIZONTAL_ALIGNMENT_RIGHT)
+	meter(self, Rect2(x, y + 7, width, 6), value, ink)
+
+
+func _controls(x: float, width: float) -> void:
+	_section(x, width, "COMMAND")
+	var step := roundf((width + 6) / 2)
+	_chip(Rect2(x + step, 5, step - 6, 27), "Options", "options")
+	for i in COMMANDS.size():
+		var rect := Rect2(x + (i % 2) * step, 37 + floori(i / 2.0) * 36, step - 6, 31)
+		_chip(rect, COMMANDS[i][0], COMMANDS[i][1])
+
+
+func _chip(rect: Rect2, text: String, action: String) -> void:
+	var hot := not touch and rect.has_point(get_local_mouse_position())
+	draw_rect(rect, Color("144059") if hot else Color("0c2132"))
+	draw_rect(rect, CYAN if hot else Color("2c5369"), false, 1)
+	_text(rect.position.x, rect.get_center().y + 5, text, CYAN if hot else PALE, 14, rect.size.x, HORIZONTAL_ALIGNMENT_CENTER)
+	slots.append({"rect": rect, "action": action, "id": ""})
 
 
 func _module_icon(center: Vector2, shape: String, image: Texture2D) -> void:
@@ -221,83 +270,134 @@ func _module_icon(center: Vector2, shape: String, image: Texture2D) -> void:
 	draw_texture_rect_region(image, Rect2(center - extent * 0.5, extent), source)
 
 
-func _modules(origin: Vector2) -> void:
+func _modules(x: float, width: float) -> void:
+	var count := modules.size() + free_slots.size()
+	_section(x, width, "MODULES", "%d / %d" % [modules.size(), count])
+	var caption := "No modules fitted" if modules.is_empty() else str(modules[0].name)
+	var sheared := false
+	var step := (width + 5) / 4
+	for i in mini(count, 8):
+		var rect := Rect2(x + (i % 4) * step, 38 + floori(i / 4.0) * 56, step - 5, 52)
+		var at := rect.get_center()
+		var radius := minf(22, rect.size.x / 2 - 1)
+		var fitted := i < modules.size()
+		var offline := fitted and bool(modules[i].sheared)
+		sheared = sheared or offline
+		var rim := WARN if offline else (CYAN if fitted else Color("396079"))
+		draw_circle(at, radius, Color("0b2130"))
+		draw_arc(at, radius, 0, TAU, 48, RULE, 1, true)
+		for j in 4:
+			var angle := j * PI / 2
+			draw_arc(at, radius - 2, angle - 0.50, angle + 0.50, 10, rim, 1.6, true)
+		if not fitted:
+			var kind := str(free_slots[i - modules.size()])
+			_text(rect.position.x, at.y + 4, kind.left(3).to_upper(), MUTED, 12, rect.size.x, HORIZONTAL_ALIGNMENT_CENTER)
+			continue
+		var spec: Dictionary = modules[i]
+		if spec.texture:
+			_module_icon(at - Vector2(0, 5), spec.shape, spec.texture)
+		else:
+			_text(rect.position.x, at.y, spec.name.left(3), PALE, 12, rect.size.x, HORIZONTAL_ALIGNMENT_CENTER)
+		if offline:
+			draw_line(at - Vector2(13, 13), at + Vector2(13, 13), WARN, 2, true)
+		var value := "OFF" if offline else str(spec.value)
+		draw_rect(Rect2(at + Vector2(-14, 8), Vector2(28, 16)), Color("05111d"))
+		_text(rect.position.x, at.y + 21, value, rim, 12, rect.size.x, HORIZONTAL_ALIGNMENT_CENTER)
+		if rect.has_point(get_local_mouse_position()):
+			caption = spec.name
+		slots.append({"rect": rect, "action": "bay", "id": str(spec.id)})
+	_text(x, 170, "Module shear" if sheared else caption, WARN if sheared else MUTED, 13, width)
+
+
+func _inventory(x: float, width: float) -> void:
+	var fill := float(cargo_used) / maxf(1, cargo_cap)
+	var ink := AMBER if fill >= 0.9 else CYAN
+	_section(x, width, "HOLD", "%d / %d" % [cargo_used, cargo_cap], ink)
+	var step := (width + 5) / 4
 	for i in 8:
-		var col := i % 4
-		var row := int(i / 4.0)
-		var rect := Rect2(origin + Vector2(col * 58, row * 62), Vector2(52, 52))
-		var center := rect.get_center()
-		draw_circle(center, 24, Color("07141c"))
-		var dark := i < modules.size() and bool(modules[i].get("sheared", false))
-		var ring := Color("ff5a4a") if dark or (i < modules.size() and hull_frac < 0.35) else Color("3ec8e0")
-		draw_arc(center, 24, 0, TAU, 40, ring, 2.2 if dark else 1.5, true)
-		if dark:
-			draw_line(center + Vector2(-14, -14), center + Vector2(14, 14), Color("ff5a4a"), 1.6, true)
-		if i < modules.size():
-			var spec: Dictionary = modules[i]
-			var image: Texture2D = spec.texture
-			if image != null:
-				_module_icon(center - Vector2(0, 3), spec.shape, image)
-			var value := "OFF" if dark else str(spec.value)
-			if value != "":
-				draw_rect(Rect2(center + Vector2(-13, 12), Vector2(26, 14)), Color("07141c"))
-				draw_string(font, center + Vector2(-13, 22), value, HORIZONTAL_ALIGNMENT_CENTER, 26, 11, Color("ff8a78") if dark else Color("e7f7ff"))
-			slots.append({"rect": rect, "action": "bay", "id": str(spec.id)})
+		var rect := Rect2(x + (i % 4) * step, 38 + floori(i / 4.0) * 56, step - 5, 51)
+		var at := rect.get_center()
+		draw_rect(rect, Color("0b1c2b"))
+		draw_rect(rect, RULE, false, 1)
+		if i >= cargo.size():
+			draw_line(at - Vector2(4, 0), at + Vector2(4, 0), RULE)
+			draw_line(at - Vector2(0, 4), at + Vector2(0, 4), RULE)
+			continue
+		var stack: Dictionary = cargo[i]
+		Silhouette.corners(self, rect, CYAN, 5)
+		if stack.texture:
+			draw_texture_rect(stack.texture, Rect2(at - Vector2(16, 24), Vector2(32, 32)), false)
+		else:
+			_text(rect.position.x, at.y, stack.name.left(3), MUTED, 12, rect.size.x, HORIZONTAL_ALIGNMENT_CENTER)
+		_text(rect.position.x, at.y + 20, str(stack.count), PALE, 13, rect.size.x, HORIZONTAL_ALIGNMENT_CENTER)
+		slots.append({"rect": rect, "action": "bay", "id": str(stack.id)})
+	meter(self, Rect2(x, 164, width, 6), fill, ink)
 
 
-func _inventory(origin: Vector2) -> void:
-	for i in 8:
-		var col := i % 2
-		var row := int(i / 2.0)
-		var rect := Rect2(origin + Vector2(col * 54, row * 32), Vector2(50, 28))
-		draw_rect(rect, Color("07141c"))
-		draw_rect(rect, Color("2a6d80"), false, 1.0)
-		if i < cargo.size():
-			var stack: Dictionary = cargo[i]
-			var image: Texture2D = stack.texture
-			if image != null:
-				draw_texture_rect(image, Rect2(rect.position + Vector2(2, 4), Vector2(20, 20)), false)
-			draw_string(font, rect.position + Vector2(24, 18), str(int(stack.count)), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("e7f7ff"))
-			slots.append({"rect": rect, "action": "bay", "id": str(stack.id)})
-
-
-func _radar(rect: Rect2) -> void:
-	var center := rect.get_center()
-	var radius := rect.size.x * 0.46
-	draw_circle(center, radius, Color(0.02, 0.07, 0.11, 0.92))
-	draw_arc(center, radius, 0, TAU, 72, Color("3ec8e0"), 2.0, true)
-	draw_arc(center, radius * 0.62, 0, TAU, 48, Color("2a6d80"), 1.0, true)
-	draw_arc(center, radius * 0.32, 0, TAU, 32, Color("2a6d80"), 1.0, true)
-	for i in 24:
-		var angle := i * TAU / 24.0
-		var inner := radius - 6.0 if i % 2 == 0 else radius - 3.0
-		var color := Color("8aecff") if i % 6 == 0 else Color("3a7f92")
-		draw_line(center + Vector2.from_angle(angle) * inner, center + Vector2.from_angle(angle) * radius, color, 1.2, true)
-	var bow := Vector2.from_angle(facing - PI * 0.5)
-	draw_colored_polygon(PackedVector2Array([
-		center,
-		center + bow.rotated(0.35) * radius * 0.9,
-		center + bow * radius,
-		center + bow.rotated(-0.35) * radius * 0.9,
-	]), Color(0.24, 0.78, 0.9, 0.28))
+func _tracking(x: float, width: float) -> void:
+	_section(x, width, "SENSORS", "%d m" % int(sensor))
+	var center := Vector2(x + width - 72, 106)
+	var radius := 64.0
+	scope(self, center, radius, facing, sweep)
 	for contact in contacts:
 		var rel: Vector2 = contact.rel
-		var plotted := Vector2(rel.x, rel.y) / sensor * radius
-		var at := center + Vector2(plotted.x, plotted.y)
-		if at.distance_to(center) > radius - 4.0:
-			at = center + (at - center).limit_length(radius - 4.0)
-		var color := Color("ff5a4a")
+		var at := center + (rel * radius / sensor).limit_length(radius - 4)
+		var color := AMBER
 		if str(contact.team) == "vellum_compact":
 			color = Color("8eb7ff")
 		elif str(contact.team) == "craft":
 			color = Color("9fd0c8")
-		draw_circle(at, 4.0 if bool(contact.locked) else 3.0, color)
-		if bool(contact.locked):
-			draw_arc(at, 7.0, 0, TAU, 16, Color("8aecff"), 1.4, true)
+		blip(self, at, color, contact.locked)
 		if str(contact.team) != "craft":
 			slots.append({"rect": Rect2(at - Vector2(8, 8), Vector2(16, 16)), "action": "lock", "id": str(contact.id)})
-	draw_circle(center, 2.0, Color("e7f7ff"))
+	width -= 154
+	if solution.is_empty():
+		_text(x, 56, "No lock", PALE, 17)
+		_text(x, 82, "Contacts   %02d" % contacts.size(), MUTED, 14)
+		_text(x, 105, "Heading    %03d°" % posmod(roundi(rad_to_deg(facing) + 90), 360), MUTED, 14)
+	else:
+		var arc := "SOLUTION" if solution.in_arc else ("IN RANGE" if solution.in_range else "OUT OF RANGE")
+		_text(x, 47, solution.name, PALE, 15, width)
+		_text(x, 68, "%d m   %s" % [solution.distance, arc], CYAN if solution.in_arc else AMBER, 12, width)
+		if solution.has_hull and solution.max_hp > 0:
+			_text(x, 88, "Hull  %d / %d" % [solution.hp, solution.max_hp], MUTED)
+		var gun := "Gun  %d" % int(solution.damage)
+		if solution.shots > 0:
+			gun += "   /   %d shots" % int(solution.shots)
+		_text(x, 108, gun, MUTED)
+		if solution.lead_m > 12:
+			_text(x, 128, "Lead  %d m" % int(solution.lead_m), MUTED)
+	_chip(Rect2(x, 141, width, 35), "Cycle target" if touch else "Cycle target   [Tab]", "cycle")
 
 
-func _lock_line() -> void:
-	draw_string(font, Vector2(176, size.y - 6), lock_line, HORIZONTAL_ALIGNMENT_LEFT, size.x - 190, 13, Color("8aecff"))
+# Both panels plot simulation +X to the right and +Y down. The sweep follows
+# simulation time; the heading arrow and contacts are independent of the scan.
+static func scope(ci: CanvasItem, center: Vector2, radius: float, heading: float, sweep_angle: float) -> void:
+	ci.draw_circle(center, radius + 4, Color("04121e"))
+	var extent := Vector2.ONE * radius
+	Silhouette.light(ci, Rect2(center - extent, extent * 2), Color("167a9b77"))
+	for i in 4:
+		var axis := Vector2.from_angle(i * PI / 4) * radius
+		ci.draw_line(center - axis, center + axis, Color(CYAN, 0.17), 1, true)
+	for i in range(1, 4):
+		ci.draw_arc(center, radius * i / 3, 0, TAU, 80, Color(CYAN, 0.30 if i < 3 else 0.78), 1, true)
+	for i in 48:
+		var dir := Vector2.from_angle(i * TAU / 48)
+		var tick := 6 if i % 4 == 0 else 2
+		ci.draw_line(center + dir * (radius - tick), center + dir * (radius + (5 if i % 12 == 0 else 0)), Color(CYAN, 0.85 if tick == 6 else 0.42), 1.2, true)
+	var beam := Vector2.from_angle(sweep_angle) * radius
+	for i in 16:
+		var edge := beam.rotated(-i * 0.075)
+		ci.draw_colored_polygon([center, center + edge, center + edge.rotated(-0.075)], Color(CYAN, 0.26 * (1 - i / 16.0)))
+	ci.draw_line(center, center + beam, Color(CYAN, 0.8), 1.2, true)
+	var bow := Vector2.from_angle(heading)
+	var side := bow.orthogonal()
+	ci.draw_arc(center, radius + 3, heading - 0.35, heading + 0.35, 24, CYAN, 2.5, true)
+	ci.draw_colored_polygon([center + bow * 8, center - bow * 6 + side * 5, center - bow * 3, center - bow * 6 - side * 5], PALE)
+
+
+static func blip(ci: CanvasItem, at: Vector2, color: Color, locked: bool) -> void:
+	Silhouette.light(ci, Rect2(at - Vector2(9, 9), Vector2(18, 18)), Color(color, 0.6))
+	ci.draw_circle(at, 3, color, true, -1, true)
+	if locked:
+		Silhouette.corners(ci, Rect2(at - Vector2(7, 7), Vector2(14, 14)), color, 4)
