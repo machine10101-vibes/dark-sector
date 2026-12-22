@@ -121,7 +121,7 @@ func _draw() -> void:
 		message = "Select a weapon, then tap to fire" if touch else "Select a weapon, then click to fire"
 	if message != "":
 		var notice := Vector2(viewport.x * 0.5, 150 if tall else 78)
-		var alert := sim.salvo.notice_time > 0 or hull < 0.25
+		var alert: bool = sim.salvo.notice_time > 0 or hull < 0.25
 		var ink := WARN if alert else CYAN
 		var span := font.get_string_size(message.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x * 0.5 + 18
 		draw_rect(Rect2(notice - Vector2(span, 16), Vector2(span * 2, 32)), Color("061420d9"))
