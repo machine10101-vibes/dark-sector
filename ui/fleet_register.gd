@@ -32,43 +32,56 @@ var variant := 0
 
 
 func _ready() -> void:
-	add_theme_constant_override("separation", 24)
+	add_theme_constant_override("separation", 16)
 	var rail := VBoxContainer.new()
-	rail.add_theme_constant_override("separation", 1)
-	rail.custom_minimum_size.x = 218
+	rail.add_theme_constant_override("separation", 2)
+	rail.custom_minimum_size.x = 232
 	add_child(rail)
-	rail.add_child(ThemeKit.label("FLEET REGISTER", 21))
+	rail.add_child(ThemeKit.label("FLEET REGISTER", 22))
 	var normal := StyleBoxFlat.new()
-	normal.bg_color = Color("13171d")
-	normal.content_margin_left = 14
-	normal.content_margin_top = 6
-	normal.content_margin_bottom = 6
+	normal.bg_color = Color("0c1c2a")
+	normal.content_margin_left = 68
+	normal.content_margin_top = 5
+	normal.content_margin_bottom = 5
 	var hover := normal.duplicate() as StyleBoxFlat
-	hover.bg_color = Color("222a32")
+	hover.bg_color = Color("16364a")
 	var selected := normal.duplicate() as StyleBoxFlat
-	selected.bg_color = Color("243445")
-	selected.border_color = Illustration.RULE
+	selected.bg_color = Color("164156")
+	selected.border_color = Silhouette.CYAN
 	selected.border_width_left = 3
 	var section := {"vesper": "KEELS", "skiff": "LOCAL TRAFFIC", "survey_probe": "HANGAR"}
 	for id in DETAILS:
 		if section.has(id):
-			var heading := ThemeKit.label(section[id], 12, Illustration.MUTED)
+			var heading := ThemeKit.label(section[id], 12, Silhouette.CYAN)
 			heading.custom_minimum_size.y = 30
 			heading.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			rail.add_child(heading)
 		var entry := ThemeKit.button(_name_of(id))
+		entry.custom_minimum_size.y = 34
+		entry.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		entry.add_theme_stylebox_override("normal", normal)
 		entry.add_theme_stylebox_override("hover", hover)
 		entry.add_theme_stylebox_override("pressed", selected)
 		entry.add_theme_stylebox_override("hover_pressed", selected)
 		entry.add_theme_color_override("font_color", Illustration.INK)
+		entry.add_theme_color_override("font_pressed_color", Silhouette.CYAN)
 		entry.toggle_mode = true
 		entry.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		entry.pressed.connect(_select.bind(id))
+		var thumbnail := TextureRect.new()
+		thumbnail.texture = Silhouette.texture(id)
+		thumbnail.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		thumbnail.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		thumbnail.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		thumbnail.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		entry.add_child(thumbnail)
+		thumbnail.set_anchors_preset(Control.PRESET_CENTER_LEFT)
+		thumbnail.position = Vector2(10, -13)
+		thumbnail.size = Vector2(48, 26)
 		rail.add_child(entry)
 		buttons[id] = entry
 	var space := Control.new()
-	space.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	space.custom_minimum_size.y = 6
 	rail.add_child(space)
 	toggle.pressed.connect(_toggle_view)
 	rail.add_child(toggle)
@@ -76,15 +89,20 @@ func _ready() -> void:
 	back.pressed.connect(closed.emit)
 	rail.add_child(back)
 	plate.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	plate.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	add_child(plate)
 	plate.add_child(next_hull)
-	next_hull.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	next_hull.offset_left = -184
-	next_hull.offset_right = -32
-	next_hull.offset_top = -90
-	next_hull.offset_bottom = -54
+	next_hull.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	next_hull.offset_left = -178
+	next_hull.offset_right = -24
+	next_hull.offset_top = 20
+	next_hull.offset_bottom = 58
 	next_hull.pressed.connect(_next_hull)
 	_select("vesper")
+
+
+func _draw() -> void:
+	draw_rect(Rect2(Vector2.ZERO, size).grow(14), Color("040c15f7"))
 
 
 func _name_of(id: String) -> String:
@@ -125,56 +143,105 @@ func _show_hull() -> void:
 		plate.title += "  /  %02d" % (variant + 1)
 		plate.subtitle = str(spec.role).to_upper()
 	plate.notes = REFITS.get(art, DETAILS[id])
+	plate.art = art
 	plate.image = Silhouette.texture(art) if plate.plan else Silhouette.portrait(art)
+	if spec.is_empty():
+		var boat: Dictionary = Game.defs.craft[id]
+		plate.readings = {"HULL": boat.hp, "SPEED": boat.speed, "BATTERY": boat.battery, "DRAIN / S": boat.drain}
+	else:
+		plate.readings = {"HULL": spec.hp, "MASS": spec.mass, "HOLD": spec.cargo, "SENSOR": spec.sensor}
 	plate.queue_redraw()
 
 
 class Illustration extends Control:
 	var id: String
+	var art: String
 	var title: String
 	var subtitle: String
 	var image: Texture2D
 	var notes: Array
+	var readings: Dictionary
 	var plan := false
-	const INK := Color("edf0f3")
-	const MUTED := Color("aeb8c1")
-	const RULE := Color("729fc5")
+	const INK := Color("effaff")
+	const MUTED := Silhouette.STEEL
+	const CYAN := Silhouette.CYAN
+	const AMBER := Silhouette.AMBER
+	const RULE := Color("305870")
 
 	func _draw() -> void:
-		if image == null or size.y < 180:
+		if image == null or size.y < 260 or size.x < 300:
 			return
 		var font := ThemeDB.fallback_font
-		draw_rect(Rect2(Vector2.ZERO, size), Color("171a1e"))
-		var area := Rect2(40, 80, size.x - 80, size.y - 220)
+		draw_rect(Rect2(Vector2.ZERO, size), Color("0a1b2a"))
+		var index := DETAILS.keys().find(id) + 1
+		draw_rect(Rect2(0, 18, 4, 42), CYAN)
+		draw_string(font, Vector2(24, 37), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 27, INK)
+		draw_string(font, Vector2(25, 60), subtitle, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, CYAN)
+		if not Silhouette.TRAFFIC.has(id):
+			draw_string(font, Vector2(0, 46), "%02d   /   %02d" % [index, DETAILS.size()],
+				HORIZONTAL_ALIGNMENT_RIGHT, size.x - 24, 16, MUTED)
+		var board := Rect2(1, 80, size.x - 2, size.y - 162)
+		Silhouette.drafting_grid(self, board, 32)
+		_dial(board)
+		var area := board.grow_individual(-38, -64, -38, -64)
 		if plan:
-			area = area.grow(26)
-		var dimensions := image.get_size()
-		dimensions *= minf(area.size.x / dimensions.x, area.size.y / dimensions.y)
-		var rect := Rect2(area.get_center() - dimensions * 0.5, dimensions)
-		draw_texture_rect(image, rect, false)
-		if not plan:
+			Silhouette.preview(self, art, [], 1.0, Vector2.ZERO, area)
+			_measure(font, area)
+		else:
+			var dimensions := image.get_size()
+			dimensions *= minf(area.size.x / dimensions.x, area.size.y / dimensions.y)
+			var rect := Rect2(area.get_center() - dimensions * 0.5, dimensions)
+			draw_texture_rect(image, Rect2(rect.position + Vector2(1, 14), dimensions), false, Color("00050d80"))
+			draw_texture_rect(image, rect, false, Color(1.04, 1.07, 1.10))
 			for i in notes.size():
 				var note: Array = notes[i]
 				var p := rect.position + rect.size * Vector2(note[1], note[2])
-				_leader(font, note[0], p, rect.end.y + 38 if i == 2 else rect.position.y - 40)
-		draw_string(font, Vector2(32, size.y - 58), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 27, INK)
-		draw_line(Vector2(32, size.y - 45), Vector2(size.x - 32, size.y - 45), RULE, 2)
-		draw_string(font, Vector2(32, size.y - 20), subtitle, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, MUTED)
-		var index := DETAILS.keys().find(id) + 1
-		draw_string(font, Vector2(0, size.y - 20), "%02d  /  %02d" % [index, DETAILS.size()],
-			HORIZONTAL_ALIGNMENT_RIGHT, size.x - 32, 14, MUTED)
+				_leader(font, note[0], p, rect, i)
+		var unit := size.x / readings.size()
+		var x := 0.0
+		for label in readings:
+			if x > 0:
+				draw_line(Vector2(x, size.y - 61), Vector2(x, size.y - 21), RULE)
+			draw_string(font, Vector2(x, size.y - 49), label, HORIZONTAL_ALIGNMENT_CENTER, unit, 13, MUTED)
+			draw_string(font, Vector2(x, size.y - 20), str(readings[label]), HORIZONTAL_ALIGNMENT_CENTER, unit, 21, INK)
+			x += unit
 
-	func _leader(font: Font, text: String, point: Vector2, y: float) -> void:
-		var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
-		var sign_x := -1 if point.x < size.x * 0.5 else 1
-		if point.x < width + 50 or point.x > size.x - width - 50:
-			sign_x *= -1
-		var elbow := Vector2(point.x, y)
-		var end := elbow + Vector2(22 * sign_x, 0)
-		var label := end + Vector2(7 if sign_x == 1 else -width - 7, 5)
-		var line := PackedVector2Array([point, elbow, end])
-		draw_polyline(line, Color("161a1ea6"), 2.6, true)
-		draw_polyline(line, MUTED, 1.0, true)
-		draw_circle(point, 4.0, Color("171a1e"), true, -1, true)
-		draw_circle(point, 2.1, INK, true, -1, true)
-		draw_string(font, label, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, INK)
+	func _dial(board: Rect2) -> void:
+		var center := board.get_center()
+		var radius := minf(board.size.y, board.size.x) * 0.46
+		var rule := Color(CYAN, 0.17)
+		draw_arc(center, radius, 0, TAU, 160, rule, 1.0, true)
+		for i in 120:
+			var direction := Vector2.from_angle(TAU * i / 120.0)
+			var length := 12 if i % 10 == 0 else 4
+			draw_line(center + direction * (radius - length), center + direction * radius, rule, 1, true)
+
+	func _measure(font: Font, area: Rect2) -> void:
+		var span := Silhouette.bounds(art).size
+		var scale_factor := minf(area.size.x / span.x, area.size.y / span.y) * 0.93
+		var left := area.get_center().x - span.x * scale_factor * 0.5
+		var right := size.x - left
+		var y := area.end.y + 20
+		draw_line(Vector2(left, y), Vector2(right, y), CYAN)
+		for x in [left, right]:
+			draw_dashed_line(Vector2(x, area.get_center().y), Vector2(x, y), Color(CYAN, 0.45), 1, 4)
+			draw_line(Vector2(x - 4, y + 5), Vector2(x + 4, y - 5), AMBER, 2, true)
+		draw_string(font, Vector2(0, y + 23), "PLAN SPAN   %.1f m   ×   %.1f m" % [span.x, span.y],
+			HORIZONTAL_ALIGNMENT_CENTER, size.x, 14, INK)
+
+	func _leader(font: Font, text: String, point: Vector2, rect: Rect2, i: int) -> void:
+		var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+		var y := rect.end.y + 32 if i == 2 else rect.position.y - 32
+		var left := i == 0 or (i == 2 and point.x > size.x * 0.5)
+		var x := clampf(point.x + (-width - 52 if left else 52), 28, size.x - width - 28)
+		var end := Vector2(x + width if left else x, y)
+		var elbow := Vector2(point.x, y + (-24 if i == 2 else 24))
+		var line := PackedVector2Array([point, elbow, Vector2(point.x + (-24 if left else 24), y), end])
+		draw_polyline(line, Color("03101bcc"), 3.0, true)
+		draw_polyline(line, CYAN, 1.1, true)
+		draw_circle(point, 6.5, Color("041320de"), true, -1, true)
+		draw_circle(point, 6.5, AMBER, false, 1, true)
+		draw_circle(point, 2.6, AMBER, true, -1, true)
+		draw_rect(Rect2(x - 8, y - 14, width + 16, 28), Color("0c2435"))
+		draw_rect(Rect2(x - 8, y + 14, width + 16, 1), CYAN)
+		draw_string(font, Vector2(x, y + 5), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, INK)

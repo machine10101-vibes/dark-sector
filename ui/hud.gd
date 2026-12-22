@@ -1043,9 +1043,17 @@ func _build_bay() -> void:
 		child.queue_free()
 	var sim = Game.sim
 	bay_preview = BayPreview.new()
-	bay_preview.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	bay_preview.custom_minimum_size = Vector2(360, 120)
 	bay_detail = ThemeKit.label("", 14)
+	bay_box.add_theme_constant_override("separation", 7)
+	bay_box.add_child(bay_preview)
+	bay_box.add_child(bay_detail)
+	install_button = ThemeKit.primary("Bolt")
+	install_button.pressed.connect(_on_install)
+	bay_box.add_child(install_button)
+	reseat_button = ThemeKit.button("Reseat sheared parts")
+	reseat_button.pressed.connect(_on_reseat)
+	bay_box.add_child(reseat_button)
+	bay_box.add_child(ThemeKit.label("Bolted means bolted. There is no crane aboard to pull a module off.", 13, Silhouette.STEEL))
 	bay_box.add_child(ThemeKit.label("Spend what is in the hold here. Pour a synthetic, fabricate a part, or lay a boat.", 14, Color("e7f7ff")))
 	fab_buttons = []
 	refine_buttons = []
@@ -1061,13 +1069,12 @@ func _build_bay() -> void:
 			pour.pressed.connect(_on_refine.bind(str(recipe.id)))
 			bay_box.add_child(pour)
 			refine_buttons.append(pour)
-		bay_box.add_child(ThemeKit.label("Fabricator", 16, Color("e7f7ff")))
+		bay_box.add_child(ThemeKit.label("FABRICATOR", 16, Silhouette.CYAN))
 		for recipe in sim.defs.harvest.recipes:
-			var button := ThemeKit.button("Fabricate")
-			button.set_meta("recipe_id", str(recipe.id))
-			button.pressed.connect(_on_fabricate.bind(str(recipe.id)))
-			bay_box.add_child(button)
-			fab_buttons.append(button)
+			var card := ModuleCard.new(recipe)
+			card.action.pressed.connect(_on_fabricate.bind(str(recipe.id)))
+			bay_box.add_child(card)
+			fab_buttons.append(card)
 		bay_box.add_child(ThemeKit.label("Boat yard", 16, Color("e7f7ff")))
 		bay_box.add_child(ThemeKit.label("A pathfinder ranges ahead. A prospector cuts belt ore and comes home.", 13, Color("8d826c")))
 		for recipe in sim.defs.harvest.get("craft_recipes", []):
@@ -1089,18 +1096,9 @@ func _build_bay() -> void:
 	for person in sim.player.crew:
 		crew_lines.append("%s — %s" % [person.name, person.skill])
 	bay_box.add_child(ThemeKit.label("Crew\n" + "\n".join(crew_lines), 14, Color("8ec4d4")))
-	install_button = ThemeKit.button("Bolt")
-	install_button.pressed.connect(_on_install)
-	bay_box.add_child(install_button)
-	reseat_button = ThemeKit.button("Reseat sheared parts")
-	reseat_button.pressed.connect(_on_reseat)
-	bay_box.add_child(reseat_button)
-	bay_box.add_child(ThemeKit.label("Bolted means bolted. There is no crane aboard to pull a module off.", 13, Color("8d826c")))
 	bay_box.add_child(ThemeKit.label("The plasma gatherer is fitted. Left-click to look. Right-click a rock, torn plate, or abandoned hull. Fabricated parts stay on the keel.", 13, Color("8d826c")))
-	bay_box.add_child(bay_preview)
-	bay_box.add_child(bay_detail)
 	# Long recipe costs must not widen the scroll area and crop the ship preview.
-	for button in fab_buttons + refine_buttons + craft_buttons + sell_buttons:
+	for button in refine_buttons + craft_buttons + sell_buttons:
 		button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_refresh_bay_text()
 
@@ -1109,68 +1107,42 @@ func _refresh_bay_text() -> void:
 	if bay_detail == null or not is_instance_valid(bay_detail):
 		return
 	var sim = Game.sim
-	var before := Fit.stats(sim.defs, sim.player)
-	bay_preview.refresh(sim.player)
+	var yard: Array = sim.player.yard
+	var module_id := "" if yard.is_empty() else str(yard[0])
+	bay_preview.refresh(sim.player, module_id)
 	var bolted: Array = []
 	var sheared: Array = sim.player.get("sheared", [])
-	for module_id in sim.player.modules:
-		var part := str(sim.defs.modules[module_id].name)
-		if sheared.has(module_id):
+	for installed in sim.player.modules:
+		var part := str(sim.defs.modules[installed].name)
+		if sheared.has(installed):
 			part += " (sheared)"
 		bolted.append(part)
-	var have := "Bolted: %s." % ", ".join(bolted) if not bolted.is_empty() else "Nothing extra bolted. The silhouette is the yard keel."
+	var lines: Array = []
+	if not bolted.is_empty():
+		lines.append("Bolted: %s." % ", ".join(bolted))
+	install_button.visible = not yard.is_empty()
+	if not yard.is_empty():
+		var mod: Dictionary = sim.defs.modules[module_id]
+		lines.append(mod.blurb)
+		install_button.text = "Bolt on %s" % mod.name
+		install_button.set_meta("module_id", module_id)
+	bay_detail.text = "\n".join(lines)
+	bay_detail.visible = not lines.is_empty()
 	if reseat_button != null and is_instance_valid(reseat_button):
 		reseat_button.visible = not sheared.is_empty()
 		reseat_button.text = "Reseat sheared parts — %d scrip" % (4 * sheared.size())
 		reseat_button.disabled = int(sim.player.get("scrip", 0)) < 4 * sheared.size()
-	var yard: Array = sim.player.yard
-	if yard.is_empty():
-		bay_detail.text = "%s\nMass %.0f. Yaw %.0f°/s. Power spare %.0f. Cargo %d. Sensor %.0f. Signature %s.\n%s" % [
-			have, before.mass, before.yaw_deg, before.power_spare, before.cargo_cap, before.sensor, before.signature_word,
-			"The keel complains." if before.keel_warn else "The keel is inside tolerance.",
-		]
-		if install_button != null and is_instance_valid(install_button):
-			install_button.visible = false
-		_refresh_fab()
-		return
-	var module_id := str(yard[0])
-	var mod: Dictionary = sim.defs.modules[module_id]
-	var hypo: Dictionary = sim.player.duplicate(true)
-	hypo.modules = sim.player.modules.duplicate()
-	hypo.modules.append(module_id)
-	var after := Fit.stats(sim.defs, hypo)
-	bay_detail.text = "%s\nYard: %s. %s\nYaw %.0f°/s → %.0f°/s. Signature %s → %s. Cargo %d → %d. Mass %.0f → %.0f. Sensor %.0f → %.0f.\n%s" % [
-		have,
-		mod.name,
-		mod.blurb,
-		before.yaw_deg, after.yaw_deg,
-		before.signature_word, after.signature_word,
-		before.cargo_cap, after.cargo_cap,
-		before.mass, after.mass,
-		before.sensor, after.sensor,
-		"The keel will complain under that mass." if after.keel_warn else "The keel can carry it.",
-	]
-	if install_button != null and is_instance_valid(install_button):
-		install_button.visible = true
-		install_button.text = "Bolt on %s" % mod.name
-		install_button.set_meta("module_id", module_id)
 	_refresh_fab()
 
 
 func _refresh_fab() -> void:
 	if Game.sim == null or not Game.sim.defs.has("harvest"):
 		return
-	for button in fab_buttons:
-		if not is_instance_valid(button):
+	for card in fab_buttons:
+		if not is_instance_valid(card):
 			continue
-		var recipe_id := str(button.get_meta("recipe_id"))
-		var recipe := {}
-		for row in Game.sim.defs.harvest.recipes:
-			if str(row.id) == recipe_id:
-				recipe = row
-				break
-		if recipe.is_empty():
-			continue
+		var recipe: Dictionary = card.recipe
+		var recipe_id := str(recipe.id)
 		var module_id := str(recipe.module)
 		var mod: Dictionary = Game.sim.defs.modules[module_id]
 		var afford := true
@@ -1184,27 +1156,30 @@ func _refresh_fab() -> void:
 		var bolted: bool = bool(Game.sim.player.modules.has(module_id))
 		var slot := str(mod.get("slot", "Utility"))
 		var slot_free := Fit.free_slots(Game.sim.defs, Game.sim.player).find(slot) >= 0
-		var hypo: Dictionary = Game.sim.player.duplicate(true)
+		var hypo: Dictionary = Game.sim.player.duplicate()
 		hypo.modules = Game.sim.player.modules.duplicate()
 		if not bolted:
 			hypo.modules.append(module_id)
 		var power_ok := float(Fit.stats(Game.sim.defs, hypo).power_spare) >= -0.01
-		var note := ""
-		if bolted:
-			note = ""
-		elif not slot_free:
-			note = " — no hardpoint"
-		elif not power_ok:
-			note = " — reactor short"
-		if bolted:
-			button.text = "%s bolted" % mod.name
-		else:
-			button.text = "Fabricate %s  (%s)%s" % [mod.name, ", ".join(cost_bits), note]
 		var busy := _bay_busy() and not _job_is("module", recipe_id)
 		var making := _job_is("module", recipe_id)
-		if making:
-			button.text = "Making %s  %d%%" % [mod.name, _job_percent()]
-		button.disabled = bolted or not afford or not slot_free or not power_ok or busy or making
+		var status := "Fabricate"
+		if bolted:
+			status = "Sheared" if module_id in Game.sim.player.get("sheared", []) else "Bolted"
+		elif making:
+			status = "Making  %d%%" % _job_percent()
+		elif not slot_free:
+			status = "No hardpoint"
+		elif not power_ok:
+			status = "Reactor short"
+		elif busy:
+			status = "Bay busy"
+		card.action.text = status
+		card.action.disabled = bolted or not afford or not slot_free or not power_ok or busy or making
+		card.cost.text = "   ·   ".join(cost_bits)
+		card.cost.visible = not bolted and not making
+		if card.preview.visible:
+			card.preview.refresh(Game.sim.player, module_id)
 	_refresh_market()
 
 
@@ -1724,26 +1699,181 @@ func _menu() -> void:
 		main.show_menu()
 
 
+class ModuleCard extends PanelContainer:
+	var recipe: Dictionary
+	var action := ThemeKit.button("Fabricate")
+	var cost := ThemeKit.label("", 13, Silhouette.STEEL)
+	var preview := BayPreview.new()
+
+	func _init(row: Dictionary) -> void:
+		recipe = row
+		var mod: Dictionary = Game.sim.defs.modules[row.module]
+		var shell := ThemeKit.card(Color("2b5367"))
+		shell.bg_color = Color("081725")
+		add_theme_stylebox_override("panel", shell)
+		var column := VBoxContainer.new()
+		column.add_theme_constant_override("separation", 6)
+		add_child(column)
+		var heading := HBoxContainer.new()
+		heading.add_theme_constant_override("separation", 12)
+		column.add_child(heading)
+		var detail := Control.new()
+		detail.custom_minimum_size = Vector2(124, 60)
+		detail.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		detail.draw.connect(_component.bind(detail, mod))
+		heading.add_child(detail)
+		var legend := VBoxContainer.new()
+		legend.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		legend.add_theme_constant_override("separation", 1)
+		heading.add_child(legend)
+		legend.add_child(ThemeKit.label(mod.name, 16))
+		var effects: Dictionary = mod.effects
+		var gains: Array = []
+		var names := {"hp": "hull", "cargo": "cargo", "sensor": "sensor", "gun_damage": "damage", "thrust": "thrust", "strafe": "strafe"}
+		for key in names:
+			if effects.has(key):
+				gains.append("+%d %s" % [effects[key], names[key]])
+		legend.add_child(ThemeKit.label("   ".join(gains), 14, Silhouette.CYAN))
+		legend.add_child(ThemeKit.label("%s   ·   +%d mass   ·   %d draw" % [mod.slot, effects.mass, effects.power_draw], 13, Silhouette.STEEL))
+		column.add_child(cost)
+		var controls := HBoxContainer.new()
+		column.add_child(controls)
+		var inspect := ThemeKit.button("Preview fit")
+		inspect.toggle_mode = true
+		inspect.toggled.connect(func(on: bool) -> void:
+			inspect.text = "Hide fit" if on else "Preview fit"
+			preview.visible = on
+			if on:
+				preview.refresh(Game.sim.player, str(row.module))
+		)
+		controls.add_child(inspect)
+		controls.add_child(action)
+		preview.hide()
+		column.add_child(preview)
+
+	func _component(tile: Control, mod: Dictionary) -> void:
+		Silhouette.drafting_grid(tile, Rect2(Vector2.ZERO, tile.size), 16)
+		# Internal utilities have no deck meshes. Show a detail of the corresponding
+		# armor, cargo or sensor assembly, never add a fictitious external fitting.
+		var art := Silhouette.fitting_id(Game.sim.player.class_id, mod.shape)
+		var crop := Rect2(0, 0, 1, 1)
+		match str(mod.id):
+			"bond_plate":
+				art = "plate"
+				crop = Rect2(0.23, 0, 0.54, 0.31)
+			"hold_net":
+				art = "blister"
+				crop = Rect2(0, 0, 1, 0.18)
+			"signal_vane":
+				art = "mast"
+				crop = Rect2(0.28, 0, 0.38, 1)
+			"ion_booster":
+				crop.size.y = 0.31
+			"plate_belt", "composite_belt":
+				crop.size.y = 0.4 if art == mod.shape else 0.27
+		var image := Silhouette.texture(art)
+		var src := Rect2(crop.position * image.get_size(), crop.size * image.get_size())
+		var room := tile.size - Vector2(10, 10)
+		var dimensions := src.size * minf(room.x / src.size.x, room.y / src.size.y)
+		var target := Rect2((tile.size - dimensions) * 0.5, dimensions)
+		tile.draw_texture_rect_region(image, Rect2(target.position + Vector2(0, 3), dimensions), src, Color("010713b0"))
+		tile.draw_texture_rect_region(image, target, src)
+
+
 class BayPreview extends Control:
 	var hull := ""
 	var modules: Array = []
 	var shapes: Array = []
 	var health := 1.0
+	var candidate := ""
+	var sheared: Array = []
+	var display_shapes: Array = []
+	var highlight := ""
+	var caption := ""
+	var status := ""
+	var stats: Array = []
 
-	func refresh(ship: Dictionary) -> void:
-		if hull != ship.class_id or modules != ship.modules:
+	func _init() -> void:
+		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func refresh(ship: Dictionary, module_id: String) -> void:
+		if hull != ship.class_id or modules != ship.modules or candidate != module_id or sheared != ship.get("sheared", []):
 			hull = ship.class_id
 			modules = ship.modules.duplicate()
+			candidate = module_id
+			sheared = ship.get("sheared", []).duplicate()
 			shapes = Silhouette.shapes_of(Game.sim.defs, modules)
-			# Give wide loadouts like the Barn's paired pods more vertical room.
-			var plan := Silhouette.bounds(hull, shapes)
-			custom_minimum_size.y = clampf(custom_minimum_size.x / plan.size.aspect(), 150, 232)
+			_compare(ship)
 			queue_redraw()
 		var ratio := float(ship.hp) / maxf(float(ship.max_hp), 1.0)
 		if ratio != health:
 			health = ratio
 			queue_redraw()
 
+	func _compare(ship: Dictionary) -> void:
+		var defs: Dictionary = Game.sim.defs
+		var mod: Dictionary = defs.modules.get(candidate, {})
+		highlight = str(mod.get("shape", ""))
+		caption = str(mod.get("name", defs.ships[hull].callsign))
+		status = "CURRENT FIT"
+		var before := Fit.stats(defs, ship)
+		var after := before
+		display_shapes = shapes.duplicate()
+		if not mod.is_empty() and candidate not in modules:
+			status = "INTERNAL FIT" if highlight == "" else "PROPOSED FIT"
+			var sample := ship.duplicate()
+			sample.modules = modules + [candidate]
+			if not Fit.free_slots(defs, ship).has(mod.slot):
+				# Compare to the stock keel when the part conflicts with a permanent fit.
+				status = "STOCK SAMPLE"
+				sample.modules = [candidate]
+				before = Fit.stats(defs, {"class_id": hull})
+			after = Fit.stats(defs, sample)
+			display_shapes = Silhouette.shapes_of(defs, sample.modules)
+		elif candidate in sheared:
+			status = "SHEARED"
+		var plan := Silhouette.bounds(hull, display_shapes)
+		custom_minimum_size.y = clampf(340.0 / plan.size.aspect(), 96, 188) + 130
+		stats = [
+			["MASS" + ("  !" if after.keel_warn else ""), before.mass, after.mass],
+			["YAW  °/S", before.yaw_deg, after.yaw_deg],
+			["SPARE POWER", before.power_spare, after.power_spare],
+			["CARGO", before.cargo_cap, after.cargo_cap],
+			["SENSOR", before.sensor, after.sensor],
+			["SIGNATURE", before.signature_word, after.signature_word],
+		]
+		if mod.get("effects", {}).has("gun_damage"):
+			stats[3] = ["DAMAGE", before.gun.damage, after.gun.damage]
+		elif mod.get("effects", {}).has("hp"):
+			stats[3] = ["HULL", before.hp_max, after.hp_max]
+		elif mod.get("effects", {}).has("thrust"):
+			stats[3] = ["THRUST", before.thrust, after.thrust]
+			stats[4] = ["STRAFE ACCEL", before.strafe_accel, after.strafe_accel]
+		tooltip_text = "Over keel tolerance" if after.keel_warn else "Inside keel tolerance"
+
 	func _draw() -> void:
-		if hull != "":
-			Silhouette.preview(self, hull, shapes, health)
+		if hull == "":
+			return
+		var font := ThemeDB.fallback_font
+		var board := Rect2(1, 1, size.x - 2, size.y - 95)
+		Silhouette.drafting_grid(self, board, 20)
+		draw_string(font, Vector2(12, 23), caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE)
+		var accent := Silhouette.CYAN if status == "CURRENT FIT" else Silhouette.AMBER
+		draw_string(font, Vector2(0, 22), status, HORIZONTAL_ALIGNMENT_RIGHT, size.x - 12, 12, accent)
+		var area := board.grow_individual(-8, -30, -8, -6)
+		Silhouette.preview(self, hull, display_shapes, health, Vector2.ZERO, area, highlight)
+		var cell := size.x / 3.0
+		for i in stats.size():
+			var row: Array = stats[i]
+			var p := Vector2(cell * (i % 3), board.end.y + 2 + 46 * floori(i / 3.0))
+			draw_rect(Rect2(p, Vector2(cell - 1, 45)), Color("0d2435"))
+			var label := str(row[0])
+			var value := str(row[2]) if row[2] is String else "%.0f" % row[2]
+			var old := str(row[1]) if row[1] is String else "%.0f" % row[1]
+			var ink := Silhouette.STEEL if not label.ends_with("!") else Silhouette.AMBER
+			draw_string(font, p + Vector2(0, 16), label, HORIZONTAL_ALIGNMENT_CENTER, cell, 12, ink)
+			if old != value:
+				value = old + " → " + value
+			draw_string(font, p + Vector2(0, 36), value, HORIZONTAL_ALIGNMENT_CENTER, cell, 14,
+				Silhouette.CYAN if row[1] != row[2] else Color.WHITE)

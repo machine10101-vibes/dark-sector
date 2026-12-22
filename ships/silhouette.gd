@@ -18,6 +18,10 @@ const SPINES := {
 const UNDER_DECK := ["plate", "composite", "sponson"]
 static var catalog: Dictionary = Serde.load_json(ART + "fleet.json")
 static var _textures: Dictionary = {}
+static var _wash: GradientTexture2D
+const CYAN := Color("69def2")
+const AMBER := Color("ffc076")
+const STEEL := Color("9fbac9")
 
 
 static func hull_of(unit: Dictionary) -> String:
@@ -110,13 +114,69 @@ static func bounds(id: String, shapes: Array = []) -> Rect2:
 	return result
 
 
+# A soft pool of work light shared by the register and the much smaller fit plates.
+static func light(ci: CanvasItem, frame: Rect2, color: Color) -> void:
+	if _wash == null:
+		_wash = GradientTexture2D.new()
+		_wash.width = 256
+		_wash.height = 256
+		_wash.fill = GradientTexture2D.FILL_RADIAL
+		_wash.fill_from = Vector2(0.5, 0.5)
+		_wash.fill_to = Vector2(1.0, 0.5)
+		_wash.gradient = Gradient.new()
+		_wash.gradient.colors = PackedColorArray([Color.WHITE, Color(Color.WHITE, 0.0)])
+	ci.draw_texture_rect(_wash, frame, false, color)
+
+
+static func corners(ci: CanvasItem, frame: Rect2, color: Color, length: float) -> void:
+	for direction in [Vector2.ONE, -Vector2.ONE, Vector2(-1, 1), Vector2(1, -1)]:
+		var p: Vector2 = (frame.get_center() - frame.size * direction * 0.5).round()
+		ci.draw_line(p, p + Vector2.RIGHT * direction.x * length, color)
+		ci.draw_line(p, p + Vector2.DOWN * direction.y * length, color)
+
+
+static func drafting_grid(ci: CanvasItem, frame: Rect2, step: int) -> void:
+	ci.draw_rect(frame, Color("06111d"))
+	light(ci, frame, Color("194967b0"))
+	var center := frame.get_center().round()
+	var rule := Color("669cbb20")
+	for x in range(int(center.x - frame.position.x) % step, int(frame.size.x), step):
+		var start := frame.position + Vector2(x, 0)
+		ci.draw_line(start, start + Vector2(0, frame.size.y), rule)
+	for y in range(int(center.y - frame.position.y) % step, int(frame.size.y), step):
+		var start := frame.position + Vector2(0, y)
+		ci.draw_line(start, start + Vector2(frame.size.x, 0), rule)
+	ci.draw_rect(frame, Color("245168"), false, 1.0)
+	corners(ci, frame, Color(CYAN, 0.83), step * 0.44)
+
+
 static func preview(ci: Control, id: String, shapes: Array, hp_ratio: float = 1.0,
-		comparison_size: Vector2 = Vector2.ZERO) -> void:
+		comparison_size: Vector2 = Vector2.ZERO, region: Rect2 = Rect2(), highlight := "") -> void:
+	if region == Rect2():
+		region = Rect2(Vector2.ZERO, ci.size)
 	var area := bounds(id, shapes)
 	var frame := area.size.max(comparison_size)
-	var scale := minf(ci.size.x / frame.x, ci.size.y / frame.y) * 0.93
-	if scale > 0:
-		draw(ci, ci.size * 0.5 - area.get_center() * scale, 0, id, shapes, scale, hp_ratio)
+	var scale := minf(region.size.x / frame.x, region.size.y / frame.y) * 0.93
+	if scale <= 0:
+		return
+	var pivot := region.get_center() - area.get_center() * scale
+	var depth := clampf(area.size.y * scale * 0.035, 2.0, 12.0)
+	draw(ci, pivot + Vector2.DOWN * depth, 0, id, shapes, scale, 1.0, false, Color("010409b8"))
+	draw(ci, pivot, 0, id, shapes, scale, hp_ratio)
+	for seat in exhaust_seats(id, shapes):
+		var p := pivot + Vector2(seat[0], seat[1]) * scale
+		var glow := Vector2(1.2, 2.0) * float(seat[2]) * scale
+		light(ci, Rect2(p - glow, glow * 2), Color(AMBER if warm_jet(id, seat) else CYAN, 0.45))
+	if highlight != "" and highlight in shapes:
+		var part := _fitting(id, highlight)
+		var box := Rect2(pivot + part.position * scale, part.size * scale)
+		# Frame the outboard pieces, not the empty space between them.
+		if highlight in UNDER_DECK or highlight in ["booster", "blister"]:
+			var side := Vector2(box.size.x, box.size.y * 0.30)
+			corners(ci, Rect2(box.position, side).grow(3), AMBER, 6)
+			corners(ci, Rect2(box.end - side, side).grow(3), AMBER, 6)
+		else:
+			corners(ci, box.grow(3), AMBER, 6)
 
 
 static func draw(ci: CanvasItem, origin: Vector2, rot: float, id: String, shapes: Array = [],
