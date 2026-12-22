@@ -39,7 +39,7 @@ var contract_accept: Button
 var contract_turn: Button
 var contract_leave: Button
 var claim_buttons: Dictionary = {}
-var fab_buttons: Array = []
+var fab_cards: Array[ModuleCard] = []
 var refine_buttons: Array = []
 var craft_buttons: Array = []
 var sell_buttons: Array = []
@@ -1055,7 +1055,7 @@ func _build_bay() -> void:
 	bay_box.add_child(reseat_button)
 	bay_box.add_child(ThemeKit.label("Bolted means bolted. There is no crane aboard to pull a module off.", 13, Silhouette.STEEL))
 	bay_box.add_child(ThemeKit.label("Spend what is in the hold here. Pour a synthetic, fabricate a part, or lay a boat.", 14, Color("e7f7ff")))
-	fab_buttons = []
+	fab_cards = []
 	refine_buttons = []
 	craft_buttons = []
 	sell_buttons = []
@@ -1071,10 +1071,10 @@ func _build_bay() -> void:
 			refine_buttons.append(pour)
 		bay_box.add_child(ThemeKit.label("FABRICATOR", 16, Silhouette.CYAN))
 		for recipe in sim.defs.harvest.recipes:
-			var card := ModuleCard.new(recipe)
+			var card := ModuleCard.new(recipe, panel_scroll)
 			card.action.pressed.connect(_on_fabricate.bind(str(recipe.id)))
 			bay_box.add_child(card)
-			fab_buttons.append(card)
+			fab_cards.append(card)
 		bay_box.add_child(ThemeKit.label("Boat yard", 16, Color("e7f7ff")))
 		bay_box.add_child(ThemeKit.label("A pathfinder ranges ahead. A prospector cuts belt ore and comes home.", 13, Color("8d826c")))
 		for recipe in sim.defs.harvest.get("craft_recipes", []):
@@ -1138,7 +1138,7 @@ func _refresh_bay_text() -> void:
 func _refresh_fab() -> void:
 	if Game.sim == null or not Game.sim.defs.has("harvest"):
 		return
-	for card in fab_buttons:
+	for card in fab_cards:
 		if not is_instance_valid(card):
 			continue
 		var recipe: Dictionary = card.recipe
@@ -1705,7 +1705,7 @@ class ModuleCard extends PanelContainer:
 	var cost := ThemeKit.label("", 13, Silhouette.STEEL)
 	var preview := BayPreview.new()
 
-	func _init(row: Dictionary) -> void:
+	func _init(row: Dictionary, scroll: ScrollContainer) -> void:
 		recipe = row
 		var mod: Dictionary = Game.sim.defs.modules[row.module]
 		var shell := ThemeKit.card(Color("2b5367"))
@@ -1745,6 +1745,10 @@ class ModuleCard extends PanelContainer:
 			preview.visible = on
 			if on:
 				preview.refresh(Game.sim.player, str(row.module))
+				# Let the container finish expanding before revealing the whole plan.
+				await get_tree().process_frame
+				if preview.is_visible_in_tree():
+					scroll.ensure_control_visible(preview)
 		)
 		controls.add_child(inspect)
 		controls.add_child(action)
@@ -1836,7 +1840,7 @@ class BayPreview extends Control:
 		var plan := Silhouette.bounds(hull, display_shapes)
 		custom_minimum_size.y = clampf(340.0 / plan.size.aspect(), 96, 188) + 130
 		stats = [
-			["MASS" + ("  !" if after.keel_warn else ""), before.mass, after.mass],
+			["OVER MASS" if after.keel_warn else "MASS", before.mass, after.mass],
 			["YAW  °/S", before.yaw_deg, after.yaw_deg],
 			["SPARE POWER", before.power_spare, after.power_spare],
 			["CARGO", before.cargo_cap, after.cargo_cap],
@@ -1850,7 +1854,6 @@ class BayPreview extends Control:
 		elif mod.get("effects", {}).has("thrust"):
 			stats[3] = ["THRUST", before.thrust, after.thrust]
 			stats[4] = ["STRAFE ACCEL", before.strafe_accel, after.strafe_accel]
-		tooltip_text = "Over keel tolerance" if after.keel_warn else "Inside keel tolerance"
 
 	func _draw() -> void:
 		if hull == "":
@@ -1871,7 +1874,7 @@ class BayPreview extends Control:
 			var label := str(row[0])
 			var value := str(row[2]) if row[2] is String else "%.0f" % row[2]
 			var old := str(row[1]) if row[1] is String else "%.0f" % row[1]
-			var ink := Silhouette.STEEL if not label.ends_with("!") else Silhouette.AMBER
+			var ink := Silhouette.AMBER if label == "OVER MASS" else Silhouette.STEEL
 			draw_string(font, p + Vector2(0, 16), label, HORIZONTAL_ALIGNMENT_CENTER, cell, 12, ink)
 			if old != value:
 				value = old + " → " + value

@@ -198,7 +198,24 @@ func _show_keel(class_id: String) -> void:
 	loadout.text = "FITTINGS\n" + ("Stock keel" if parts.is_empty() else "   ·   ".join(parts))
 	readings.queue_redraw()
 	world.show_keel(class_id, Game.sim.player.modules)
+	_frame_loadout()
 	_fill()
+
+
+# Frame the whole rotating assembly in the left pane, including long spines and
+# paired pods. The yard resets the stock hull's transform on each selection.
+func _frame_loadout() -> void:
+	if shown.is_empty():
+		return
+	var model: MeshInstance3D = world.hulls[shown].hull
+	var bounds := model.mesh.get_aabb()
+	for part in model.get_children():
+		if not part.is_queued_for_deletion() and part.get_meta("kind", "") == "part":
+			bounds = bounds.merge(part.transform * part.mesh.get_aabb())
+	var span := minf(15.0, 8.4 * Vector2(viewport.size).aspect())
+	var factor := span / bounds.size.length()
+	model.scale = Vector3.ONE * factor
+	model.position = -bounds.get_center() * factor
 
 
 func _commission(class_id: String) -> void:
@@ -213,7 +230,8 @@ func _fit() -> void:
 		return
 	var root := get_node("hangar")
 	var stage := Vector2(screen.x - 388, screen.y - 202)
-	viewport.size = Vector2i(stage * minf(1.0, 1600 / stage.x))
+	viewport.size = Vector2i(stage * minf(1.0, minf(1600 / stage.x, 900 / stage.y)))
+	_frame_loadout()
 	var plate: TextureRect = root.get_node("plate")
 	plate.size = stage
 	root.get_node("brand").position = Vector2(28, 22)

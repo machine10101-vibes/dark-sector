@@ -102,7 +102,7 @@ func _ready() -> void:
 
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size).grow(14), Color("040c15f7"))
+	draw_rect(Rect2(Vector2.ZERO, size).grow(36), Color("040c15"))
 
 
 func _name_of(id: String) -> String:
@@ -171,7 +171,7 @@ class Illustration extends Control:
 	func _draw() -> void:
 		if image == null or size.y < 260 or size.x < 300:
 			return
-		var font := ThemeDB.fallback_font
+		var font := get_theme_font("font", "Label")
 		draw_rect(Rect2(Vector2.ZERO, size), Color("0a1b2a"))
 		var index := DETAILS.keys().find(id) + 1
 		draw_rect(Rect2(0, 18, 4, 42), CYAN)
@@ -203,7 +203,8 @@ class Illustration extends Control:
 			if x > 0:
 				draw_line(Vector2(x, size.y - 61), Vector2(x, size.y - 21), RULE)
 			draw_string(font, Vector2(x, size.y - 49), label, HORIZONTAL_ALIGNMENT_CENTER, unit, 13, MUTED)
-			draw_string(font, Vector2(x, size.y - 20), str(readings[label]), HORIZONTAL_ALIGNMENT_CENTER, unit, 21, INK)
+			var value := String.num(readings[label], 1)
+			draw_string(font, Vector2(x, size.y - 20), value, HORIZONTAL_ALIGNMENT_CENTER, unit, 21, INK)
 			x += unit
 
 	func _dial(board: Rect2) -> void:
