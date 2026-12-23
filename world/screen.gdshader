@@ -1,0 +1,52 @@
+shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_never, shadows_disabled;
+
+// A hull screen. It is only seen where something touches it: a hexagon lattice
+// lights around the hit, a ripple runs over the shell, and the last hit breaks it.
+uniform vec3 tint : source_color = vec3(0.42, 0.72, 1.0);
+uniform vec3 toward = vec3(1.0, 0.0, 0.0);
+uniform float hit = 0.0;
+uniform float steady = 0.0;
+uniform float broken = 0.0;
+uniform float cells = 7.0;
+uniform float clock = 0.0;
+varying vec3 shell;
+
+void vertex() {
+	shell = VERTEX;
+}
+
+float hash(vec2 p) {
+	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+
+// xy: cell id, z: distance to the nearest wall.
+vec3 lattice(vec2 p) {
+	vec2 s = vec2(1.0, 1.7320508);
+	vec4 center = floor(vec4(p, p - vec2(0.5, 1.0)) / s.xyxy) + 0.5;
+	vec4 local = vec4(p - center.xy * s, p - (center.zw + 0.5) * s);
+	bool first = dot(local.xy, local.xy) < dot(local.zw, local.zw);
+	vec2 d = abs(first ? local.xy : local.zw);
+	return vec3(first ? center.xy : center.zw + 0.5, 0.5 - max(d.x, dot(d, s * 0.5)));
+}
+
+void fragment() {
+	vec3 p = normalize(shell);
+	// Octahedral unfolding keeps the cells even over the upper shell.
+	vec2 flat_map = p.xz / (abs(p.x) + abs(p.y) + abs(p.z));
+	vec3 hex = lattice(flat_map * cells);
+	float wall = 1.0 - smoothstep(0.02, 0.085, hex.z);
+	float grain = hash(hex.xy);
+	float edge = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.4);
+	float away = acos(clamp(dot(p, normalize(toward)), -1.0, 1.0));
+	float patch_glow = exp(-away * away * 2.2) * hit;
+	float front = (away - (1.0 - hit) * 2.9) * 5.0;
+	float ripple = exp(-front * front) * hit;
+	float body = wall * 0.75 + 0.16 + edge * 0.5;
+	float glow = body * (patch_glow * 1.5 + ripple * 0.8);
+	glow += steady * (edge * 0.5 + wall * (0.10 + 0.08 * sin(clock * 3.0 + grain * 6.28)));
+	float shard = step(grain, broken) * broken * (wall + 0.35 * grain);
+	vec3 ink = mix(tint, vec3(1.0), clamp(patch_glow * wall + ripple * 0.3, 0.0, 0.8));
+	ALBEDO = mix(ink, vec3(1.0, 0.72, 0.55), shard);
+	ALPHA = clamp(glow + shard * 0.9, 0.0, 0.95);
+}

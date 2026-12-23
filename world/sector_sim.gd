@@ -2,6 +2,11 @@ class_name SectorSim
 extends RefCounted
 
 const LATCH_RADIUS := 110.0
+## How hard each weapon leans on a screen before the hull is touched.
+const SCREEN_BITE := {
+	"arc": 1.8, "broadside": 0.8, "starfall": 0.8, "seeker": 0.6, "torpedo": 0.6, "flak": 0.7,
+}
+const SCREEN_DELAY := 5.0
 
 var defs: Dictionary = {}
 var seed_value = 0
@@ -53,6 +58,13 @@ var sfx_queue: Array = []
 var hold_npc = false
 var chart_regions: Array = []
 var contract: Dictionary = {}
+var helm: Dictionary = HelmAssist.fresh()
+var wing: Dictionary = Wing.fresh()
+## Set for a disposable fight. The campaign's nest does not answer in one.
+var arena := false
+var gauntlet: Dictionary = {}
+## Hulls launched mid-step. They join the board once the step is over.
+var arrivals: Array = []
 
 
 func _init(defs_in: Dictionary = {}) -> void:
@@ -88,6 +100,11 @@ func new_game(class_id: String) -> void:
 	sfx_queue = []
 	hold_npc = false
 	contract = {}
+	helm = HelmAssist.fresh()
+	wing = Wing.fresh()
+	arena = false
+	gauntlet = {}
+	arrivals = []
 	heat = {"vellum_compact": 0.0, "red_keel": 0.0}
 	memory = {"vellum_compact": [], "red_keel": []}
 	_build_static()
@@ -231,6 +248,8 @@ func _sync_hull(ship: Dictionary) -> void:
 	ship.max_hp = int(fitted.hp_max)
 	if float(ship.hp) > float(ship.max_hp):
 		ship.hp = float(ship.max_hp)
+	ship.max_screen = float(fitted.screen)
+	ship.screen = minf(float(ship.get("screen", 0.0)), float(ship.max_screen))
 
 
 func _keel_shear(unit: Dictionary, amount: float) -> void:
@@ -344,7 +363,11 @@ func interact(pos: Vector2, verb: String) -> void:
 		"wreck":
 			_use_wreck(hit)
 		"actor":
-			say(_inspect_line(hit))
+			lock_actor(str(hit.id))
+			if str(hit.get("team", "")) == "pilot" or Wing.boats(self).is_empty():
+				say(_inspect_line(hit))
+			else:
+				Wing.command(self, "attack", str(hit.id))
 		"craft":
 			CraftOrders.recall(self, str(hit.id))
 		"keel":
@@ -528,6 +551,8 @@ func _live_mark(mark: Dictionary) -> Dictionary:
 				var actor_stats := Fit.stats(defs, actor)
 				next.hp = int(actor.hp)
 				next.max_hp = int(actor.max_hp)
+				next.screen = float(actor.get("screen", 0.0))
+				next.max_screen = float(actor.get("max_screen", 0.0))
 				next.vel = actor.vel
 				next.radius = float(actor_stats.hit_radius)
 				found = true
@@ -580,6 +605,9 @@ func _inspect_line(hit: Dictionary) -> String:
 			var rights := "spent" if bool(hit.get("stripped", false)) else "open"
 			return "%s. Wreck rights %s. Right-click to send a tender." % [hit.name, rights]
 		"actor":
+			var veil := int(hit.get("screen", 0))
+			if veil > 0:
+				return "%s. %s. Screen %d over hull %d. Arc strips a screen." % [hit.name, str(hit.get("team_name", hit.get("team", ""))), veil, int(hit.get("hp", 0))]
 			return "%s. %s. Hull %d. Guns stay on Space." % [hit.name, str(hit.get("team_name", hit.get("team", ""))), int(hit.get("hp", 0))]
 		"craft":
 			return "%s is %s. Right-click to recall." % [hit.name, str(hit.get("state", "out"))]
@@ -797,6 +825,8 @@ func lock_actor(id: String) -> void:
 			"team_name": team_name,
 			"hp": int(actor.hp),
 			"max_hp": int(actor.max_hp),
+			"screen": float(actor.get("screen", 0.0)),
+			"max_screen": float(actor.get("max_screen", 0.0)),
 			"vel": actor.vel,
 		}
 		say(_inspect_line(focus))
@@ -871,7 +901,7 @@ static func gun_style(unit: Dictionary) -> String:
 	if modules.has("gun_sponson"):
 		return "sponson"
 	var kind := str(unit.get("def_id", unit.get("class_id", "")))
-	if kind == "fighter":
+	if kind in ["fighter", "picket"]:
 		return "fighter"
 	if is_boss(unit):
 		if str(unit.get("team", "")) == "red_keel":
@@ -957,6 +987,10 @@ func damage_unit(unit: Dictionary, amount: float, attacker: String, style: Strin
 		return
 	if not bool(unit.get("alive", false)):
 		return
+	if style != "scrape":
+		amount = _soak(unit, amount, style, incoming)
+		if amount <= 0.0:
+			return
 	unit.hp = float(unit.hp) - amount
 	unit.hurt_cd = 0.4
 	if unit.hp > 0 and unit.hp <= unit.max_hp * 0.7 and unit.hp + amount > unit.max_hp * 0.7:
@@ -972,6 +1006,43 @@ func damage_unit(unit: Dictionary, amount: float, attacker: String, style: Strin
 		return
 	if float(unit.hp) <= 0.0:
 		_kill(unit, attacker, style)
+
+
+## A screen stands off from the hull and takes the hit first. What it cannot
+## hold goes through at face value, so a strong hit still tells.
+func _soak(unit: Dictionary, amount: float, style: String, incoming: Vector2) -> float:
+	if float(unit.get("max_screen", 0.0)) <= 0.0:
+		return amount
+	unit.screen_cd = SCREEN_DELAY
+	var left := float(unit.get("screen", 0.0))
+	if left <= 0.0:
+		return amount
+	var bite := float(SCREEN_BITE.get(style, 1.0))
+	unit.screen_hit = 1.0
+	unit.screen_dir = incoming.angle() if not incoming.is_zero_approx() else float(unit.rot)
+	var held := minf(left, amount * bite)
+	unit.screen = left - held
+	_note_impact(unit, held, "screen")
+	if float(unit.screen) > 0.0:
+		return 0.0
+	unit.screen_down = 1.0
+	sfx("screen_down")
+	if str(unit.get("team", "")) == "captain":
+		say("Screen down. The hull takes the next one.")
+	else:
+		say("%s has lost its screen." % unit.name)
+	return maxf(0.0, amount - held / bite)
+
+
+func _tend_screen(unit: Dictionary, dt: float, rate: float) -> void:
+	unit.screen_hit = maxf(0.0, float(unit.get("screen_hit", 0.0)) - dt * 2.2)
+	unit.screen_down = maxf(0.0, float(unit.get("screen_down", 0.0)) - dt * 1.4)
+	var full := float(unit.get("max_screen", 0.0))
+	if full <= 0.0:
+		return
+	unit.screen_cd = maxf(0.0, float(unit.get("screen_cd", 0.0)) - dt)
+	if float(unit.screen_cd) <= 0.0:
+		unit.screen = minf(full, float(unit.get("screen", 0.0)) + full * 0.1 * rate * dt)
 
 
 func _note_impact(unit: Dictionary, amount: float, style: String = "pulse") -> void:
@@ -1127,6 +1198,8 @@ func to_dict() -> Dictionary:
 		"berths": _berths_out(),
 		"active_berth": active_berth,
 		"contract": _contract_out(),
+		"helm": HelmAssist.out(helm),
+		"wing": Wing.out(wing),
 	}
 
 
@@ -1167,6 +1240,11 @@ func from_dict(data: Dictionary) -> void:
 	heat_log = data.get("heat_log", []).duplicate(true)
 	quest_flags = data.quest_flags.duplicate(true)
 	contract = _contract_in(data.get("contract", {}))
+	helm = HelmAssist.restore(data.get("helm", {}))
+	wing = Wing.restore(data.get("wing", {}))
+	arena = false
+	gauntlet = {}
+	arrivals = []
 	market = data.get("market", {}).duplicate(true)
 	for key in market.keys():
 		market[key] = int(market[key])
@@ -1221,7 +1299,7 @@ func _berths_in(data: Dictionary) -> void:
 
 func _step(dt: float, cmd: Dictionary) -> void:
 	time += dt
-	salvo.cool(dt)
+	salvo.cool(dt, HelmAssist.POWER[str(helm.power)])
 	_step_player(dt, cmd)
 	salvo.remaining.pivot = player.fire_cd
 	for item in craft:
@@ -1232,6 +1310,10 @@ func _step(dt: float, cmd: Dictionary) -> void:
 				_step_pilot(actor, dt)
 			else:
 				_step_npc(actor, dt)
+	if not arrivals.is_empty():
+		actors.append_array(arrivals)
+		arrivals.clear()
+	Wing.settle(self)
 	PocketRules.tick(self, dt)
 	_step_projectiles(dt)
 	salvo.step(self, dt)
@@ -1250,6 +1332,9 @@ func _step(dt: float, cmd: Dictionary) -> void:
 			interact(at, str(click[1]))
 	if cmd.has("gather_at"):
 		PlasmaHarvest.engage(self, cmd.gather_at)
+	Raiders.sweep(self)
+	Gauntlet.step(self, dt)
+	Gauntlet.answer(self, dt)
 	hover = point_at(aim)
 	_track_focus()
 	PlasmaHarvest.step(self, dt)
@@ -1279,8 +1364,9 @@ func age_effects(dt: float) -> void:
 
 
 func _step_player(dt: float, cmd: Dictionary) -> void:
-	player.fire_cd = maxf(0.0, float(player.fire_cd) - dt)
+	player.fire_cd = maxf(0.0, float(player.fire_cd) - dt * HelmAssist.rate(self, "guns"))
 	player.hurt_cd = maxf(0.0, float(player.hurt_cd) - dt)
+	_tend_screen(player, dt, HelmAssist.rate(self, "screens"))
 	player.shear_cd = maxf(0.0, float(player.get("shear_cd", 0.0)) - dt)
 	hail_hold = maxf(0.0, hail_hold - dt)
 	if not bool(player.alive):
@@ -1288,13 +1374,23 @@ func _step_player(dt: float, cmd: Dictionary) -> void:
 		player.pos += player.vel * dt
 		return
 	var stats = Fit.stats(defs, player)
-	var yaw_rate := float(cmd.get("rot", 0.0)) * float(stats.turn)
+	HelmAssist.take(self, cmd)
+	cmd = HelmAssist.fly(self, cmd, stats, dt)
+	if cmd.has("wing"):
+		Wing.command(self, str(cmd.wing))
+	var spool := float(helm.spool)
+	stats.accel = float(stats.accel) * HelmAssist.rate(self, "drives") * (1.0 + 2.6 * spool)
+	stats.strafe_accel = float(stats.strafe_accel) * HelmAssist.rate(self, "drives")
+	var yaw_rate := float(cmd.get("rot", 0.0)) * float(stats.turn) * (1.0 - 0.45 * spool)
 	player.rot += yaw_rate * dt
 	var forward = Vector2.from_angle(player.rot)
 	var thrust = float(cmd.get("thrust", 0.0))
 	var retro = float(cmd.get("retro", 0.0))
 	var strafe = float(cmd.get("strafe", 0.0))
-	var vmax := salvo.maneuver(self, cmd, forward, dt, float(stats.vmax))
+	var vmax := salvo.maneuver(self, cmd, forward, dt, float(stats.vmax) * HelmAssist.vmax_scale(self))
+	# Cruise burns whether or not a hand is on the throttle.
+	if bool(helm.cruise) and helm.course.is_empty():
+		thrust = maxf(thrust, 1.0)
 	player.thrusting = thrust > 0.0 or salvo.boost > 0.0
 	var burden := 0.82 if bool(stats.keel_warn) else 1.0
 	if thrust > 0.0:
@@ -1306,7 +1402,9 @@ func _step_player(dt: float, cmd: Dictionary) -> void:
 		player.vel = along + slide * maxf(0.0, 1.0 - 2.4 * dt)
 	if absf(strafe) > 0.0:
 		player.vel += forward.orthogonal() * float(stats.strafe_accel) * strafe * burden * dt
-	_pose(player, dt, yaw_rate, strafe, player.thrusting, retro > 0.0)
+	if float(cmd.get("brake", 0.0)) > 0.0:
+		HelmAssist.brake(player, stats, dt)
+	_pose(player, dt, yaw_rate, strafe, player.thrusting, retro > 0.0 or bool(helm.braking))
 	player.vel *= 1.0 - float(stats.damp) * dt
 	if player.vel.length() > vmax:
 		player.vel = player.vel.limit_length(vmax)
@@ -1409,14 +1507,20 @@ func _step_npc(actor: Dictionary, dt: float) -> void:
 	actor.hurt_cd = maxf(0.0, float(actor.hurt_cd) - dt)
 	if not bool(actor.alive):
 		return
+	_tend_screen(actor, dt, 0.7)
+	if float(actor.get("ion", 0.0)) > 0.0:
+		actor.ion = maxf(0.0, float(actor.ion) - dt)
+		Raiders.drift(self, actor, dt)
+		return
 	var dest: Vector2 = actor.pos
 	var target = null
 	var duel := str(actor.team) == "red_keel" and bool(actor.ai.get("duel", false))
+	var hunt := bool(actor.ai.get("hunt", false))
 	if str(actor.team) == "red_keel":
 		var enraged = bool(actor.ai.get("enraged", false)) or memory.get("red_keel", []).has("killed_a_skiff")
 		var leash = 1500.0 if enraged else 980.0
 		var in_leash = player.pos.distance_to(actor.pos) < leash and player.pos.distance_to(actor.home) < leash + 520.0
-		if player.alive and (duel or in_leash):
+		if player.alive and (duel or hunt or in_leash):
 			target = player
 		else:
 			var ang = time * 0.22 + float(actor.ai.phase)
@@ -1435,6 +1539,9 @@ func _step_npc(actor: Dictionary, dt: float) -> void:
 			dest = actor.home + Vector2.from_angle(ang) * float(actor.ai.radius)
 		if player.alive and zone_at(player.pos) == "green" and actor.pos.distance_to(player.pos) < 780.0:
 			open_hail("Vellum Compact cutter: \"You are in the green. Stow the guns, pay the fine, or we cut.\"")
+	if target != null and Raiders.flies(actor):
+		Raiders.step(self, actor, target, dt)
+		return
 	if target != null:
 		dest = target.pos
 		var dist = actor.pos.distance_to(target.pos)
@@ -1580,7 +1687,17 @@ func _kill(unit: Dictionary, attacker: String, style: String = "pulse") -> void:
 	unit.alive = false
 	unit.hp = 0.0
 	unit.thrusting = false
-	_note_blast(unit, 1.0, style)
+	var drone := str(unit.class_id) == "mite"
+	_note_blast(unit, 0.7 if drone else 1.0, style)
+	if drone:
+		sfx("destroyed")
+		if attacker == str(player.agent_id):
+			player.scrip = int(player.get("scrip", 0)) + 1
+		if not gauntlet.is_empty():
+			gauntlet.kills = int(gauntlet.kills) + 1
+		return
+	if not gauntlet.is_empty() and str(unit.team) == "red_keel":
+		gauntlet.kills = int(gauntlet.kills) + 1
 	var wreck = {
 		"id": "wreck_%d" % wrecks.size(),
 		"agent_id": unit.agent_id,
@@ -1598,8 +1715,9 @@ func _kill(unit: Dictionary, attacker: String, style: String = "pulse") -> void:
 	if str(unit.team) == "red_keel":
 		Ownership.add_heat(self, "red_keel", 10.0, "killed_a_skiff", attacker)
 		if attacker == str(player.agent_id):
-			player.scrip = int(player.get("scrip", 0)) + 4
-			say("The purse posts 4 scrip for %s." % unit.name)
+			var bounty := int(defs.ships[unit.class_id].get("bounty", 4))
+			player.scrip = int(player.get("scrip", 0)) + bounty
+			say("The purse posts %d scrip for %s." % [bounty, unit.name])
 			Contracts.note_kill(self, unit)
 		for actor in actors:
 			if str(actor.team) == "red_keel" and bool(actor.alive):
@@ -1732,6 +1850,9 @@ func _blank_ship(class_id: String, ship_name: String, agent_id: String, controll
 		"home": Vector2.ZERO,
 		"ai": {},
 		"muzzle": 34.0,
+		"screen": float(stats.screen),
+		"max_screen": float(stats.screen),
+		"screen_cd": 0.0,
 	}
 
 
@@ -1771,6 +1892,8 @@ func _make_craft(def_id: String, index: int) -> Dictionary:
 		"yaw_rate": 0.0,
 		"gun": spec.get("gun", {}).duplicate(true),
 		"muzzle": 16.0,
+		"rearm": 0.0,
+		"sortie": false,
 	}
 
 
@@ -1800,6 +1923,7 @@ func _held(cmd: Dictionary) -> Dictionary:
 		"rot": cmd.get("rot", 0.0),
 		"strafe": cmd.get("strafe", 0.0),
 		"fire": cmd.get("fire", false),
+		"brake": cmd.get("brake", 0.0),
 	}
 	if cmd.get("attack") == "pivot" and cmd.has("target"):
 		held.attack = "pivot"

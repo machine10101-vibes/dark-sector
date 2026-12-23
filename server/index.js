@@ -212,7 +212,7 @@ function packEvent(row) {
   }
   if (kind === "salvo") {
     payload.weapon = String(row.weapon || "").slice(0, 24);
-    if (!["arc", "broadside", "starfall"].includes(payload.weapon)) return null;
+    if (!["arc", "broadside", "starfall", "seeker", "flak"].includes(payload.weapon)) return null;
     payload.charge = clipNum(row.charge, 0, 1);
   }
   return { kind, payload };

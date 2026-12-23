@@ -61,8 +61,14 @@ func _draw() -> void:
 	_ship(_sim.player, float(salvo.boost), float(salvo.shield))
 	for actor in _sim.actors:
 		_ship(actor, 0.0, 0.0)
+	for item in _sim.craft:
+		if str(item.state) not in ["docked", "lost"]:
+			_boat(item)
+	_dust()
 	for shot in _sim.projectiles:
 		_tracer(shot)
+	for item in salvo.seekers:
+		_seeker(item)
 	for volley in salvo.active:
 		_volley(volley, salvo.STAGGER)
 	# Use actual detonation positions: an interception bursts on the shield
@@ -70,7 +76,7 @@ func _draw() -> void:
 	for blast in _sim.blasts:
 		if blast.life >= 1.0:
 			_hull_break(Eye.world(blast.pos, 3.0), blast.age / blast.life, blast.power)
-		elif blast.style in ["broadside", "starfall", "arc", "aegis"]:
+		elif blast.style in ["broadside", "starfall", "arc", "aegis", "flak", "seeker", "torpedo"]:
 			_burst(Eye.world(blast.pos, 3.0), blast.age, blast.style == "aegis")
 	if not _indices.is_empty():
 		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), _indices, _points, _colors, _uv)
@@ -132,6 +138,19 @@ func _volley(v: Dictionary, stagger: float) -> void:
 	var duration := maxf(0.01, v.duration)
 	var start := _project(origin)
 	var end := _project(target)
+	match str(v.kind):
+		"flak":
+			_flak(v, scale_px)
+			return
+		"tracer":
+			var along := clampf(t / duration, 0.0, 1.0)
+			var gone := 1.0 - smoothstep(0.0, 0.1, t - duration)
+			if start.is_finite() and end.is_finite():
+				_streak(start.lerp(end, maxf(0.0, along - 0.5)), start.lerp(end, along), 1.6 * scale_px, Color(1.0, 0.87, 0.55, gone * 0.9), 0.2)
+			return
+	if bool(v.get("keelgun", false)):
+		_keel_shot(start, end, t, duration, scale_px)
+		return
 	if v.enemy and t < duration and start.is_finite() and end.is_finite():
 		var pulse := 0.5 + 0.5 * sin(t * 19.0)
 		_streak(start, end, 1.1, Color(1, 0.17, 0.09, 0.36 + 0.19 * pulse), 0.65)
@@ -235,6 +254,124 @@ func _beam(a: Vector2, b: Vector2, age: float, duration: float, px: float, enemy
 	_glow(b, width * 17.0, Color(tint, fade * 0.8))
 
 
+func _keel_shot(a: Vector2, b: Vector2, age: float, duration: float, px: float) -> void:
+	if not a.is_finite() or not b.is_finite():
+		return
+	var fade := 1.0 - smoothstep(0.0, 0.34, age - duration)
+	var width := clampf(px, 0.9, 2.2) * (1.0 + 0.8 * (1.0 - fade))
+	_streak(a, b, width * 17.0, Color(HEAT, fade * 0.28), 1.0)
+	_streak(a, b, width * 6.0, Color("ff8a3c", fade * 0.75), 1.0)
+	_streak(a, b, width * 2.0, Color(WHITE_HOT, fade), 1.0)
+	_glow(a, width * 30.0, Color(HEAT, fade * 0.7))
+	_glow(b, width * 26.0, Color(HEAT, fade * 0.9))
+	_glow(b, width * 9.0, Color(WHITE_HOT, fade))
+
+
+## A box of shell bursts that walks out through the cone.
+func _flak(v: Dictionary, px: float) -> void:
+	var from: Vector2 = v.origin
+	var dir := from.direction_to(v.target)
+	var reach := from.distance_to(v.target)
+	var t: float = v.age
+	var muzzle := _project(Eye.world(from + dir * 24.0, 4.0))
+	for i in 26:
+		var u := 0.24 + 0.74 * fposmod(i * 0.618 + 0.13, 1.0)
+		var turn := (fposmod(sin(i * 12.9898 + 1.7) * 437.585, 1.0) - 0.5) * 1.9 * Salvo.FLAK_ARC
+		var fuse := u * 0.17
+		var spot := from + dir.rotated(turn) * reach * u
+		var at := _project(Eye.world(spot, 3.0 + 5.0 * sin(i * 5.1)))
+		if not at.is_finite():
+			continue
+		if t < fuse:
+			if muzzle.is_finite():
+				var head := muzzle.lerp(at, t / fuse)
+				_streak(head.lerp(muzzle, 0.22), head, 1.3 * px, Color(WHITE_HOT, 0.8))
+			continue
+		var age := (t - fuse) / 0.36
+		if age >= 1.0:
+			continue
+		var fade := (1.0 - age) * (1.0 - age)
+		_glow(at, (6.0 + 15.0 * sqrt(age)) * px, Color("ff9a4a", fade * 0.6))
+		_glow(at, 6.0 * px * (1.0 - age), Color(WHITE_HOT, fade))
+		_glow(at, 13.0 * px * sqrt(age), Color("8d97a6", (1.0 - age) * 0.16))
+		for j in 4:
+			var ray := Vector2.from_angle(i + j * 1.7)
+			var tip := at + ray * px * (4.0 + 17.0 * sqrt(age))
+			_streak(tip - ray * 6.0 * px * fade, tip, 0.9 * px, Color(WHITE_HOT, fade))
+
+
+func _seeker(item: Dictionary) -> void:
+	var here := Eye.world(item.pos, 5.0)
+	var at := _project(here)
+	var px := _scale_at(here)
+	if px < 0.08 or not at.is_finite():
+		return
+	var ours := str(item.team) == "captain"
+	var big := str(item.kind) == "torpedo"
+	var tint := (Color("8fffd9") if big else ICE) if ours else Color("ff7a4a")
+	var width := px * (2.6 if big else 1.7)
+	var trail: Array = item.get("trail", [])
+	var last := Vector2.INF
+	var points := trail + [item.pos]
+	for i in points.size():
+		var p := _project(Eye.world(points[i], 5.0))
+		if not p.is_finite():
+			last = Vector2.INF
+			continue
+		var u := float(i) / maxf(1.0, points.size() - 1)
+		var axis := last.direction_to(p) if last.is_finite() else Vector2.RIGHT
+		_edge(p, axis.orthogonal() * width * (2.4 - 1.2 * u), Color(tint.lerp(Color("9fb0c0"), 1.0 - u), 0.55 * u * u), last.is_finite())
+		last = p
+	var back := _project(here - Eye.world(Vector2.from_angle(item.rot)) * (15.0 if big else 10.0))
+	_streak(back, at, width * 1.3, Color.WHITE, 0.3)
+	_glow(back, width * 5.0, Color(tint, 0.9))
+	_glow(at, width * 1.7, Color.WHITE)
+
+
+## Boats keep the light of their drives at any zoom, so the wing stays findable.
+func _boat(item: Dictionary) -> void:
+	var pos := Eye.world(item.pos)
+	var px := _scale_at(pos)
+	if px < 0.1 or not _screen.has_point(_project(pos)):
+		return
+	var pace := clampf(Vector2(item.get("vel", Vector2.ZERO)).length() / 170.0, 0.12, 1.0)
+	for seat in Silhouette.exhaust_seats(str(item.def_id), []):
+		var nozzle := pos + Eye.world(Vector2(seat[0], seat[1]).rotated(item.rot))
+		var bell := _project(nozzle)
+		var tail := _project(nozzle - Eye.world(Vector2.from_angle(item.rot)) * (5.0 + 24.0 * pace))
+		_streak(tail, bell, 2.4 * px, Color(ICE, 0.42))
+		_streak(tail, bell, 0.8 * px, Color(Color.WHITE, 0.55 * pace))
+		_glow(bell, 4.6 * px, Color(ICE, 0.35 + 0.35 * pace))
+
+
+## Motes hang in the flight space and wrap around the keel. At rest they are
+## nothing; under way they draw out, and at cruise they become the whole view.
+func _dust() -> void:
+	var ship: Dictionary = _sim.player
+	var pace: float = ship.vel.length()
+	if pace < 40.0 or not bool(ship.alive):
+		return
+	var cruise := bool(_sim.helm.cruise)
+	var ink := smoothstep(40.0, 420.0, pace) * (0.62 if cruise else 0.34)
+	var stretch: Vector2 = ship.vel * (0.085 if cruise else 0.05)
+	var room := 620.0
+	for i in 90:
+		var seed_at := Vector2(fposmod(i * 0.7548777, 1.0), fposmod(i * 0.5698403, 1.0)) * room * 2.0
+		var off := Vector2(
+			fposmod(seed_at.x - ship.pos.x, room * 2.0) - room,
+			fposmod(seed_at.y - ship.pos.y, room * 2.0) - room)
+		if off.length() > room:
+			continue
+		var tall := (fposmod(i * 0.327, 1.0) - 0.6) * 190.0
+		var head: Vector2 = ship.pos + off
+		var a := _project(Eye.world(head - stretch * 0.5, tall))
+		var b := _project(Eye.world(head + stretch * 0.5, tall))
+		if not a.is_finite() or not b.is_finite() or not (_screen.has_point(a) or _screen.has_point(b)):
+			continue
+		var fade := ink * (1.0 - smoothstep(0.55, 1.0, off.length() / room))
+		_streak(b, a, 1.5, Color(0.72, 0.88, 1.0, fade), 0.1)
+
+
 func _hull_break(world: Vector3, t: float, power: float) -> void:
 	var at := _project(world)
 	var px := _scale_at(world)
@@ -244,19 +381,30 @@ func _hull_break(world: Vector3, t: float, power: float) -> void:
 	var spread := 1.0 - pow(1.0 - t, 3)
 	var fade := 1.0 - smoothstep(0.18, 1.0, t)
 	_burst(world, t * 0.85, false)
-	_glow(at, radius * px * 0.8, Color(HEAT, fade * 0.45))
+	_glow(at, radius * px * (0.7 + 0.5 * spread), Color(HEAT, fade * 0.42))
+	# The reactor flash: a short white star with a long lens streak.
+	var flare := 1.0 - smoothstep(0.0, 0.3, t)
+	if flare > 0.0:
+		_glow(at, radius * px * 0.5 * flare, Color(1.0, 0.93, 0.8, flare * 0.8))
+		for ray in [Vector2(3.4, 0.0), Vector2(0.0, 1.1)]:
+			var arm: Vector2 = ray * radius * px * (0.6 + 0.4 * flare)
+			_streak(at - arm, at, 3.0 * px * flare, Color(1.0, 0.82, 0.62, flare * 0.8))
+			_streak(at + arm, at, 3.0 * px * flare, Color(1.0, 0.82, 0.62, flare * 0.8))
 	# Stagger small secondary fires among the flying embers. Derive their
 	# trajectories from blast age so pause and camera motion stay coherent.
 	for i in 32:
 		var dir := Vector2.from_angle(i * 2.4 + world.x)
-		var distance := radius * (0.45 + 0.7 * fposmod(i * 0.37, 1.0))
+		var toss := fposmod(i * 0.37 + 0.11, 1.0)
+		var distance := radius * (0.3 + 1.35 * toss * toss)
 		var tip := _project(world + Eye.world(dir * distance * spread, sin(i * 7.3) * distance * t * 0.4))
 		if not tip.is_finite():
 			continue
 		var ray := at.direction_to(tip)
 		var tint := WHITE_HOT.lerp(HEAT, t)
-		_streak(tip - ray * 14.0 * px * (1.0 - t), tip, 1.4 * px, Color(tint, fade))
-		_glow(tip, 2.0 * px, Color(tint, fade))
+		var cool := fade * (0.45 + 0.55 * toss)
+		_streak(tip - ray * (6.0 + 26.0 * toss) * px * (1.0 - t), tip, (0.7 + 0.7 * toss) * px, Color(tint, cool))
+		if i % 3 == 0:
+			_glow(tip, 1.7 * px, Color(tint, cool))
 		if i % 4 == 0:
 			var fire := sin(PI * clampf((t - i * 0.009) * 1.65, 0.0, 1.0))
 			var center := at.lerp(tip, 0.54)
@@ -277,9 +425,10 @@ func _burst(world: Vector3, age: float, intercepted: bool) -> void:
 	var radius := 4.0 + 21.0 * (1.0 - fade * fade)
 	var heat := fade * fade
 	_glow(at, 24.0 * px, Color(tint, heat * 0.45))
+	_glow(at, 9.0 * px * heat, Color(spark_tint, heat))
 	var last := Vector2.INF
-	for i in 21:
-		var arm := Eye.world(Vector2.from_angle(TAU * i / 20.0)) * radius
+	for i in 33:
+		var arm := Eye.world(Vector2.from_angle(TAU * i / 32.0)) * radius
 		var point := _project(world + arm)
 		if point.is_finite():
 			_edge(point, at.direction_to(point) * maxf(1.2, px), Color(tint, heat * 0.9), last.is_finite())
@@ -321,15 +470,35 @@ func _ship(ship: Dictionary, boost: float, shield: float) -> void:
 	var spool := maxf(ship.get("spool", 0.0), smoothstep(0.0, 0.18, boost))
 	var tint := IRIS if ship.team == "red_keel" else ICE
 	var thrust := 0.45 + 0.55 * spool
+	var run := 0.0
+	if is_same(ship, _sim.player) and bool(_sim.helm.cruise):
+		run = 90.0 + 12.0 * sin(_clock * 23.0)
+	var charge := 0.0
+	if ship.has("ai"):
+		charge = float(ship.ai.get("charge", 0.0))
+	if charge > 0.0 and str(ship.class_id) == "reaver":
+		var eye := _project(pos + Eye.world(forward * bow, 1.0))
+		if eye.is_finite():
+			var beat := 0.85 + 0.15 * sin(_clock * 50.0)
+			_glow(eye, (8.0 + 34.0 * charge) * px, Color(HEAT, charge * 0.8 * beat))
+			_glow(eye, (2.0 + 9.0 * charge) * px, Color(WHITE_HOT, charge))
+			for i in 9:
+				var u := fposmod(_clock * 2.6 + i / 9.0, 1.0)
+				var ray := Vector2.from_angle(i * 2.4)
+				var out := eye + ray * (1.0 - u) * 44.0 * px
+				_streak(out + ray * 7.0 * px, out, 0.9 * px, Color(HEAT, u * charge))
 	var shapes := Silhouette.shapes_of(_sim.defs, ship.modules)
 	for seat in Silhouette.exhaust_seats(hull, shapes):
 		var nozzle := pos + Eye.world(Vector2(seat[0], seat[1]).rotated(ship.rot))
-		var back := Eye.world(forward) * (12.0 + 20.0 * spool + 40.0 * minf(boost, 1.0))
+		var bell := clampf(float(seat[2]) / 2.4, 0.4, 1.5)
+		var back := Eye.world(forward) * (12.0 + 30.0 * spool + 46.0 * minf(boost, 1.0) + run) * bell
 		var plume := _project(nozzle)
 		var tail := _project(nozzle - back)
-		_streak(tail, plume, 4.5 * px, Color(tint, thrust * 0.36))
-		_streak(tail, plume, 1.3 * px, Color(tint, thrust * 0.8))
-		_glow(plume, 8.0 * px, Color(tint, thrust * 0.58))
+		_streak(tail, plume, 6.4 * bell * px, Color(tint, thrust * 0.32))
+		_streak(tail, plume, 2.6 * bell * px, Color(tint, thrust * 0.7))
+		_streak(tail.lerp(plume, 0.4), plume, 1.3 * bell * px, Color(tint.lerp(Color.WHITE, 0.75), thrust))
+		_glow(plume, 11.0 * bell * px, Color(tint, thrust * 0.5))
+		_glow(plume, 4.0 * bell * px, Color(tint.lerp(Color.WHITE, 0.7), thrust * 0.8))
 	if shield > 0.0:
 		_shield(pos, ship.rot, bow + 9.0, px, shield)
 	var damage := 1.0 - smoothstep(0.14, 0.77, float(ship.hp) / maxf(1, ship.max_hp))

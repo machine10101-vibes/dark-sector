@@ -5,6 +5,10 @@ extends RefCounted
 ## shrinks every pixel. Scale touch targets back up to a real finger.
 
 
+## "touch" or "desk" pins the layout. Tests need it: a headless window has no size.
+static var pinned := ""
+
+
 static func view_per_window() -> float:
 	var window := Vector2(DisplayServer.window_get_size())
 	var view := Vector2(1280, 720)
@@ -26,6 +30,8 @@ static func finger() -> float:
 
 
 static func wants_touch() -> bool:
+	if pinned != "":
+		return pinned == "touch"
 	if OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios"):
 		return true
 	if DisplayServer.is_touchscreen_available():
