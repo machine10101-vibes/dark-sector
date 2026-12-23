@@ -163,5 +163,33 @@
       "radius": 6,
       "turn": -0.05
     }
+  },
+  "screen_projector": {
+    "id": "screen_projector",
+    "name": "Screen Projector",
+    "family": "defense",
+    "slot": "Plate",
+    "shape": "",
+    "blurb": "A standing field off the hull. It takes the hit first and comes back when the guns go quiet.",
+    "effects": {
+      "mass": 7,
+      "power_draw": 6,
+      "screen": 34,
+      "signature": 0.12
+    }
+  },
+  "ready_rack": {
+    "id": "ready_rack",
+    "name": "Ready Rack",
+    "family": "hangar",
+    "slot": "Hangar",
+    "shape": "",
+    "blurb": "Belts and chargers at every cradle. An armed boat is back out in half the time.",
+    "effects": {
+      "mass": 5,
+      "power_draw": 3,
+      "rearm": 0.5,
+      "signature": 0.02
+    }
   }
 }

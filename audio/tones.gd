@@ -33,6 +33,14 @@ func _ready() -> void:
 		"incoming": _sweep(820, 490, 0.4, 0.0),
 		"intercept": _sweep(510, 52, 0.19, 0.42),
 		"aegis": _sweep(180, 740, 0.36, 0.02),
+		"seeker": _sweep(300, 1180, 0.5, 0.38),
+		"flak": _sweep(240, 70, 0.3, 0.82),
+		"lance_charge": _sweep(90, 640, 1.5, 0.05),
+		"lance_fire": _sweep(1900, 60, 0.6, 0.3),
+		"screen_down": _sweep(980, 120, 0.42, 0.2),
+		"cruise": _sweep(60, 420, 1.3, 0.3),
+		"order": _tone(980.0, 0.06, 0.2, 1.4),
+		"ui": _tone(720.0, 0.05, 0.18, 1.4),
 		"boost": _sweep(76, 175, 0.65, 0.68),
 	}
 	ready_audio = true

@@ -302,6 +302,17 @@
       "module": "composite_belt",
       "seconds": 8.0,
       "cost": { "hull_resin": 1, "alloy_billet": 1 }
+    },
+    {
+      "id": "screen_projector",
+      "module": "screen_projector",
+      "seconds": 8.0,
+      "cost": { "circuit_lace": 1, "copper": 2, "gold": 1 }
+    },
+    {
+      "id": "ready_rack",
+      "module": "ready_rack",
+      "cost": { "aluminum": 2, "iron": 1 }
     }
   ],
   "forge": [
@@ -355,6 +366,30 @@
       "craft": "prospector",
       "seconds": 9.0,
       "cost": { "alloy_billet": 1, "copper": 2, "iron": 1 }
+    },
+    {
+      "id": "fighter",
+      "craft": "fighter",
+      "seconds": 11.0,
+      "cost": { "alloy_billet": 2, "circuit_lace": 1 }
+    },
+    {
+      "id": "picket",
+      "craft": "picket",
+      "seconds": 9.0,
+      "cost": { "alloy_billet": 1, "circuit_lace": 1, "copper": 1 }
+    },
+    {
+      "id": "maul",
+      "craft": "maul",
+      "seconds": 13.0,
+      "cost": { "alloy_billet": 2, "iron": 2, "hull_resin": 1 }
+    },
+    {
+      "id": "mender",
+      "craft": "mender",
+      "seconds": 11.0,
+      "cost": { "alloy_billet": 1, "hull_resin": 1, "copper": 1 }
     }
   ]
 }

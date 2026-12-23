@@ -1,0 +1,379 @@
+class_name Wing
+extends RefCounted
+
+## Standing orders for the armed boats. An order outlives the sortie: a boat
+## that runs short comes home, rearms, and goes back out under the same order.
+const ROLES := ["fighter", "picket", "maul", "mender"]
+const REARM := 5.0
+const LEASH := 950.0
+const POST := 620.0
+
+
+static func fresh() -> Dictionary:
+	return {"order": "escort", "target": "", "post": Vector2.ZERO}
+
+
+static func is_combat(def_id: String) -> bool:
+	return def_id in ROLES
+
+
+static func boats(sim) -> Array:
+	return sim.craft.filter(func(item): return is_combat(str(item.def_id)))
+
+
+static func flying(sim) -> Array:
+	return boats(sim).filter(func(item): return str(item.state) not in ["docked", "lost"])
+
+
+static func command(sim, order: String, target_id := "") -> String:
+	if not bool(sim.player.get("alive", false)):
+		return "dead"
+	match order:
+		"scramble":
+			if boats(sim).is_empty():
+				return _say(sim, "No armed boats aboard. The yard under the keel can lay one.", "none")
+			if str(sim.wing.order) == "recall":
+				sim.wing.order = "escort"
+			var sent := scramble(sim)
+			if sent == 0:
+				return _say(sim, "Every boat that can fly is already out.", "out")
+			_say(sim, "Wing away. %d %s off the rack." % [sent, "boat" if sent == 1 else "boats"])
+		"attack":
+			var foe = _foe_by_id(sim, target_id)
+			if foe == null and str(sim.focus.get("kind", "")) == "actor":
+				foe = _foe_by_id(sim, str(sim.focus.id))
+			if foe == null:
+				foe = sim.nearest_hostile(sim.player.pos, 1500.0)
+			if foe == null:
+				return _say(sim, "No target for the wing. Lock a contact first.", "none")
+			if boats(sim).is_empty():
+				return _say(sim, "No armed boats aboard to send.", "none")
+			sim.wing.order = "attack"
+			sim.wing.target = str(foe.id)
+			scramble(sim)
+			_say(sim, "Wing: attack %s." % foe.name)
+		"escort":
+			sim.wing.order = "escort"
+			sim.wing.target = ""
+			_say(sim, "Wing: form on the keel.")
+		"hold":
+			sim.wing.order = "hold"
+			sim.wing.target = ""
+			sim.wing.post = sim.player.pos
+			_say(sim, "Wing: hold this ground.")
+		"recall":
+			sim.wing.order = "recall"
+			sim.wing.target = ""
+			var back := 0
+			for item in sim.craft:
+				if str(item.state) not in ["docked", "lost", "returning"]:
+					item.state = "returning"
+					back += 1
+				item.sortie = false
+			_say(sim, "All boats home. %d turning for the rack." % back if back > 0 else "Nothing is out.")
+		_:
+			return "missing"
+	sim.sfx("order")
+	return ""
+
+
+static func scramble(sim) -> int:
+	var sent := 0
+	for item in boats(sim):
+		if ready(item):
+			launch(sim, item)
+			sent += 1
+	if sent > 0:
+		sim.sfx("launch")
+	return sent
+
+
+static func ready(item: Dictionary) -> bool:
+	return str(item.state) == "docked" and float(item.get("rearm", 0.0)) <= 0.0
+
+
+static func launch(sim, item: Dictionary) -> void:
+	CraftOrders._depart(sim, item, "")
+	# Throats alternate sides so a scramble fans out instead of stacking.
+	var side := 1.0 if flying(sim).size() % 2 == 0 else -1.0
+	var beam: Vector2 = Vector2.from_angle(float(sim.player.rot)).orthogonal() * side
+	item.pos += beam * 14.0
+	item.vel = sim.player.vel + beam * 70.0 + Vector2.from_angle(float(sim.player.rot)) * 90.0
+	item.state = "escort"
+	item.sortie = true
+	item.ammo = 2
+	item.leg = "run"
+	item.leg_t = 0.0
+
+
+## The deck crew: mend, recharge, and send a boat straight back out.
+static func rack(sim, item: Dictionary, dt: float) -> void:
+	item.hp = minf(float(item.max_hp), float(item.hp) + float(item.max_hp) * 0.09 * dt)
+	if float(item.get("rearm", 0.0)) <= 0.0:
+		return
+	item.rearm = maxf(0.0, float(item.rearm) - dt)
+	if float(item.rearm) <= 0.0 and bool(item.get("sortie", false)) and str(sim.wing.order) != "recall" and bool(sim.player.alive):
+		launch(sim, item)
+		sim.sfx("launch")
+
+
+static func dock(sim, item: Dictionary) -> void:
+	var quick := float(Fit.stats(sim.defs, sim.player).get("rearm", 0.0))
+	item.rearm = REARM * clampf(1.0 - quick, 0.25, 1.0)
+	item.beam = ""
+
+
+static func step(sim, item: Dictionary, dt: float) -> void:
+	item.beam = ""
+	if str(item.state) == "returning":
+		_home(sim, item, dt)
+		return
+	match str(item.def_id):
+		"fighter":
+			_fighter(sim, item, dt)
+		"picket":
+			_picket(sim, item, dt)
+		"maul":
+			_maul(sim, item, dt)
+		"mender":
+			_mender(sim, item, dt)
+
+
+static func settle(sim) -> void:
+	if str(sim.wing.order) != "attack":
+		return
+	if _foe_by_id(sim, str(sim.wing.target)) != null:
+		return
+	sim.wing.order = "escort"
+	sim.wing.target = ""
+	sim.say("Target is down. The wing forms on the keel.")
+
+
+static func foe_for(sim, item: Dictionary):
+	match str(sim.wing.order):
+		"attack":
+			var marked = _foe_by_id(sim, str(sim.wing.target))
+			if marked != null:
+				return marked
+		"hold":
+			return _near(sim, item.pos, sim.wing.post, POST)
+	return _near(sim, item.pos, sim.player.pos, LEASH)
+
+
+static func _near(sim, from: Vector2, center: Vector2, reach: float):
+	var best = null
+	var close := INF
+	for actor in sim.actors:
+		if not hostile(sim, actor) or center.distance_to(actor.pos) > reach:
+			continue
+		var gap: float = from.distance_to(actor.pos)
+		if gap < close:
+			close = gap
+			best = actor
+	return best
+
+
+static func hostile(sim, actor: Dictionary) -> bool:
+	if not bool(actor.alive) or str(actor.team) in ["captain", "pilot"]:
+		return false
+	return str(actor.team) != "vellum_compact" or sim.pdo_alert or float(sim.heat.get("vellum_compact", 0.0)) >= 40.0
+
+
+static func _foe_by_id(sim, id: String):
+	if id == "":
+		return null
+	for actor in sim.actors:
+		if str(actor.id) == id and bool(actor.alive) and str(actor.team) not in ["captain", "pilot"]:
+			return actor
+	return null
+
+
+static func _fighter(sim, item: Dictionary, dt: float) -> void:
+	var foe = foe_for(sim, item)
+	if foe == null:
+		_station(sim, item, dt)
+		return
+	var gun: Dictionary = item.gun
+	var offset: Vector2 = foe.pos - item.pos
+	var dist := offset.length()
+	item.leg_t = maxf(0.0, float(item.get("leg_t", 0.0)) - dt)
+	if str(item.get("leg", "run")) == "break":
+		# Overfly, open the range on a wide arc, then come round again.
+		_nose(item, float(item.get("leg_rot", item.rot)), float(item.speed) * 1.12, dt, 3.4)
+		if float(item.leg_t) <= 0.0:
+			item.leg = "run"
+		return
+	var lead: Vector2 = offset + (foe.vel - item.vel) * minf(dist / float(gun.speed), 0.7)
+	_nose(item, lead.angle(), float(item.speed) + clampf(foe.vel.length() * 0.6, 0.0, 160.0), dt, 4.2)
+	if dist < float(gun.range) and absf(wrapf(lead.angle() - float(item.rot), -PI, PI)) < 0.3:
+		sim.try_fire(item, gun)
+	if dist < 74.0 + float(Fit.stats(sim.defs, foe).hit_radius):
+		var hand := 1.0 if int(sim.time * 3.0) % 2 == 0 else -1.0
+		item.leg = "break"
+		item.leg_t = 1.05
+		item.leg_rot = offset.angle() + hand * 0.95
+
+
+static func _picket(sim, item: Dictionary, dt: float) -> void:
+	var ship: Dictionary = sim.player
+	var threat := Vector2.INF
+	var missile: Dictionary = sim.salvo.nearest_seeker(item.pos, 420.0, "captain")
+	var foe = foe_for(sim, item)
+	if not missile.is_empty():
+		threat = missile.pos
+	elif foe != null:
+		threat = foe.pos
+	if not threat.is_finite():
+		_station(sim, item, dt)
+	elif str(sim.wing.order) == "attack" and foe != null:
+		_hover(item, foe.pos + (item.pos - foe.pos).normalized().rotated(0.35) * 150.0, foe.vel, dt, (foe.pos - item.pos).angle())
+	else:
+		var slot := _index(sim, item)
+		var spread := (float(slot) - 0.5) * 0.7 if slot > 0 else 0.0
+		var anchor: Vector2 = sim.wing.post if str(sim.wing.order) == "hold" else ship.pos
+		var line: Vector2 = (threat - anchor).normalized().rotated(spread)
+		_hover(item, anchor + line * 96.0, ship.vel if anchor == ship.pos else Vector2.ZERO, dt, (threat - item.pos).angle())
+	if float(item.fire_cd) > 0.0:
+		return
+	if not missile.is_empty() and item.pos.distance_to(missile.pos) < 270.0:
+		sim.salvo.shoot_down(sim, missile, item.pos)
+		_spend(item, 0.55)
+		return
+	if sim.salvo.thin(sim, item.pos, 300.0):
+		_spend(item, 0.55)
+		return
+	if foe != null and item.pos.distance_to(foe.pos) < float(item.gun.range):
+		var lead: Vector2 = foe.pos - item.pos + (foe.vel - item.vel) * minf(item.pos.distance_to(foe.pos) / float(item.gun.speed), 0.6)
+		sim.try_fire(item, item.gun, lead.normalized())
+
+
+static func _maul(sim, item: Dictionary, dt: float) -> void:
+	var foe = foe_for(sim, item)
+	# Torpedoes are for hulls. She will not spend one on a drone unasked.
+	if foe != null and str(sim.wing.order) != "attack" and float(foe.max_hp) < 30.0:
+		foe = null
+	if foe == null:
+		_station(sim, item, dt)
+		return
+	var offset: Vector2 = foe.pos - item.pos
+	var dist := offset.length()
+	if dist > 250.0:
+		_nose(item, offset.angle(), float(item.speed), dt, 2.2)
+	else:
+		_nose(item, offset.angle() + 1.9, float(item.speed), dt, 2.2)
+	if float(item.fire_cd) <= 0.0 and dist < 540.0 and absf(wrapf(offset.angle() - float(item.rot), -PI, PI)) < 0.5:
+		sim.salvo.launch_seeker(sim, item, str(foe.id), {"kind": "torpedo", "damage": 26.0, "speed": 330.0, "turn": 1.9, "ttl": 4.0})
+		item.ammo = int(item.get("ammo", 2)) - 1
+		_spend(item, 1.1)
+		if int(item.ammo) <= 0:
+			item.state = "returning"
+
+
+static func _mender(sim, item: Dictionary, dt: float) -> void:
+	_station(sim, item, dt)
+	var ship: Dictionary = sim.player
+	if bool(ship.alive) and float(ship.hp) < float(ship.max_hp) and float(ship.hurt_cd) <= 0.0 and item.pos.distance_to(ship.pos) < 190.0:
+		ship.hp = minf(float(ship.max_hp), float(ship.hp) + 1.8 * dt)
+		item.beam = "keel"
+		return
+	for other in sim.craft:
+		if str(other.uid) == str(item.uid) or str(other.state) in ["docked", "lost"]:
+			continue
+		if float(other.hp) < float(other.max_hp) and item.pos.distance_to(other.pos) < 260.0:
+			other.hp = minf(float(other.max_hp), float(other.hp) + 3.0 * dt)
+			item.beam = str(other.uid)
+			return
+
+
+static func _spend(item: Dictionary, wait: float) -> void:
+	item.fire_cd = wait
+	item.flash = 1.0
+	item.recoil = 1.0
+
+
+static func _index(sim, item: Dictionary) -> int:
+	var at := 0
+	for other in flying(sim):
+		if str(other.uid) == str(item.uid):
+			return at
+		at += 1
+	return at
+
+
+## A wide vee off the quarters; menders tuck in close against the flank.
+static func slot_of(sim, item: Dictionary) -> Vector2:
+	var index := _index(sim, item)
+	var side := -1.0 if index % 2 == 0 else 1.0
+	var row := float(index / 2)
+	var keel := float(sim.defs.ships[sim.player.class_id].radius)
+	if str(item.def_id) == "mender":
+		return Vector2(-8.0, side * (keel + 46.0 + row * 16.0))
+	return Vector2(6.0 - row * 46.0, side * (keel + 58.0 + row * 34.0))
+
+
+static func _station(sim, item: Dictionary, dt: float) -> void:
+	if str(sim.wing.order) == "hold":
+		var angle: float = sim.time * 0.8 + float(_index(sim, item)) * 1.7
+		var at: Vector2 = sim.wing.post + Vector2.from_angle(angle) * 130.0
+		_hover(item, at, Vector2.from_angle(angle).orthogonal() * 104.0, dt, angle + PI * 0.5)
+		return
+	var ship: Dictionary = sim.player
+	_hover(item, ship.pos + slot_of(sim, item).rotated(float(ship.rot)), ship.vel, dt, float(ship.rot))
+
+
+static func _home(sim, item: Dictionary, dt: float) -> void:
+	var ship: Dictionary = sim.player
+	if not bool(ship.alive):
+		_hover(item, ship.pos + Vector2(80, 0).rotated(sim.time * 0.4), ship.vel, dt, float(item.rot))
+		return
+	var gap: Vector2 = ship.pos - item.pos
+	var pace := 70.0 if float(item.battery) <= 0.0 else float(item.speed) * 1.1
+	item.vel = item.vel.move_toward(ship.vel + gap.limit_length(pace), 720.0 * dt)
+	item.pos += item.vel * dt
+	_swing(item, gap.angle(), 4.0, dt)
+	if gap.length() < 48.0:
+		CraftOrders._dock(sim, item)
+		sim.sfx("dock")
+
+
+## Nose-led flight: the boat goes where it points, so turns are arcs.
+static func _nose(item: Dictionary, heading: float, speed: float, dt: float, turn: float) -> void:
+	_swing(item, heading, turn, dt)
+	item.vel = item.vel.move_toward(Vector2.from_angle(float(item.rot)) * speed, speed * 2.6 * dt)
+	item.pos += item.vel * dt
+
+
+## Station keeping: thrusters hold a moving point and the nose is free.
+static func _hover(item: Dictionary, at: Vector2, drift: Vector2, dt: float, facing: float) -> void:
+	var gap: Vector2 = at - item.pos
+	var wanted: Vector2 = drift + (gap * 2.4).limit_length(float(item.speed))
+	item.vel = item.vel.move_toward(wanted, float(item.speed) * 2.4 * dt + drift.length() * dt)
+	item.pos += item.vel * dt
+	_swing(item, gap.angle() if gap.length() > 120.0 else facing, 4.2, dt)
+
+
+static func _swing(item: Dictionary, heading: float, turn: float, dt: float) -> void:
+	var off := wrapf(heading - float(item.rot), -PI, PI)
+	var move := clampf(off, -turn * dt, turn * dt)
+	item.rot = float(item.rot) + move
+	item.yaw = move / maxf(dt, 0.0001)
+
+
+static func out(wing: Dictionary) -> Dictionary:
+	return {"order": wing.order, "target": wing.target, "post": Serde.vec_out(wing.post)}
+
+
+static func restore(raw) -> Dictionary:
+	var wing := fresh()
+	if typeof(raw) != TYPE_DICTIONARY or raw.is_empty():
+		return wing
+	if str(raw.get("order", "")) in ["escort", "attack", "hold", "recall"]:
+		wing.order = str(raw.order)
+	wing.target = str(raw.get("target", ""))
+	wing.post = Serde.vec_in(raw.get("post", []))
+	return wing
+
+
+static func _say(sim, line: String, code := "") -> String:
+	sim.say(line)
+	return code

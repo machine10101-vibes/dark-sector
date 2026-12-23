@@ -559,6 +559,166 @@ def prospector():
             )
 
 
+def reaver():
+    # A breaker's gunship: split prow around one keel gun, plate hung like ribs.
+    engine(-34, 0, 0, 4.1, scarlet, hot)
+    hull([(-28, 7, 3), (-19, 10.5, 5), (4, 9.5, 5), (18, 6, 3.6), (27, 4, 2.2)], dark)
+    belt(-22, 11, 11.4, 4.7, 3, "44", scarlet)
+    for s in sides:
+        engine(-30, 11.5 * s, 0, 2.7, steel, hot)
+        hull([(-24, 3, 2.4), (-17, 4.2, 3.4), (-2, 4, 3.4), (12, 2, 1.8)], black, 12 * s)
+        # Forward claws leave the coil of the main gun open between them.
+        wing(s, [(6, 5), (3, 15), (19, 17), (41, 9.5), (45, 6), (27, 7)], -1.5, 3.4, dark)
+        wing(s, [(8, 7), (6, 14), (19, 15.6), (38, 9), (28, 7.8)], 1.5, 1.1, scarlet)
+        wing(s, [(13, 8), (12, 14), (15, 14.6), (16, 8)], 2.5, 0.16, white)
+        wing(s, [(18, 8), (17.6, 14), (19.2, 14.1), (20, 8)], 2.5, 0.16, white)
+        for i in range(5):
+            x = -20 + i * 5.4
+            wing(s, [(x, 9), (x - 5, 21 - i * 0.9), (x - 1.6, 21 - i * 0.9), (x + 3.4, 9)], 1.1, 1.5, steel)
+            wing(
+                s,
+                [(x - 3.4, 17 - i * 0.7), (x - 5, 21 - i * 0.9), (x - 1.6, 21 - i * 0.9), (x, 17 - i * 0.7)],
+                2.55,
+                0.3,
+                scarlet,
+            )
+        machinery(-8, 6.4 * s, 5, 20, 2.6)
+        nav(-18, 19 * s, 2.7)
+        nav(36, 9 * s, 2.7)
+        vent(-9, 11.8 * s, 3.5, 7, 3, 8)
+        tube((24, 8.6 * s, 0.4), (49, 7.4 * s, 0.4), 0.5, silver, 0.2)
+    tube((8, 0, 0.4), (40, 0, 0.4), 2.1, black, 1.1)
+    for i in range(6):
+        tube((14 + i * 4.2, 0, 0.4), (16 + i * 4.2, 0, 0.4), 2.9 - i * 0.14, brass if i % 2 else steel)
+        tube((16.4 + i * 4.2, 0, 0.4), (16.9 + i * 4.2, 0, 0.4), 2.5 - i * 0.14, hot)
+    hull([(-23, 3.4, 2), (-12, 5, 2.5), (6, 4.4, 2.3), (16, 1.6, 0.8, -1)], scarlet, 0, 4)
+    bridge(-7, 6, 0.86, "44", scarlet)
+    hatch(6, 0, 6, 2.3, black)
+    disc(6, 0, 6.5, 1.15, 0.6, hot, 0.8)
+    stamp("44", 25, -10.8, 2.6, 2.7, decal)
+
+
+def brood():
+    # A gutted ore barge. Two rows of open launch cells feed off one spine.
+    hull([(-46, 13, 5), (-36, 19, 7), (22, 18, 7), (39, 11, 5), (52, 4, 2)], dark)
+    belt(-36, 24, 21, 7, 4, "02", scarlet)
+    for y in (-14, -5, 5, 14):
+        engine(-51, y, 0, 3.7, scarlet, hot)
+        machinery(-39, y, 6.4, 6, 5)
+    for s in sides:
+        hull([(-42, 4, 4), (-33, 6, 6), (16, 6, 6), (31, 3, 3)], steel, 25 * s)
+        for i in range(5):
+            x = -29 + i * 10.6
+            block(x, 13.4 * s, 6.6, 9.6, 12.6, 3, black, 0.3)
+            block(x, 13.4 * s, 8.02, 6.6, 9.4, 0.4, hot)
+            block(x, 13.4 * s, 8.2, 6.1, 8.8, 0.3, black)
+            for j in range(4):
+                block(x - 2.3 + j * 1.55, 13.4 * s, 8.42, 0.36, 9, 0.24, steel)
+            for j in sides:
+                block(x + 4.1 * j, 13.4 * s, 8.4, 1.2, 12.4, 1.3, armor if i != 2 else scarlet, 0.3)
+                block(x, (13.4 + 5.5 * j) * s, 8.3, 7, 1.2, 1.1, silver)
+            tile(x, 26 * s, 6.1, 10, 5, scarlet if i in (1, 4) else armor, 0.6)
+            vent(x, 26 * s, 6.16, 5.4, 2.4, 8)
+            # Cradle arms reaching past the flank.
+            wing(s, [(x - 2, 29), (x - 5, 37), (x - 2.4, 37), (x + 2, 29)], 0, 2.2, dark)
+            wing(s, [(x - 4, 34), (x - 5, 37), (x - 2.4, 37), (x - 1, 34)], 1.6, 0.4, brass)
+        nav(-38, 27 * s, 6)
+        nav(24, 25 * s, 6)
+        wing(s, [(22, 9), (21, 23), (33, 21), (60, 9), (58, 5), (36, 6)], -2, 4.6, dark)
+        wing(s, [(25, 11), (24, 21), (32, 19.5), (54, 9), (40, 8)], 2.2, 1.2, scarlet)
+        for i in range(3):
+            tube((36 + i * 4, (15 - i * 2) * s, 3), (47 + i * 4, (14 - i * 2) * s, 3), 0.7, black, 0.4)
+    block(-7, 0, 7.6, 64, 7.4, 3.6, steel)
+    machinery(-10, 0, 9.4, 40, 5.6)
+    for i in range(5):
+        hatch(-30 + i * 9, 0, 9.4, 2.7, brass if i % 2 else dark)
+        disc(-30 + i * 9, 0, 9.9, 1.2, 0.6, hot, 0.8)
+    hull([(8, 5, 2), (15, 8, 4), (30, 7, 3.4), (43, 2.6, 1, -2)], armor, 0, 6)
+    bridge(18, 9.6, 1.3, "02", scarlet)
+    stamp("02", 39, 0, 7.2, 4, decal)
+
+
+def mite():
+    # Three fused engine stubs and a cutting bar; no crew space at all.
+    engine(-13, 0, 0, 3.4, dark, hot)
+    hull([(-9, 4, 3), (-3, 6, 4), (6, 4, 3), (14, 1.6, 1.2)], scarlet)
+    for s in sides:
+        engine(-11, 7 * s, 0, 2, steel, hot)
+        wing(s, [(-7, 3), (-10, 12), (-2, 13), (17, 10), (21, 7), (6, 7), (4, 3)], 0, 1.8, dark)
+        wing(s, [(-5, 6), (-7, 11.4), (-2, 12), (12, 9.6), (4, 8)], 1.2, 0.6, scarlet)
+        tube((8, 9 * s, 0.4), (24, 8 * s, 0.4), 0.55, silver, 0.1)
+        nav(-6, 11 * s, 1.7)
+    hatch(0, 0, 4, 3, black)
+    disc(0, 0, 4.5, 1.7, 1, hot, 1.2)
+    vent(-5, 0, 3.8, 3, 3.6, 5)
+
+
+def picket():
+    # A collar of short barrels around a tracking dome.
+    engine(-15, 0, 0, 3, sage)
+    hull([(-10, 5, 3), (-4, 8, 4.6), (6, 8, 4.6), (12, 5, 3)], white)
+    for s in sides:
+        hull([(-9, 2, 2), (-4, 3.4, 3.2), (6, 3.4, 3.2), (11, 2, 2)], navy, 9.4 * s)
+        tile(1, 9.4 * s, 3.4, 9, 3.4, white, 0.5)
+        for i in range(3):
+            tube((9, (7.8 + i * 1.6) * s, 0.6), (19, (7.8 + i * 1.6) * s, 0.6), 0.55, black, 0.36)
+        tube((14, 7 * s, 0.6), (14, 12.4 * s, 0.6), 0.9, steel)
+        wing(s, [(-7, 10), (-13, 17), (-8, 17), (2, 11)], 0, 1.3, sage)
+        nav(-10, 16 * s, 0.8)
+    hatch(1, 0, 4.6, 5, navy)
+    for i in range(6):
+        disc(1, 0, 5.1 + i * 0.4, (8 - i) ** 0.5 * 1.35, 0.42, glass, (7 - i) ** 0.5 * 1.35)
+    vent(-7, 0, 4.4, 3, 4.6, 6)
+    tube((-5, 4, 4), (-7, 5, 12), 0.3, silver, 0.1)
+    stamp("PK", 8.6, 0, 4.7, 2, dark)
+
+
+def maul():
+    # Two torpedoes with just enough boat between them to carry the pair.
+    engine(-23, 0, 0, 3.6, orange, hot)
+    hull([(-17, 5, 3), (-8, 7, 5), (8, 6, 4.4), (17, 2.4, 1.6)], steel)
+    belt(-13, 6, 8, 3.6, 2, "21", orange)
+    for s in sides:
+        engine(-19, 7 * s, 0, 2, dark, hot)
+        wing(s, [(-12, 5), (-17, 18), (-7, 19), (9, 8)], -0.4, 2.2, dark)
+        wing(s, [(-9, 7), (-13, 17), (-8, 17.4), (5, 8)], 1, 0.6, silver)
+        tube((-12, 12.5 * s, -1.4), (17, 12.5 * s, -1.4), 2.9, white)
+        tube((17, 12.5 * s, -1.4), (22, 12.5 * s, -1.4), 2.9, orange, 1.1)
+        tube((-14, 12.5 * s, -1.4), (-12, 12.5 * s, -1.4), 2.2, black)
+        for x in (-8, 0, 8, 14):
+            tube((x, 12.5 * s, -1.4), (x + 1, 12.5 * s, -1.4), 3.1, black)
+        block(-3, 12.5 * s, 1.8, 6, 2.2, 0.9, steel)
+        nav(-14, 17 * s, 1.2)
+    canopy(4, 0, 4.4, 9, 4, dark)
+    machinery(-8, 0, 4.8, 9, 6)
+    stamp("21", -1, 0, 5.1, 2.2, decal)
+
+
+def mender():
+    # A folded pair of welding arms on a tank of hull foam.
+    engine(-17, 0, 0, 3, white)
+    hull([(-12, 5, 3), (-6, 8, 5), (5, 8, 5), (10, 5, 3)], white)
+    for s in sides:
+        tube((-11, 9.4 * s, 0), (6, 9.4 * s, 0), 3.4, sage)
+        for x in (-9, -3, 3):
+            tube((x, 9.4 * s, 0), (x + 1, 9.4 * s, 0), 3.62, silver)
+        hatch(5, 6 * s, 4.6, 1.8, brass)
+        tube((5, 6 * s, 5), (15, 11 * s, 6), 0.95, gold)
+        disc(15, 11 * s, 5.2, 1.4, 1.6, dark)
+        tube((15, 11 * s, 6), (24, 4 * s, 2), 0.7, gold, 0.4)
+        tube((24, 4 * s, 2), (27, 3 * s, 1), 0.44, blue, 0.16)
+        nav(-9, 11 * s, 3.2)
+    for i in range(3):
+        tile(-7 + i * 4, 0, 5.1, 3.9, 7, white if i != 1 else sage, 0.5)
+    # Service cross.
+    block(1, 0, 5.4, 6, 1.7, 0.4, mint)
+    block(1, 0, 5.4, 1.7, 6, 0.4, mint)
+    canopy(9, 0, 3, 4, 4, sage)
+    block(12, 0, 0, 2, 6, 3, dark)
+    for i in range(4):
+        block(13.1, i * 1.4 - 2.1, 0.8, 0.3, 0.9, 0.4, blue)
+
+
 models = {
     "vesper": (vesper, 1),
     "anvil": (anvil, 1),
@@ -575,4 +735,10 @@ models = {
     "fighter": (fighter, 0.42),
     "pathfinder": (pathfinder, 0.44),
     "prospector": (prospector, 0.34),
+    "reaver": (reaver, 1),
+    "brood": (brood, 1),
+    "mite": (mite, 0.42),
+    "picket": (picket, 0.4),
+    "maul": (maul, 0.44),
+    "mender": (mender, 0.38),
 }

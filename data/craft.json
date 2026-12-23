@@ -82,5 +82,45 @@
     "hp": 20,
     "work": 1.6,
     "radius": 8
+  },
+  "picket": {
+    "id": "picket",
+    "name": "Picket",
+    "job": "Point defence. She stands between the keel and the threat, and shoots missiles out of the dark.",
+    "speed": 330,
+    "battery": 110,
+    "drain": 2.6,
+    "hp": 26,
+    "work": 0,
+    "radius": 8,
+    "gun": {
+      "damage": 3,
+      "cooldown": 0.24,
+      "speed": 820,
+      "range": 280,
+      "ttl": 0.5
+    }
+  },
+  "maul": {
+    "id": "maul",
+    "name": "Maul",
+    "job": "A torpedo boat. Two heavy rounds a sortie, then home to reload. Slow, and worth an escort.",
+    "speed": 235,
+    "battery": 80,
+    "drain": 2.8,
+    "hp": 40,
+    "work": 0,
+    "radius": 10
+  },
+  "mender": {
+    "id": "mender",
+    "name": "Mender",
+    "job": "A repair tug. She holds on the flank and welds the keel, or whichever boat is hurt.",
+    "speed": 280,
+    "battery": 120,
+    "drain": 2.2,
+    "hp": 30,
+    "work": 0,
+    "radius": 9
   }
 }

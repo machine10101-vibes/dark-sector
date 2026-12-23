@@ -43,9 +43,21 @@ static func launch(sim, def_id: String) -> String:
 			sim.sfx("launch")
 			return ""
 		"fighter":
-			_depart(sim, craft, "")
-			craft.state = "escort"
+			if not Wing.ready(craft):
+				return "%s is rearming. %d s." % [craft.name, int(ceil(float(craft.get("rearm", 0.0))))]
+			if str(sim.wing.order) == "recall":
+				sim.wing.order = "escort"
+			Wing.launch(sim, craft)
 			sim.say("Fighter clear of the throat.")
+			sim.sfx("launch")
+			return ""
+		"picket", "maul", "mender":
+			if not Wing.ready(craft):
+				return "%s is rearming. %d s." % [craft.name, int(ceil(float(craft.get("rearm", 0.0))))]
+			if str(sim.wing.order) == "recall":
+				sim.wing.order = "escort"
+			Wing.launch(sim, craft)
+			sim.say("%s clear of the throat." % craft.name)
 			sim.sfx("launch")
 			return ""
 		"away_shuttle":
@@ -117,12 +129,16 @@ static func recall(sim, uid: String) -> void:
 			var errand := _errand(str(craft.def_id))
 			var finished := " The job is already done." if bool(craft.did_job) else " It had not finished."
 			craft.state = "returning"
+			craft.sortie = false
 			sim.say("%s recalled off %s.%s" % [craft.name, errand, finished])
 			return
 
 
 static func step(sim, craft, dt: float) -> void:
-	if str(craft.state) == "docked" or str(craft.state) == "lost":
+	if str(craft.state) == "docked":
+		Wing.rack(sim, craft, dt)
+		return
+	if str(craft.state) == "lost":
 		return
 	craft.fire_cd = maxf(0.0, float(craft.fire_cd) - dt)
 	craft.battery = maxf(0.0, float(craft.battery) - float(craft.drain) * dt)
@@ -138,15 +154,15 @@ static func step(sim, craft, dt: float) -> void:
 			_step_tender(sim, craft, dt)
 		"away_shuttle":
 			_step_shuttle(sim, craft, dt)
-		"fighter":
-			_step_fighter(sim, craft, dt)
+		"fighter", "picket", "maul", "mender":
+			Wing.step(sim, craft, dt)
 		"pathfinder":
 			_step_pathfinder(sim, craft, dt)
 		"prospector":
 			_step_prospector(sim, craft, dt)
 	var moving := float(craft.vel.length()) > 18.0 and str(craft.state) != "docked"
 	craft.thrusting = moving
-	sim._pose(craft, dt, 0.0, 0.0, moving, false)
+	sim._pose(craft, dt, float(craft.get("yaw", 0.0)), 0.0, moving, false)
 	if float(craft.hp) <= 0.0 and str(craft.state) != "lost":
 		craft.state = "lost"
 		craft.hp = 0.0
@@ -323,21 +339,6 @@ static func _step_prospector(sim, craft, dt: float) -> void:
 		_return_home(sim, craft, dt)
 
 
-static func _step_fighter(sim, craft, dt: float) -> void:
-	if str(craft.state) == "returning" or float(craft.battery) <= 8.0:
-		craft.state = "returning"
-		_return_home(sim, craft, dt)
-		return
-	var hostile = sim.nearest_hostile(craft.pos, 1100.0)
-	if hostile == null:
-		var aim = sim.player.pos + Vector2.from_angle(sim.time * 1.15) * 160.0
-		_fly_toward(craft, aim, dt, float(craft.speed))
-		return
-	var dist = _fly_toward(craft, hostile.pos, dt, float(craft.speed))
-	if dist < float(craft.gun.range) and _facing(craft, hostile.pos) < 0.45:
-		sim.try_fire(craft, craft.gun)
-
-
 static func _return_home(sim, craft, dt: float) -> void:
 	if not sim.player.alive:
 		_fly_toward(craft, sim.player.pos, dt, float(craft.speed))
@@ -354,6 +355,8 @@ static func _return_home(sim, craft, dt: float) -> void:
 
 static func _dock(sim, craft) -> void:
 	craft.state = "docked"
+	if Wing.is_combat(str(craft.def_id)):
+		Wing.dock(sim, craft)
 	craft.battery = float(craft.max_battery)
 	craft.vel = Vector2.ZERO
 	craft.pos = sim.player.pos
@@ -382,7 +385,7 @@ static func _fly_toward(craft, target: Vector2, dt: float, speed: float) -> floa
 		craft.vel = Vector2.ZERO
 		return 0.0
 	var dir = to / dist
-	craft.rot = dir.angle()
+	Wing._swing(craft, dir.angle(), 5.0, dt)
 	var step = speed * dt
 	if step >= dist:
 		craft.pos = target
@@ -398,10 +401,6 @@ static func _orbit_point(planet, from: Vector2) -> Vector2:
 	if dir.length() < 1.0:
 		dir = Vector2.RIGHT
 	return planet.pos + dir.normalized() * (float(planet.radius) + 56.0)
-
-
-static func _facing(craft, target: Vector2) -> float:
-	return absf(wrapf((target - craft.pos).angle() - float(craft.rot), -PI, PI))
 
 
 static func _first_docked(sim, def_id: String):
@@ -547,8 +546,10 @@ static func _errand(def_id: String) -> String:
 			return "the wreck"
 		"away_shuttle":
 			return "the walk"
-		"fighter":
+		"fighter", "picket", "maul":
 			return "the fight"
+		"mender":
+			return "the mend"
 		"pathfinder":
 			return "the mark"
 		"prospector":

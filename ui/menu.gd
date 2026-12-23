@@ -2,6 +2,7 @@ extends CanvasLayer
 
 signal start_game(class_id: String)
 signal start_duel
+signal start_gauntlet(class_id: String)
 signal continue_game
 signal enter_world(payload: Dictionary)
 signal quit_game
@@ -105,6 +106,10 @@ func _ready() -> void:
 	var duel := ThemeKit.button("Quick duel")
 	duel.pressed.connect(func(): start_duel.emit())
 	_navigation(duel, "duel")
+	var gauntlet := ThemeKit.button("Gauntlet")
+	gauntlet.tooltip_text = "Five Red Keel waves with a full wing. Flies the keel shown on the right."
+	gauntlet.pressed.connect(func(): start_gauntlet.emit(stage.featured))
+	_navigation(gauntlet, "wing")
 	var fleet := ThemeKit.button("Fleet register")
 	fleet.pressed.connect(_show_register)
 	_navigation(fleet, "fleet")
@@ -909,6 +914,9 @@ class NavGlyph extends Control:
 			"fleet":
 				for offset in [Vector2.ZERO, Vector2(-8, 8), Vector2(8, 8)]:
 					draw_polyline(PackedVector2Array([offset + Vector2(-5, -1), offset + Vector2(0, -10), offset + Vector2(5, -1)]), col, 2, true)
+			"wing":
+				for i in 3:
+					draw_polyline(PackedVector2Array([Vector2(-9, 9 - i * 6), Vector2(0, 2 - i * 6), Vector2(9, 9 - i * 6)]), col, 1.8, true)
 			"chart":
 				var points := PackedVector2Array([Vector2(-9, 6), Vector2(0, -8), Vector2(9, 5), Vector2(-9, 6)])
 				draw_polyline(points, col, 1.4, true)
