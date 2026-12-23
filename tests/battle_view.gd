@@ -34,6 +34,8 @@ func tap(at: Vector2, touch := false) -> void:
 
 
 func _run() -> void:
+	if DisplayServer.get_name() == "headless" and root.size.x < 128:
+		root.size = Vector2i(1280, 720)
 	var main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
 	await process_frame
@@ -45,6 +47,12 @@ func _run() -> void:
 	var view = main.sector
 	var hud = main.hud
 	var bar = hud.battle
+	var screen_bounds := root.get_visible_rect()
+	for hull in [sim.player, sim.actors[0]]:
+		var deck := Vector3(hull.pos.x, 0, hull.pos.y)
+		var projected: Vector2 = view.cam.unproject_position(deck)
+		check(screen_bounds.grow(-40).has_point(projected), "Both duel ships start inside the camera frame")
+		check(view.cam.pick(projected, []).distance_to(hull.pos) < .1, "Targeting round-trips through the tilted camera")
 	check(game.duel and bar.visible and not hud.cluster.visible, "Clean duel HUD")
 	check(sim.focus.hp == sim.focus.max_hp, "Lock uses the duelist's actual armor")
 	check(game.write_save().begins_with("Duels"), "Practice cannot replace a save")
@@ -84,6 +92,9 @@ func _run() -> void:
 	await process_frame
 	check(view.cam.global_transform.is_equal_approx(last_eye) and sim.projectiles.is_empty(), "Final shot holds the camera and ends combat")
 	sim.time += 1.5
+	await process_frame
+	check(not hud.results.visible, "The blast has time to expose the wreck")
+	sim.time += 1.3
 	await process_frame
 	check(hud.results.visible and game.paused, "Duel ends")
 	main.start_duel()

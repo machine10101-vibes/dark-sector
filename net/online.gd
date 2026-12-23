@@ -199,7 +199,7 @@ func _load_config() -> void:
 		if typeof(parsed) == TYPE_DICTIONARY and str(parsed.get("api", "")) != "":
 			api_base = str(parsed.api).rstrip("/")
 	)
-	request.request("config.json")
+	request.request(str(JavaScriptBridge.eval("new URL('config.json', document.baseURI).href", true)))
 
 
 func _restore() -> void:

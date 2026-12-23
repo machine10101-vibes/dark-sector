@@ -28,10 +28,12 @@ float fbm(vec2 p) {
 void fragment() {
 	vec2 uv = UV * 2.0 - 1.0;
 	float r = length(uv);
-	float n = fbm(uv * 1.6 + vec2(seed * 2.0, age * 0.35));
-	float radius = 0.55 + n * 0.38;
-	float body = 1.0 - smoothstep(radius * 0.15, radius, r);
-	vec3 ash = mix(vec3(0.08, 0.065, 0.06), vec3(0.015, 0.012, 0.012), n);
-	ALBEDO = mix(ash, tint * 0.15, heat * 0.25);
-	ALPHA = clamp(body * mix(0.45, 0.78, 1.0 - heat) * smoothstep(0.08, 0.28, age) * (1.0 - smoothstep(0.55, 1.0, age)), 0.0, 0.8);
+	float n = fbm(uv * vec2(4.8, 2.4) + vec2(seed * 2., age * 1.9));
+	float detail = fbm(uv * 9.6 + n * 4. - age * 3.);
+	float radius = .21 + n * .52 + detail * .3;
+	float body = 1. - smoothstep(.31 * radius, radius, r);
+	vec3 soot = mix(vec3(.009,.013,.016), vec3(.15,.16,.17), n * detail);
+	float fire = smoothstep(.52, .87, detail + n * .24) * pow(heat, 3.);
+	ALBEDO = mix(soot, tint, fire);
+	ALPHA = body * smoothstep(.05, .26, age) * (1. - smoothstep(.61, 1., age)) * .95;
 }

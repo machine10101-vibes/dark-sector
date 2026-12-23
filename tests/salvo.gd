@@ -172,7 +172,7 @@ func _defense() -> void:
 	advance(sim, 0.3)
 	check(sim.player.vel.dot(Vector2.RIGHT.orthogonal()) > Fit.VMAX, "strafe dash breaks cruise speed")
 	advance(sim, 0.45)
-	check(sim.salvo.boost == 0 and sim.player.vel.length() > 300 and sim.player.vel.length() <= Fit.VMAX,
+	check(sim.salvo.boost == 0 and sim.player.vel.length() > Fit.VMAX * 0.9 and sim.player.vel.length() <= Fit.VMAX,
 		"dash transitions into normal drift")
 	sim.damage_unit(sim.player, 1000.0, "world")
 	sim.tick(0.01, {"attack": "arc", "target": foe.pos, "aegis": true, "boost": true})

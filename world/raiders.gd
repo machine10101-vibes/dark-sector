@@ -51,11 +51,9 @@ static func drift(sim, actor: Dictionary, dt: float) -> void:
 	actor.pos += actor.vel * dt
 
 
-static func _turn(actor: Dictionary, heading: float, rate: float, dt: float) -> float:
+static func _turn(sim, actor: Dictionary, heading: float, stats: Dictionary, dt: float) -> float:
 	var off := wrapf(heading - float(actor.rot), -PI, PI)
-	var move := clampf(off, -rate * dt, rate * dt)
-	actor.rot += move
-	return move / maxf(dt, 0.0001)
+	return sim._helm(actor, stats, off / (stats.turn * 0.24), dt)
 
 
 static func _mite(sim, actor: Dictionary, target: Dictionary, dt: float) -> void:
@@ -87,7 +85,7 @@ static func _mite(sim, actor: Dictionary, target: Dictionary, dt: float) -> void
 			ai.leg_t = 0.9 + 0.12 * float(int(ai.phase) % 4)
 			ai.hand = -float(ai.get("hand", 1.0))
 			ai.leg_rot = offset.angle() + float(ai.hand) * 0.85
-	var yaw := _turn(actor, heading, float(stats.turn), dt)
+	var yaw := _turn(sim, actor, heading, stats, dt)
 	actor.vel = actor.vel.move_toward(Vector2.from_angle(actor.rot) * speed, float(stats.accel) * dt)
 	actor.thrusting = true
 	sim._pose(actor, dt, yaw, 0.0, true, false)
@@ -117,7 +115,10 @@ static func _reaver(sim, actor: Dictionary, target: Dictionary, dt: float) -> vo
 		sim.try_fire(actor, gun)
 	# The bow is nearly locked while the gun charges. That is the opening.
 	var lead: Vector2 = offset + (target.vel - actor.vel) * minf(dist / float(gun.speed), 0.5)
-	var yaw := _turn(actor, lead.angle(), 0.16 if charging else float(stats.turn), dt)
+	if charging:
+		stats.turn = 0.16
+		actor.yaw_rate = clampf(actor.yaw_rate, -0.16, 0.16)
+	var yaw := _turn(sim, actor, lead.angle(), stats, dt)
 	var radial := offset.normalized()
 	var close := clampf((dist - 390.0) * 1.1, -110.0, 210.0)
 	var wanted: Vector2 = target.vel * 0.7 + radial * close + radial.orthogonal() * float(ai.hand) * 85.0
@@ -194,7 +195,7 @@ static func _brood(sim, actor: Dictionary, target: Dictionary, dt: float) -> voi
 		var lead: Vector2 = offset + (target.vel - actor.vel) * minf(dist / float(gun.speed), 0.6)
 		sim.try_fire(actor, gun, lead.normalized())
 	# A barge fights beam-on, keeping its long flank to the captain.
-	var yaw := _turn(actor, offset.angle() + 1.15 * float(ai.hand), float(stats.turn), dt)
+	var yaw := _turn(sim, actor, offset.angle() + 1.15 * float(ai.hand), stats, dt)
 	var radial := offset.normalized()
 	var wanted: Vector2 = target.vel * 0.5 + radial * clampf((dist - 540.0) * 0.6, -60.0, 170.0) + radial.orthogonal() * float(ai.hand) * -36.0
 	actor.vel = actor.vel.move_toward(wanted.limit_length(230.0), float(stats.accel) * dt)

@@ -21,17 +21,18 @@ func _ready() -> void:
 	menu.chart_changed.connect(_on_chart)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if Game.sim == null or Game.mode != "sector":
+		tones.engine(0.0, delta)
 		return
-	if tones != null and tones.has_method("play"):
-		var thrusting: bool = Game.sim.player.thrusting and Game.sim.player.alive and not Game.paused
-		if thrusting and not bool(get_meta("was_thrust", false)):
-			tones.play("thrust")
-		set_meta("was_thrust", thrusting)
-		for name in Game.sim.sfx_queue:
-			tones.play(str(name))
-		Game.sim.sfx_queue.clear()
+	var ship: Dictionary = Game.sim.player
+	var power := 0.0
+	if ship.alive and not Game.paused:
+		power = 0.1 + 0.66 * float(ship.spool) + 0.24 * minf(1, ship.vel.length() / Fit.VMAX)
+	tones.engine(power, delta)
+	for cue in Game.sim.sfx_queue:
+		tones.play(str(cue))
+	Game.sim.sfx_queue.clear()
 
 
 func _on_start(class_id: String) -> void:

@@ -73,10 +73,19 @@ func _process(delta: float) -> void:
 		# Hold the last framing and result, but let the hull flare and cool.
 		Game.sim.time += delta
 		Game.sim.salvo.cool(delta)
-		Game.sim.player.hurt_cd = maxf(0, Game.sim.player.hurt_cd - delta)
+		for hull in [Game.sim.player] + Game.sim.actors:
+			hull.hurt_cd = maxf(0, hull.hurt_cd - delta)
+			hull.flash = maxf(0, hull.flash - delta * 6.5)
+			hull.recoil = maxf(0, hull.recoil - delta * 5.)
+			hull.spool = maxf(0, hull.spool - delta * 2.)
+			hull.yaw_rate = 0.
 		Game.sim.projectiles.clear()
-		Game.sim.salvo.active.clear()
 		Game.sim.salvo.seekers.clear()
+		# Keep the killing Arc visible without resolving any more damage.
+		var beams: Array = Game.sim.salvo.active.filter(func(v): return v.kind == "arc" and v.age < v.duration + Salvo.FADE)
+		for beam in beams:
+			beam.age += delta
+		Game.sim.salvo.active = beams
 		Game.sim.age_effects(delta)
 	elif not Game.paused:
 		var cmd := _cmd()
@@ -209,7 +218,7 @@ func _draw() -> void:
 		_tells(sim)
 		for actor in sim.actors:
 			if actor.alive:
-				_battle_hull(actor, Color("ff926e"))
+				_battle_hull(actor, Color("ff7050"))
 		if sim.player.alive:
 			_battle_hull(sim.player, Color("8aeeff"))
 		_wing_marks(sim)
@@ -301,17 +310,43 @@ func _battle_hull(ship: Dictionary, ink: Color) -> void:
 	var center := Eye.world(ship.pos)
 	if cam.is_position_behind(center):
 		return
+	var radius := maxf(34.0, Silhouette.bounds(Silhouette.hull_of(ship)).size.x * 0.75)
 	var at := cam.unproject_position(center)
-	var radius := _pixels(center, float(Game.defs.ships[ship.class_id].radius) * 1.38)
+	var pixels := _pixels(center, radius)
+	if pixels < 12 or not get_viewport_rect().grow(pixels).has_point(at):
+		return
+	var player: bool = ship == Game.sim.player
+	var lit := Color("65eaff") if player else Color("ff5338")
 	var frac := clampf(float(ship.hp) / maxf(ship.max_hp, 1.0), 0, 1)
-	draw_arc(at, radius, 1.27, 1.87, 20, Color("37292d"), 3, true)
-	draw_arc(at, radius, 1.27, 1.27 + 0.6 * frac, 20, ink, 1.6, true)
+	# Project the reticle onto the same plane as the fire-control solution.
+	var rim := PackedVector2Array()
+	for i in 81:
+		var ray := Vector2.from_angle(i * TAU / 80.0)
+		var point := cam.unproject_position(center + Eye.world(ray * radius))
+		rim.append(point)
+		if player and i % 10 == 0 and i < 80:
+			draw_line(point, point.lerp(at, .065 if i % 20 else .16), Color(ink, .65), 1, true)
+	draw_polyline(rim, Color(lit, .47 if player else .29), 1, true)
+	var status := PackedVector2Array()
+	for i in 41:
+		var ray := Vector2.from_angle(0.56 + i * 0.051 * frac)
+		status.append(cam.unproject_position(center + Eye.world(ray * radius * 0.89)))
+	draw_polyline(status, Color(lit, .14), 5, true)
+	draw_polyline(status, Color(lit, .92), 1.5, true)
+	if player:
+		var nose := Eye.world(Vector2.from_angle(ship.rot) * radius)
+		_line(center + nose * .95, center + nose * 1.12, lit, 2)
 	if float(ship.get("max_screen", 0.0)) > 0.0:
 		var veil := clampf(float(ship.screen) / float(ship.max_screen), 0, 1)
-		draw_arc(at, radius + 5.0, 1.27, 1.87, 20, Color("1d3550"), 3, true)
-		draw_arc(at, radius + 5.0, 1.27, 1.27 + 0.6 * veil, 20, Color("6fb4ff"), 2.2, true)
+		var shield := PackedVector2Array()
+		for i in 41:
+			var ray := Vector2.from_angle(0.56 + i * 0.051)
+			shield.append(cam.unproject_position(center + Eye.world(ray * radius * 1.08)))
+		draw_polyline(shield, Color("1d3550"), 3, true)
+		if veil > 0.0:
+			draw_polyline(shield.slice(0, 1 + ceili(40 * veil)), Color("6fb4ff"), 2.2, true)
 	if float(ship.get("ion", 0.0)) > 0.0:
-		_text(at + Vector2(-26, radius + 24), "IONISED", Color("8fdcff"))
+		_text(at + Vector2(-26, pixels + 24), "IONISED", Color("8fdcff"))
 
 
 ## Warnings drawn on the flight plane, where the captain is already looking.

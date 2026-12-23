@@ -1,8 +1,9 @@
 LOOP STATE
 ==========
 Build: Godot 4.7.2 stable, GL Compatibility
-Slice just completed: Fleet combat, wing orders, helm computers, Gauntlet
+Slice just completed: Inertial ship handling and combat presentation across fleet combat, duels and Gauntlet
 Player-visible what works now:
+- Standard flight reaches 166 m/s with a mass-dependent turn ramp and counter-thrust. The cruise drive retains its 3.2x multiplier. Combat uses a lower adaptive camera, projected hull and screen meters, tracked Arc flashes, missile trails, hull fires, staged explosions, and engine and weapon audio.
 - Wing orders (L T Y U R) run fighters, pickets, mauls and menders from a strip that is the same in the helm and in combat. Boats rearm and relaunch by themselves. Orders, posts and torpedo counts survive a save.
 - The helm has a brake (X), bow track (V), cruise drive (Z), course autopilot (G) and a power bus (7 8 9 0). Dossier moved from D to I, because D also yaws.
 - Two more batteries: Seeker (5) and Flak (6). A full Arc ionises. Hulls can carry screens; the stock keels do not, and the stock guns are still 5/4/9.

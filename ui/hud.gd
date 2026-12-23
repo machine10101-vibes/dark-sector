@@ -262,7 +262,12 @@ func _duel_ended() -> bool:
 	if not Game.fight_over():
 		return false
 	if finish_at < 0:
-		finish_at = Game.sim.time + 1.4
+		# Give a final hull breakup time to play, even when the last wave
+		# has already removed its actors. Keep a short wait for a quiet win.
+		finish_at = Game.sim.time + 1.25
+		for blast in Game.sim.blasts:
+			if blast.life >= 1.0:
+				finish_at = maxf(finish_at, Game.sim.time + minf(2.75, blast.life - blast.age + 0.2))
 	if Game.sim.time >= finish_at:
 		duel_title.text = "Victory  /  Violet Fang down" if Game.sim.player.alive else "Defeat  /  hull lost"
 		duel_note.text = "Practice duel complete. Your campaign log is unchanged."

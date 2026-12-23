@@ -27,6 +27,6 @@ void fragment() {
 	float lip = (r - 0.87 - torn * 0.035) / 0.026;
 	float rim = exp(-lip * lip);
 	float wake = smoothstep(0.30, 0.88, r) * (1.0 - smoothstep(0.86, 0.93, r));
-	ALBEDO = mix(tint, vec3(1.0, 0.97, 0.9), rim * 0.6);
+	ALBEDO = mix(tint, vec3(1.0, 0.87, 0.59), rim * 0.6);
 	ALPHA = clamp((rim * (0.3 + torn * 0.8) + wake * wake * 0.22 * (0.4 + torn)) * heat, 0.0, 1.0);
 }

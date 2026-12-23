@@ -4,32 +4,44 @@ var voices: Array[AudioStreamPlayer] = []
 var next_voice := 0
 var clips: Dictionary = {}
 var ready_audio := false
+var drive: AudioStreamPlayer
+var rupture: AudioStreamPlayer
+var mix_rng := RandomNumberGenerator.new()
+const LEVELS := {"gun": -9.0, "enemy_gun": -13.0, "hit": -11.0, "arc": -4.0,
+	"broadside": -5.0, "starfall": -5.0, "destroyed": -3.0}
+const PITCH := {"gun": .91, "enemy_gun": .74, "hit": 1.32, "broadside": .87, "starfall": 1.15}
 
 
 func _ready() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
-	for i in 6:
+	drive = AudioStreamPlayer.new()
+	rupture = AudioStreamPlayer.new()
+	drive.stream = preload("res://audio/drive.ogg")
+	drive.volume_db = -60.0
+	add_child(drive)
+	add_child(rupture)
+	for i in 10:
 		var voice := AudioStreamPlayer.new()
 		voice.volume_db = -10.0
 		add_child(voice)
 		voices.append(voice)
 	clips = {
-		"gun": _tone(880.0, 0.07, 0.35, 1.2),
+		"gun": preload("res://audio/cannon.ogg"),
 		"launch": _tone(420.0, 0.12, 0.3, 0.8),
 		"dock": _tone(540.0, 0.1, 0.28, 1.0),
-		"hit": _tone(150.0, 0.09, 0.4, 1.4),
+		"hit": preload("res://audio/impact.ogg"),
 		"hail": _tone(660.0, 0.22, 0.25, 0.6),
 		"extract": _tone(280.0, 0.16, 0.3, 0.7),
 		"scan_done": _tone(740.0, 0.18, 0.28, 0.5),
 		"install": _tone(190.0, 0.2, 0.4, 0.6),
-		"destroyed": _tone(80.0, 0.28, 0.45, 0.5),
-		"thrust": _tone(110.0, 0.14, 0.22, 0.8),
+		"destroyed": preload("res://audio/rupture.ogg"),
+		"enemy_gun": preload("res://audio/cannon.ogg"),
 		"save": _tone(360.0, 0.12, 0.22, 0.9),
 		"plasma": _plasma(),
-		"arc": _sweep(1440, 85, 0.44, 0.06),
-		"broadside": _sweep(130, 580, 0.46, 0.55),
-		"starfall": _sweep(210, 970, 0.62, 0.44),
+		"arc": preload("res://audio/arc.ogg"),
+		"broadside": preload("res://audio/salvo.ogg"),
+		"starfall": preload("res://audio/salvo.ogg"),
 		"incoming": _sweep(820, 490, 0.4, 0.0),
 		"intercept": _sweep(510, 52, 0.19, 0.42),
 		"aegis": _sweep(180, 740, 0.36, 0.02),
@@ -46,13 +58,32 @@ func _ready() -> void:
 	ready_audio = true
 
 
+func engine(power: float, dt: float) -> void:
+	if not ready_audio:
+		return
+	if power <= 0.0:
+		drive.stop()
+		drive.volume_db = -60.0
+		return
+	if not drive.playing:
+		drive.play()
+	var blend := 1.0 - exp(-5.0 * dt)
+	drive.pitch_scale = lerpf(drive.pitch_scale, .76 + .52 * power, blend)
+	drive.volume_db = lerpf(drive.volume_db, -28.0 + 18.0 * power, blend)
+
+
 func play(kind: String) -> void:
 	if not ready_audio:
 		return
 	if not clips.has(kind):
 		return
-	var voice := voices[next_voice]
-	next_voice = (next_voice + 1) % voices.size()
+	# Reserve the long explosion tail so rapid impacts cannot steal its voice.
+	var voice := rupture
+	if kind != "destroyed":
+		voice = voices[next_voice]
+		next_voice = (next_voice + 1) % voices.size()
+	voice.volume_db = LEVELS.get(kind, -10.0)
+	voice.pitch_scale = PITCH.get(kind, 1.0) * mix_rng.randf_range(.94, 1.06) if LEVELS.has(kind) else 1.0
 	voice.stream = clips[kind]
 	voice.play()
 
