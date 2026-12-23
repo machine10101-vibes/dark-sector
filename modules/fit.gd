@@ -8,7 +8,7 @@ const VMAX := 166.0
 
 const EFFECT_KEYS := [
 	"mass", "power_draw", "cargo", "sensor", "signature",
-	"gun_damage", "thrust", "strafe", "turn", "radius", "hp",
+	"gun_damage", "thrust", "strafe", "turn", "radius", "hp", "screen", "rearm",
 ]
 
 
@@ -72,6 +72,8 @@ static func stats(defs: Dictionary, ship: Dictionary) -> Dictionary:
 		"keel_warn": mass > keel,
 		"yaw_deg": rad_to_deg(turn),
 		"hit_radius": radius,
+		"screen": float(hull.get("screen", 0.0)) + float(effects.screen),
+		"rearm": float(effects.rearm),
 	}
 
 
@@ -133,6 +135,8 @@ static func try_install(defs: Dictionary, ship: Dictionary, module_id: String) -
 		changed.append("Cargo %d → %d" % [int(before.cargo_cap), int(after.cargo_cap)])
 	if not is_equal_approx(float(after.sensor), float(before.sensor)):
 		changed.append("Sensor %.0f → %.0f" % [float(before.sensor), float(after.sensor)])
+	if not is_equal_approx(float(after.screen), float(before.screen)):
+		changed.append("Screen %.0f → %.0f" % [float(before.screen), float(after.screen)])
 	var changed_line := ""
 	if not changed.is_empty():
 		changed_line = " " + ". ".join(changed) + "."

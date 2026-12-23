@@ -12,9 +12,17 @@ const SHIELD_TIME := 2.2
 const BOOST_TIME := 0.65
 const COOLDOWN := {
 	"broadside": 5.0, "starfall": 6.5, "arc": 3.0, "aegis": 8.0, "boost": 4.5,
+	"seeker": 8.0, "flak": 2.4,
 }
+const FLAK_RANGE := 390.0
+const FLAK_ARC := 0.44
+const LOCK_SLOP := 320.0
+const ION_TIME := 2.2
 
 var active: Array = []
+## Homing rounds in flight. Unlike a volley these are bodies: they can be led,
+## outrun, or shot down.
+var seekers: Array = []
 var remaining: Dictionary = {"pivot": 0.0}
 var shield := 0.0
 var boost := 0.0
@@ -56,9 +64,10 @@ static func flight_time(kind: String, distance: float) -> float:
 			return 0.65 + distance / 1100.0
 
 
-func cool(dt: float) -> void:
+func cool(dt: float, rates: Dictionary = {}) -> void:
 	for kind in COOLDOWN:
-		remaining[kind] = maxf(0.0, float(remaining[kind]) - dt)
+		var bus := "screens" if kind == "aegis" else ("drives" if kind == "boost" else "guns")
+		remaining[kind] = maxf(0.0, float(remaining[kind]) - dt * float(rates.get(bus, 1.0)))
 	_enemy_cd = maxf(0.0, _enemy_cd - dt)
 	shield = maxf(0.0, shield - dt)
 	boost = maxf(0.0, boost - dt)
@@ -104,7 +113,13 @@ func attack(sim, cmd: Dictionary, gun: Dictionary) -> void:
 		if not offset.is_zero_approx():
 			sim.try_fire(player, gun, offset.normalized())
 		return
-	if kind not in ["arc", "broadside", "starfall"] or remaining[kind] > 0.0:
+	if kind not in ["arc", "broadside", "starfall", "seeker", "flak"] or remaining[kind] > 0.0:
+		return
+	if kind == "seeker":
+		_seek(sim, target)
+		return
+	if kind == "flak":
+		_flak(sim, offset)
 		return
 	if kind == "arc" and offset.is_zero_approx():
 		return
@@ -144,7 +159,7 @@ func _report(event: Dictionary) -> void:
 
 func play_remote(sim, payload: Dictionary) -> void:
 	var weapon := str(payload.get("weapon", ""))
-	if weapon not in ["arc", "broadside", "starfall"]:
+	if weapon not in ["arc", "broadside", "starfall", "seeker", "flak"]:
 		return
 	var origin := Serde.vec_in(payload.get("origin", []))
 	var shooter := {
@@ -157,7 +172,19 @@ func play_remote(sim, payload: Dictionary) -> void:
 			actor.flash = 1.0
 			actor.recoil = 1.0
 			break
-	var volley := _launch(weapon, shooter, Serde.vec_in(payload.get("target", [])), false)
+	var target := Serde.vec_in(payload.get("target", []))
+	if weapon == "seeker":
+		var prey = _quarry(sim, target, "pilot")
+		if prey != null:
+			for i in 4:
+				launch_seeker(sim, shooter.merged({"rot": origin.direction_to(target).angle(), "vel": Vector2.ZERO}), str(prey.id), {"fan": (i - 1.5) * 0.55})
+			sim.sfx(weapon)
+		return
+	if weapon == "flak":
+		_burst_flak(sim, shooter, origin.direction_to(target))
+		sim.sfx(weapon)
+		return
+	var volley := _launch(weapon, shooter, target, false)
 	if weapon == "arc":
 		volley.charge = clampf(float(payload.get("charge", 0.0)), 0.0, 1.0)
 		_beam(sim, volley)
@@ -205,6 +232,10 @@ func _beam(sim, volley: Dictionary) -> void:
 		volley.normal = (volley.target - hit.pos).angle() - float(hit.get("rot", 0.0))
 		volley.radius = volley.target.distance_to(hit.pos)
 		sim.damage_unit(hit, lerpf(8.0, 32.0, volley.charge), volley.agent_id, "arc", volley.origin - hit.pos)
+		# A full charge leaves the bus ringing: no drive, no guns.
+		if float(volley.charge) >= 0.95 and str(hit.controller) == "npc" and bool(hit.alive):
+			hit.ion = ION_TIME
+			_notify("%s IONISED" % str(hit.name).to_upper(), 1.1)
 		sim._note_blast({"pos": volley.target, "team": hit.team}, 0.35, "arc")
 
 
@@ -221,6 +252,232 @@ func step(sim, dt: float) -> void:
 				_impact(sim, volley, volley.points[i])
 		if volley.age >= last + FADE:
 			active.remove_at(index)
+	_step_seekers(sim, dt)
+
+
+func warn(message: String, duration: float) -> void:
+	_notify(message, duration)
+
+
+## An enemy keel gun borrows the arc's light. Its damage is already settled.
+func show_beam(from: Vector2, to: Vector2, shooter: Dictionary) -> void:
+	active.append({
+		"kind": "arc", "origin": from, "target": to, "age": 0.0, "duration": flight_time("arc", 0.0),
+		"points": [], "enemy": true, "agent_id": shooter.agent_id, "team": shooter.team, "keelgun": true,
+	})
+
+
+func _quarry(sim, near: Vector2, team: String):
+	var best = null
+	var close := LOCK_SLOP
+	for actor in sim.actors:
+		if not bool(actor.alive) or str(actor.team) == team:
+			continue
+		var gap := near.distance_to(actor.pos)
+		if gap < close:
+			close = gap
+			best = actor
+	return best
+
+
+func _seek(sim, target: Vector2) -> void:
+	# A contact under the sight beats the standing lock.
+	var prey = _quarry(sim, target, "captain")
+	if prey == null and str(sim.focus.get("kind", "")) == "actor":
+		for actor in sim.actors:
+			if str(actor.id) == str(sim.focus.id) and bool(actor.alive):
+				prey = actor
+	if prey == null or sim.player.pos.distance_to(prey.pos) > RANGE * 1.25:
+		if notice != "INCOMING MISSILES":
+			_notify("NO LOCK", 0.75)
+		return
+	if not sim.captain_can_fire():
+		return
+	remaining.seeker = COOLDOWN.seeker
+	sim.player.flash = 1.0
+	sim.player.recoil = 1.0
+	Ownership.on_captain_shot(sim, sim.player.pos)
+	for i in 4:
+		launch_seeker(sim, sim.player, str(prey.id), {"fan": (i - 1.5) * 0.62})
+	sim.sfx("seeker")
+	_report({
+		"kind": "salvo", "weapon": "seeker",
+		"origin": Serde.vec_out(sim.player.pos), "target": Serde.vec_out(prey.pos), "charge": 0.0,
+	})
+
+
+func launch_seeker(_sim, shooter: Dictionary, target_id: String, spec: Dictionary) -> Dictionary:
+	var rot := float(shooter.get("rot", 0.0)) + float(spec.get("fan", 0.0))
+	var round_ := {
+		"kind": str(spec.get("kind", "seeker")),
+		"pos": shooter.pos + Vector2.from_angle(rot) * 24.0,
+		"vel": shooter.get("vel", Vector2.ZERO) + Vector2.from_angle(rot) * 130.0,
+		"rot": rot, "age": 0.0, "ttl": float(spec.get("ttl", 3.6)),
+		"speed": float(spec.get("speed", 430.0)), "turn": float(spec.get("turn", 3.3)),
+		"damage": float(spec.get("damage", 9.0)),
+		"target": target_id, "team": shooter.team, "agent_id": shooter.agent_id,
+	}
+	seekers.append(round_)
+	return round_
+
+
+func _step_seekers(sim, dt: float) -> void:
+	var kept: Array = []
+	for item in seekers:
+		if bool(item.get("dead", false)):
+			continue
+		item.age = float(item.age) + dt
+		if float(item.age) >= float(item.ttl):
+			sim._note_blast({"pos": item.pos, "team": item.team}, 0.3, "flak")
+			continue
+		var prey = _prey(sim, item)
+		if prey != null:
+			var gap: Vector2 = prey.pos - item.pos
+			var lead: Vector2 = gap + (prey.vel - item.vel) * clampf(gap.length() / maxf(80.0, float(item.speed)), 0.0, 0.9) * 0.7
+			var off := wrapf(lead.angle() - float(item.rot), -PI, PI)
+			# Tubes eject across the beam; the motor lights a moment later.
+			var bite := float(item.turn) * smoothstep(0.1, 0.45, float(item.age))
+			item.rot = float(item.rot) + clampf(off, -bite * dt, bite * dt)
+		var pace := lerpf(130.0, float(item.speed), smoothstep(0.08, 0.6, float(item.age)))
+		item.vel = item.vel.lerp(Vector2.from_angle(float(item.rot)) * pace, 1.0 - exp(-7.0 * dt))
+		var from: Vector2 = item.pos
+		item.pos += item.vel * dt
+		# The wake is part of the round, so a paused frame keeps it.
+		var trail: Array = item.get_or_add("trail", [])
+		if trail.is_empty() or item.pos.distance_to(trail[-1]) > 13.0:
+			trail.append(item.pos)
+			if trail.size() > 16:
+				trail.pop_front()
+		if prey != null and _touch(sim, item, from, prey):
+			continue
+		kept.append(item)
+	seekers = kept
+
+
+func _prey(sim, item: Dictionary):
+	if str(item.target) == "keel":
+		return sim.player if bool(sim.player.alive) else null
+	for actor in sim.actors:
+		if str(actor.id) == str(item.target) and bool(actor.alive):
+			return actor
+	var next = _quarry(sim, item.pos, str(item.team))
+	if next != null:
+		item.target = str(next.id)
+	return next
+
+
+func _touch(sim, item: Dictionary, from: Vector2, prey: Dictionary) -> bool:
+	var radius := float(Fit.stats(sim.defs, prey).hit_radius) + 7.0
+	var near := Geometry2D.get_closest_point_to_segment(prey.pos, from, item.pos)
+	if near.distance_to(prey.pos) > radius:
+		return false
+	if is_same(prey, sim.player) and intercept(sim, item.pos - prey.pos, true):
+		return true
+	sim.damage_unit(prey, float(item.damage), str(item.agent_id), str(item.kind), -item.vel)
+	sim._note_blast({"pos": near, "team": prey.team}, 0.55 if str(item.kind) == "torpedo" else 0.4, "seeker")
+	sim.sfx("hit")
+	return true
+
+
+func nearest_seeker(from: Vector2, reach: float, friend: String) -> Dictionary:
+	var best := {}
+	for item in seekers:
+		if str(item.team) == friend or bool(item.get("dead", false)):
+			continue
+		var gap := from.distance_to(item.pos)
+		if gap < reach:
+			reach = gap
+			best = item
+	return best
+
+
+func shoot_down(sim, item: Dictionary, from: Vector2) -> void:
+	item.dead = true
+	_tracer_line(sim, from, item.pos)
+	sim._note_blast({"pos": item.pos, "team": item.team}, 0.3, "flak")
+	sim.sfx("intercept")
+
+
+## Knock one warhead out of a volley on its last half second.
+func thin(sim, from: Vector2, reach: float) -> bool:
+	for volley in active:
+		if not bool(volley.enemy) or volley.points.is_empty():
+			continue
+		var left := float(volley.duration) - float(volley.age)
+		if left > 0.55 or left < 0.0:
+			continue
+		var point: Vector2 = volley.points.back()
+		if from.distance_to(point) > reach:
+			continue
+		volley.points.pop_back()
+		var high: Vector2 = point + point.direction_to(volley.origin) * 70.0
+		_tracer_line(sim, from, high)
+		sim._note_blast({"pos": high, "team": "red_keel"}, 0.3, "flak")
+		return true
+	return false
+
+
+func _tracer_line(sim, from: Vector2, to: Vector2) -> void:
+	active.append({
+		"kind": "tracer", "origin": from, "target": to, "age": 0.0, "duration": 0.12,
+		"points": [], "enemy": false, "agent_id": sim.player.agent_id, "team": "captain",
+	})
+
+
+func _flak(sim, offset: Vector2) -> void:
+	if offset.is_zero_approx() or not sim.captain_can_fire():
+		return
+	remaining.flak = COOLDOWN.flak
+	sim.player.flash = 1.0
+	Ownership.on_captain_shot(sim, sim.player.pos)
+	_burst_flak(sim, sim.player, offset.normalized())
+	sim.sfx("flak")
+	_report({
+		"kind": "salvo", "weapon": "flak",
+		"origin": Serde.vec_out(sim.player.pos), "target": Serde.vec_out(sim.player.pos + offset.normalized() * FLAK_RANGE), "charge": 0.0,
+	})
+
+
+## A cone of airbursts. It clears missiles and drones and only scuffs a hull.
+func _burst_flak(sim, shooter: Dictionary, dir: Vector2) -> void:
+	var from: Vector2 = shooter.pos
+	active.append({
+		"kind": "flak", "origin": from, "target": from + dir * FLAK_RANGE, "age": 0.0, "duration": 0.3,
+		"points": [], "enemy": false, "agent_id": shooter.agent_id, "team": shooter.team,
+	})
+	var swept := 0
+	for item in seekers:
+		if str(item.team) != str(shooter.team) and _in_cone(from, dir, item.pos, 14.0):
+			item.dead = true
+			swept += 1
+			sim._note_blast({"pos": item.pos, "team": item.team}, 0.3, "flak")
+	if str(shooter.team) == "captain":
+		for volley in active:
+			if bool(volley.enemy) and not volley.points.is_empty() and float(volley.age) < float(volley.duration) \
+					and dir.dot(from.direction_to(volley.origin)) > 0.72:
+				swept += volley.points.size()
+				for i in 3:
+					var at: Vector2 = from + dir.rotated((i - 1) * 0.3) * (150.0 + 40.0 * i)
+					sim._note_blast({"pos": at, "team": "red_keel"}, 0.3, "flak")
+				volley.points.clear()
+				volley.age = float(volley.duration) + FADE
+	if swept > 0:
+		_notify("%d SHOT DOWN" % swept, 1.0)
+	for unit in sim.actors:
+		if not bool(unit.alive) or str(unit.team) == str(shooter.team):
+			continue
+		if not _in_cone(from, dir, unit.pos, float(Fit.stats(sim.defs, unit).hit_radius)):
+			continue
+		var near := 1.0 - 0.45 * from.distance_to(unit.pos) / FLAK_RANGE
+		sim.damage_unit(unit, (17.0 if float(unit.max_hp) < 30.0 else 5.0) * near, str(shooter.agent_id), "flak", from - unit.pos)
+
+
+static func _in_cone(from: Vector2, dir: Vector2, at: Vector2, radius: float) -> bool:
+	var gap := at - from
+	var dist := gap.length()
+	if dist > FLAK_RANGE + radius:
+		return false
+	return absf(wrapf(gap.angle() - dir.angle(), -PI, PI)) < FLAK_ARC + atan2(radius, maxf(1.0, dist))
 
 
 func _impact(sim, volley: Dictionary, point: Vector2) -> void:
@@ -268,7 +525,13 @@ func to_dict() -> Dictionary:
 		row.origin = Serde.vec_out(row.origin)
 		row.target = Serde.vec_out(row.target)
 		row.points = row.points.map(Serde.vec_out)
+	var rounds := seekers.duplicate(true)
+	for row in rounds:
+		row.erase("trail")
+		row.pos = Serde.vec_out(row.pos)
+		row.vel = Serde.vec_out(row.vel)
 	return {
+		"seekers": rounds,
 		"active": rows, "remaining": remaining.duplicate(), "shield": shield,
 		"boost": boost, "boost_dir": Serde.vec_out(_boost_dir), "enemy_cd": _enemy_cd,
 		"notice": notice, "notice_time": notice_time,
@@ -288,3 +551,7 @@ func restore(data: Dictionary) -> void:
 		row.origin = Serde.vec_in(row.origin)
 		row.target = Serde.vec_in(row.target)
 		row.points = row.points.map(Serde.vec_in)
+	seekers = data.get("seekers", []).duplicate(true)
+	for row in seekers:
+		row.pos = Serde.vec_in(row.pos)
+		row.vel = Serde.vec_in(row.vel)

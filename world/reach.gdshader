@@ -10,5 +10,7 @@ void sky() {
 	vec3 x = texture(nebula, d.zy * vec2(.38, .47) + vec2(.43, .5)).rgb;
 	vec3 y = texture(nebula, d.zx * vec2(.42, -.48) + vec2(.55, .49)).rgb;
 	vec3 z = texture(nebula, d.xy * vec2(.45, .51) + vec2(.5, .55)).rgb;
-	COLOR = (x * weight.x + y * weight.y + z * weight.z) * 0.85;
+	COLOR = (x * weight.x + y * weight.y + z * weight.z);
+	// Deepen the gaps and lift the gas, so hulls read against the cloud.
+	COLOR = pow(COLOR, vec3(1.16)) * vec3(1.16, 1.19, 1.3);
 }

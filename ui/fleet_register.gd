@@ -15,6 +15,12 @@ const DETAILS := {
 	"fighter": [["MAIN DRIVE", 0.22, 0.40], ["CANOPY", 0.58, 0.40], ["SWEPT WING", 0.29, 0.78]],
 	"pathfinder": [["SURVEY BRIDGE", 0.40, 0.30], ["SENSOR IRIS", 0.59, 0.44], ["SENSOR BOOM", 0.78, 0.78]],
 	"prospector": [["ION DRIVE", 0.12, 0.30], ["CUTTER HEAD", 0.84, 0.52], ["DRIVE HOUSING", 0.43, 0.69]],
+	"picket": [["TRACKING DOME", 0.52, 0.33], ["BARREL CLUSTER", 0.79, 0.57], ["RATE JETS", 0.17, 0.47]],
+	"maul": [["TORPEDO", 0.86, 0.36], ["CANOPY", 0.66, 0.36], ["LAUNCH RAIL", 0.51, 0.80]],
+	"mender": [["WELDING ARM", 0.75, 0.17], ["FOAM TANK", 0.27, 0.69], ["SERVICE DECK", 0.40, 0.29]],
+	"reaver": [["KEEL GUN", 0.82, 0.62], ["CONNING TOWER", 0.34, 0.37], ["FORWARD CLAW", 0.62, 0.79]],
+	"mite": [["CORE LAMP", 0.45, 0.13], ["CUTTING BAR", 0.88, 0.80], ["DRIVE STUB", 0.07, 0.47]],
+	"brood": [["LAUNCH CELLS", 0.36, 0.46], ["BRIDGE", 0.62, 0.23], ["CRADLE ARMS", 0.22, 0.83]],
 }
 const REFITS := {
 	"skiff_18": [["MAIN DRIVE", 0.12, 0.43], ["SERVICE WELL", 0.79, 0.64], ["SPLIT VANE", 0.27, 0.60]],
@@ -27,6 +33,7 @@ signal closed
 var plate := Illustration.new()
 var buttons: Dictionary = {}
 var toggle := ThemeKit.button("Top view")
+var back_key := ThemeKit.button("Back")
 var next_hull := ThemeKit.button("Next hull  →")
 var variant := 0
 var rail := GridContainer.new()
@@ -41,23 +48,24 @@ func _ready() -> void:
 	var normal := StyleBoxFlat.new()
 	normal.bg_color = Color("0c1c2a")
 	normal.content_margin_left = 68
-	normal.content_margin_top = 5
-	normal.content_margin_bottom = 5
+	normal.content_margin_top = 1
+	normal.content_margin_bottom = 1
 	var hover := normal.duplicate() as StyleBoxFlat
 	hover.bg_color = Color("16364a")
 	var selected := normal.duplicate() as StyleBoxFlat
 	selected.bg_color = Color("164156")
 	selected.border_color = Silhouette.CYAN
 	selected.border_width_left = 3
-	var section := {"vesper": "KEELS", "skiff": "LOCAL TRAFFIC", "survey_probe": "HANGAR"}
+	var section := {"vesper": "KEELS", "skiff": "LOCAL TRAFFIC", "survey_probe": "HANGAR", "reaver": "RED KEEL"}
 	for id in DETAILS:
 		if section.has(id):
 			var heading := ThemeKit.label(section[id], 12, Silhouette.CYAN)
-			heading.custom_minimum_size.y = 30
+			heading.custom_minimum_size.y = 20
 			heading.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			rail.add_child(heading)
 		var entry := ThemeKit.button(_name_of(id))
-		entry.custom_minimum_size.y = 34
+		entry.custom_minimum_size.y = 23
+		entry.add_theme_font_size_override("font_size", 14)
 		entry.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		entry.add_theme_stylebox_override("normal", normal)
 		entry.add_theme_stylebox_override("hover", hover)
@@ -76,18 +84,24 @@ func _ready() -> void:
 		thumbnail.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		entry.add_child(thumbnail)
 		thumbnail.set_anchors_preset(Control.PRESET_CENTER_LEFT)
-		thumbnail.position = Vector2(10, -13)
-		thumbnail.size = Vector2(48, 26)
+		thumbnail.position = Vector2(12, -10)
+		thumbnail.size = Vector2(44, 20)
 		rail.add_child(entry)
 		buttons[id] = entry
 	var space := Control.new()
 	space.custom_minimum_size.y = 6
 	rail.add_child(space)
 	toggle.pressed.connect(_toggle_view)
-	rail.add_child(toggle)
-	var back := ThemeKit.button("Back")
+	var keys := HBoxContainer.new()
+	keys.add_theme_constant_override("separation", 4)
+	rail.add_child(keys)
+	toggle.add_theme_font_size_override("font_size", 13)
+	keys.add_child(toggle)
+	var back := back_key
 	back.pressed.connect(closed.emit)
-	rail.add_child(back)
+	back.add_theme_font_size_override("font_size", 13)
+	back.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	keys.add_child(back)
 	plate.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	plate.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	add_child(plate)
@@ -109,9 +123,11 @@ func _layout() -> void:
 	rail.columns = 3 if stacked else 1
 	plate.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	for item in rail.get_children():
-		item.visible = not stacked or item is Button
+		item.visible = not stacked or item is Button or item is HBoxContainer
 		if item is Button:
-			item.custom_minimum_size.y = 64 if stacked else 34
+			item.custom_minimum_size.y = 64 if stacked else 23
+	for key in [toggle, back_key]:
+		key.custom_minimum_size.y = 64 if stacked else 30
 	move_child(rail, 1 if stacked else 0)
 
 

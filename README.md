@@ -1,6 +1,6 @@
 # Dark Sector
 
-Third-person 3D spaceflight in Ashen Reach. The online game opens on the landing page, then email and password, then the motherships saved on that account, then **World 1**. Open **Fleet register** from the landing page for annotated three-quarter portraits and overhead views of all twelve vessel types. Use **Next hull** under Local Traffic to inspect both Vellum cutters and all three Red Keel skiffs.
+Third-person 3D spaceflight in Ashen Reach. The online game opens on the landing page, then email and password, then the motherships saved on that account, then **World 1**. Open **Fleet register** from the landing page for annotated three-quarter portraits and overhead views of all eighteen vessel types. Use **Next hull** under Local Traffic to inspect both Vellum cutters and all three Red Keel skiffs.
 
 ## Online
 
@@ -39,6 +39,8 @@ godot --headless --path . --script res://tests/reach_tune.gd
 godot --headless --path . --script res://tests/flight_feel.gd
 godot --headless --path . --script res://tests/salvo.gd
 godot --headless --path . --script res://tests/battle_view.gd
+godot --headless --path . --script res://tests/fleet_combat.gd
+godot --headless --path . --script res://tests/command_view.gd
 ```
 
 Signed-in mothership logs are stored on the account server. A local copy can still be written to `user://dark_sector_save.json`.
@@ -93,9 +95,9 @@ For fitting changes, pass the same IDs to `bake.py` and `flight.py`. The Needle 
 
 ## Combat
 
-Choose **Quick duel** to fly Beak against Violet Fang without touching the campaign log. In the campaign, **Combat** (`C`) switches from instruments to combat view; **Helm** (`C`) restores inspection, cargo, craft and camera controls. The combat camera starts about 39° above the flight plane in landscape and rises to 47° in portrait. It pulls back during a pass and eases closer as the range closes. Your heading and aim are independent. Keep moving even when you fire.
+Choose **Quick duel** to fly Beak against Violet Fang without touching the campaign log. Choose **Gauntlet** to take the keel shown on the title through five Red Keel waves with a full wing: two fighters, a picket, a maul and a mender. It ends with a score and leaves the campaign log alone too. In the campaign, **Combat** (`C`) switches from instruments to combat view; **Helm** (`C`) restores inspection, cargo, craft and camera controls. The combat camera starts about 39° above the flight plane in landscape and rises to 47° in portrait. It pulls back during a pass and eases closer as the range closes. Your heading and aim are independent. Keep moving even when you fire.
 
-Cruise tops out at 166 m/s. Thrusters build up to the fitted turn rate, and heavier hulls take longer to start and stop turning. Release steering just before the desired heading, brake with retro to cut lateral drift, or boost to break away. The short arc under a hull shows remaining armor. The blue tick marks your bow.
+Standard flight tops out at 166 m/s. Engage the cruise drive in clear space for longer crossings. Thrusters build up to the fitted turn rate, and heavier hulls take longer to start and stop turning. Release steering just before the desired heading, brake with retro to cut lateral drift, or boost to break away. The short arc under a hull shows remaining armor. The blue tick marks your bow.
 
 Choose a weapon on the lower right or press its number. Aim anywhere in space with the mouse or drag a finger; release to fire. Right-click or Esc cancels a special weapon. After launch the battery returns to Pivot.
 
@@ -104,9 +106,35 @@ Choose a weapon on the lower right or press its number. Aim anywhere in space wi
 | 1 · Pivot | Hold to fire the fitted gun toward the pointer. Space still fires straight ahead. |
 | 2 · Broadside | Place a sweeping line of six missiles across a flight path. |
 | 3 · Starfall | Place six missiles in a tight cluster. Aim ahead: the solid marker stays fixed even if the ship moves. |
-| 4 · Arc | Hold to charge for up to 1.15 s. Release to hit the first hull along the beam. |
+| 4 · Arc | Hold to charge for up to 1.15 s. Release to hit the first hull along the beam. A full charge ionises the target for 2.2 s: its guns and drives go quiet. |
+| 5 · Seeker | Four homing rounds. They need a lock, or a hostile near the pointer. |
+| 6 · Flak | A short cone that clears missiles and mites. |
 
 Tab cycles locks. **Aegis** (`F`) covers the forward 120° for 2.2 seconds. Turn into incoming fire before it hits, or **Boost** (Shift) out of the marked area. Boost follows your thrust, retro or strafe input; with no input it pushes forward. On a phone, use the stick to steer and the arrows to strafe. Each ability has its own recharge meter.
+
+A **screen** is a second meter over the hull. It takes the hit first, and comes back only after a few quiet seconds. Reavers and brood barges carry one. Your keel does once a Screen Projector is fitted.
+
+| Red Keel | What to watch for |
+|---|---|
+| Reaver | A keel gun. Two red lines close along its bow for 1.7 s, then it fires. Leave the line, or ionise it. |
+| Mite | Small, fast, and it swarms. Flak and pickets clear it. |
+| Brood barge | Launches three mites at a time and looses seekers. Its screen is heavy; send mauls. |
+
+Break the skiff pack in the campaign and the Red Keel answers with a reaver, then a brood barge. Both pay a bounty.
+
+## Wing
+
+The strip on the left lists every boat with its hull, battery and state. Click a row to launch or recall that boat. Orders work in the helm and in combat, and the Hangar sheet carries the same buttons.
+
+| Key | Order |
+|---|---|
+| L | Scramble every armed boat that is ready |
+| T | Attack the locked hostile. Right-click a hostile in the helm does the same |
+| Y | Escort the keel |
+| U | Hold this ground |
+| R | Recall |
+
+A boat that runs short of hull, battery or torpedoes comes home, rearms, and goes back out by itself. The boat yard lays **fighters**, **pickets** (shoot down missiles and mites), **mauls** (torpedoes, for screens and heavy hulls) and **menders** (weld the keel and the wing). A Ready Rack halves the rearm.
 
 ## Helm
 
@@ -117,11 +145,16 @@ Tab cycles locks. **Aegis** (`F`) covers the forward 120° for 2.2 seconds. Turn
 | Q / E | Strafe |
 | Space | Gun |
 | Right click | Plasma gatherer. Locks onto a rock, torn plate, or abandoned hull in range |
+| X | Brake. Hold to come to rest |
+| V | Track. The bow follows the lock |
+| Z | Cruise drive. 3.2 times top speed in open space; a hit, the brake or a fight nearby drops it |
+| G | Course. Flies to the selected body and stops there |
+| 7 / 8 / 9 / 0 | Power to guns, drives, screens, or even |
 | Backtick | Cycle orbit → chase → tactical |
 | Middle mouse drag | Orbit around the keel |
 | Wheel, = / - | Zoom from hull detail out to the sector |
 | 1 / 2 / 3 | Launch probe / harvester / boat |
-| B H D F J K | Bay, hangar, dossier, heat, quests, homestead |
+| B H I F J K | Bay, hangar, dossier, heat, quests, homestead |
 | Hold, or Esc | Pause. Write or read the log from that card |
 | F5 / F9 | Write / read the log without pausing |
 

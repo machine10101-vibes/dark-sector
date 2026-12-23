@@ -13,6 +13,7 @@ var pitch := PITCH
 var chase_yaw := 0.0
 var framing := Vector2.ZERO
 var battle_span := 0.0
+var cam_span := 300.0
 
 
 func _ready() -> void:
@@ -47,7 +48,36 @@ func orbit(motion: Vector2) -> void:
 	pitch = clampf(pitch + motion.y * 0.006, 0.2, 1.48)
 
 
+## Widen at cruise, and take a knock from anything that goes up close by.
+## Both read the simulation, so a paused frame holds still.
+func _feel(ship: Dictionary, delta: float) -> void:
+	var sim = Game.sim
+	var wide := 50.0
+	if bool(sim.helm.cruise):
+		wide = 64.0
+	elif float(sim.salvo.boost) > 0.0:
+		wide = 53.0
+	fov = lerpf(fov, wide, 1.0 - exp(-3.2 * delta)) if delta > 0.0 else fov
+	var knock := clampf(float(ship.get("hurt_cd", 0.0)) / 0.4, 0.0, 1.0) * 0.25
+	for blast in sim.blasts:
+		var age := float(blast.age)
+		if age > 0.7:
+			continue
+		var near_by := 1.0 - clampf(ship.pos.distance_to(blast.pos) / 720.0, 0.0, 1.0)
+		knock += near_by * near_by * clampf(float(blast.power) / 90.0, 0.05, 1.7) * pow(1.0 - age / 0.7, 2.0)
+	knock = minf(knock, 1.5) * (0.0 if Game.paused else 1.0)
+	var span := cam_span * 0.006 * knock
+	h_offset = span * sin(sim.time * 71.0)
+	v_offset = span * sin(sim.time * 57.0 + 1.3)
+
+
 func follow(ship: Dictionary, zoom: float, delta: float) -> void:
+	_feel(ship, delta)
+	_aim(ship, zoom, delta)
+	cam_span = global_position.distance_to(world(ship.pos))
+
+
+func _aim(ship: Dictionary, zoom: float, delta: float) -> void:
 	if Game.combat:
 		_frame_battle(ship, zoom, delta)
 		return
@@ -73,7 +103,8 @@ func follow(ship: Dictionary, zoom: float, delta: float) -> void:
 			angle = chase_yaw
 			tilt = CHASE_PITCH
 			reach = maxf(112.0, span * 0.18)
-			target += world(forward) * reach * 0.35
+			# Sit the keel clear of the instruments along the lower edge.
+			target += world(forward) * reach * 0.35 + Vector3.DOWN * reach * 0.09
 		elif mode == "tactical":
 			angle = 0.0
 			tilt = atan2(1.0, BACK)

@@ -1,8 +1,14 @@
 LOOP STATE
 ==========
 Build: Godot 4.7.2 stable, GL Compatibility
-Slice just completed: Click-to-place batteries and Quick duel
+Slice just completed: Inertial ship handling and combat presentation across fleet combat, duels and Gauntlet
 Player-visible what works now:
+- Standard flight reaches 166 m/s with a mass-dependent turn ramp and counter-thrust. The cruise drive retains its 3.2x multiplier. Combat uses a lower adaptive camera, projected hull and screen meters, tracked Arc flashes, missile trails, hull fires, staged explosions, and engine and weapon audio.
+- Wing orders (L T Y U R) run fighters, pickets, mauls and menders from a strip that is the same in the helm and in combat. Boats rearm and relaunch by themselves. Orders, posts and torpedo counts survive a save.
+- The helm has a brake (X), bow track (V), cruise drive (Z), course autopilot (G) and a power bus (7 8 9 0). Dossier moved from D to I, because D also yaws.
+- Two more batteries: Seeker (5) and Flak (6). A full Arc ionises. Hulls can carry screens; the stock keels do not, and the stock guns are still 5/4/9.
+- The Red Keel flies reavers, mites and brood barges. They answer in the campaign once the skiffs are dead, and fill the five waves of the Gauntlet on the title page. The gauntlet never touches a save.
+- Flight has bloom, hexagon screens, smooth shock fronts, drive and missile wakes, dust at speed, and a small camera knock near a blast. Bloom is off on touch devices.
 - Quick duel starts a separate fight against Violet Fang. Rematch or leave without changing the campaign save. Combat [C] on a campaign helm opens the same controls and adaptive camera. The four batteries are Pivot, Broadside, Starfall, and Arc. The two missile patterns resolve in world coordinates with travel time and splash damage. Aegis blocks frontal fire; Boost moves along the chosen course. Shields, missiles, cooldowns and damage survive a campaign save. The stock guns remain 5/4/9.
 - The title shows the three keels moored on the near face of Hollow Latch. The colored rings and their lamps stay off that page, and the hulls do not drift or circle. New game picks exactly one keel: Vesper Needle, Anvil Barn, or Kestrel Beak, each shown with its yard piece. Continue log opens the same yard on the saved keel. Fleet register shows all three keels, five individual local ships and seven hangar craft in two views. Next hull cycles through skiffs and cutters. Their agent IDs preserve the same art on wrecks. The eight yard and fabricator parts attach to 3D hulls in flight.
 - Hollow Latch is a three-ring station with a central traffic tower. The docks display installed upgrades. Planets have shaded spherical surfaces; Mire has an orbiting moon and Vellum has tilted rings. Six asteroid surfaces carry removable ore clusters. The bay and homestead display the corresponding goods and upgrades.

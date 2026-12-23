@@ -3,8 +3,8 @@ extends Node2D
 ## All placement lives on the flight plane. In particular, never snap a salvo
 ## to a mesh's bounding sphere: it must be possible to lead a moving target.
 const Eye := preload("res://world/flight_camera.gd")
-const WEAPONS := ["pivot", "broadside", "starfall", "arc"]
-const COLORS := [Color("81eaff"), Color("65f3f8"), Color("d2a4ff"), Color("ffb678")]
+const WEAPONS := ["pivot", "broadside", "starfall", "arc", "seeker", "flak"]
+const COLORS := [Color("81eaff"), Color("65f3f8"), Color("d2a4ff"), Color("ffb678"), Color("ff8fb0"), Color("ffe08a")]
 const CHARGE_TIME := 1.15
 var cam: Eye
 var weapon := "pivot"
@@ -41,7 +41,7 @@ func handle(event: InputEvent) -> bool:
 	if blocked or Game.paused or not Game.sim.player.alive:
 		return false
 	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode in [KEY_1, KEY_2, KEY_3, KEY_4]:
+		if event.keycode in [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6]:
 			select(WEAPONS[event.keycode - KEY_1])
 			aim = get_viewport().get_mouse_position()
 			return true
@@ -122,6 +122,10 @@ func _draw() -> void:
 	var ink: Color = COLORS[WEAPONS.find(weapon)] if valid else Color("ff8662")
 	if weapon in ["broadside", "starfall"]:
 		_footprint(weapon, start, target, Salvo.pattern(weapon, start, target), ink, false)
+	if weapon == "flak":
+		_cone(start, start.direction_to(target), ink)
+	elif weapon == "seeker":
+		_lock_ring(sim, target, ink)
 	if weapon in ["arc", "pivot"]:
 		var from := cam.unproject_position(Eye.world(start))
 		draw_dashed_line(from, aim, Color(ink, 0.38 + charge * 0.55), 1.0 + charge * 2, 6.0)
@@ -136,9 +140,49 @@ func _draw() -> void:
 			caption = "CHARGE   %d%%" % roundi(charge * 100.0)
 		if not valid:
 			caption = "OUT OF RANGE"
+		if weapon == "flak":
+			caption = "FLAK CONE   %d m" % int(Salvo.FLAK_RANGE)
+		elif weapon == "seeker":
+			caption = "SEEKERS" if _quarry(sim, target) != null else "NO LOCK"
 		var at := aim + Vector2(-110, 35)
 		draw_string_outline(ThemeDB.fallback_font, at, caption, HORIZONTAL_ALIGNMENT_CENTER, 220, 14, 4, Color("051426"))
 		draw_string(ThemeDB.fallback_font, at, caption, HORIZONTAL_ALIGNMENT_CENTER, 220, 14, ink)
+
+
+func _quarry(sim, near: Vector2):
+	var prey = sim.salvo._quarry(sim, near, "captain")
+	if prey == null and str(sim.focus.get("kind", "")) == "actor":
+		for actor in sim.actors:
+			if str(actor.id) == str(sim.focus.id) and bool(actor.alive):
+				return actor
+	return prey
+
+
+func _lock_ring(sim, near: Vector2, ink: Color) -> void:
+	var prey = _quarry(sim, near)
+	if prey == null:
+		return
+	var center := Eye.world(prey.pos)
+	if cam.is_position_behind(center):
+		return
+	var at := cam.unproject_position(center)
+	var radius := at.distance_to(cam.unproject_position(center + cam.global_basis.x * float(sim.defs.ships[prey.class_id].radius) * 1.7)) + 8.0
+	for i in 4:
+		var turn: float = sim.time * 1.6 + i * PI * 0.5
+		draw_arc(at, radius, turn, turn + 0.9, 14, ink, 2.0, true)
+	draw_dashed_line(cam.unproject_position(Eye.world(sim.player.pos)), at, Color(ink, 0.4), 1.0, 7.0)
+
+
+func _cone(start: Vector2, dir: Vector2, ink: Color) -> void:
+	if dir.is_zero_approx():
+		return
+	var outline := PackedVector2Array([cam.unproject_position(Eye.world(start + dir * 26.0))])
+	for i in 17:
+		var angle := lerpf(-Salvo.FLAK_ARC, Salvo.FLAK_ARC, i / 16.0)
+		outline.append(cam.unproject_position(Eye.world(start + dir.rotated(angle) * Salvo.FLAK_RANGE)))
+	draw_colored_polygon(outline, Color(ink, 0.07))
+	outline.append(outline[0])
+	draw_polyline(outline, Color(ink, 0.7), 1.4, true)
 
 
 func _footprint(kind: String, origin: Vector2, target: Vector2, points: Array, ink: Color, fixed: bool) -> void:

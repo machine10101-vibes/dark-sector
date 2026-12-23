@@ -28,10 +28,12 @@ void sky() {
 	vec2 skew = vec2(p.x + .48*p.y, p.y - .4*p.x);
 	float billows = haze(skew*2.2) * .55 + haze(p*5.6) * .3 + haze(p*13.) * .15;
 	float shafts = haze(skew*vec2(8.,1.3) + billows*.8);
-	vec3 mist = texture(nebula, p*.29 + billows*.1).rgb;
+	vec2 uv = .5 + EYEDIR.xz * vec2(.43, .47);
+	vec3 mist = texture(nebula, uv + billows*.05).rgb;
+	vec3 deep = texture(nebula, uv*.62 + vec2(.19, .11) + drift*.0000045).rgb;
 	float gas = smoothstep(.16, .92, billows*.7 + shafts*.28 + mist.g*.32);
 	vec3 fog = mix(vec3(.028,.063,.082), vec3(.235,.36,.36), gas);
 	float specks = dust(plane * 25. + drift * .016);
 	float grit = dust(plane * 42. + drift * .05);
-	COLOR = fog * (1. - grit * .85) + mist * .065 + vec3(.41,.68,.75) * specks * .36;
+	COLOR = fog * (1. - grit * .85) + mist * .32 + deep * vec3(.14,.18,.26) + vec3(.41,.68,.75) * specks * .36;
 }

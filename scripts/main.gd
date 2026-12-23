@@ -14,6 +14,7 @@ func _ready() -> void:
 	add_child(menu)
 	menu.start_game.connect(_on_start)
 	menu.start_duel.connect(start_duel)
+	menu.start_gauntlet.connect(start_gauntlet)
 	menu.continue_game.connect(_on_continue)
 	menu.enter_world.connect(_on_enter_world)
 	menu.quit_game.connect(_on_quit)
@@ -42,6 +43,18 @@ func _on_start(class_id: String) -> void:
 func start_duel() -> void:
 	Game.begin_duel()
 	_enter_sector()
+
+
+func start_gauntlet(class_id := "") -> void:
+	Game.begin_gauntlet(class_id if class_id != "" else "kestrel")
+	_enter_sector()
+
+
+func restart_fight() -> void:
+	if Game.sim != null and not Game.sim.gauntlet.is_empty():
+		start_gauntlet(str(Game.sim.player.class_id))
+	else:
+		start_duel()
 
 
 func _on_continue() -> void:

@@ -68,20 +68,21 @@ func set_combat(enabled: bool) -> void:
 func _process(delta: float) -> void:
 	if Game.mode != "sector" or Game.sim == null or stage == null:
 		return
-	var finished: bool = Game.duel and (not Game.sim.player.alive or not Game.sim.actors[0].alive)
+	var finished := Game.fight_over()
 	if finished and not Game.paused:
 		# Hold the last framing and result, but let the hull flare and cool.
 		Game.sim.time += delta
 		Game.sim.salvo.cool(delta)
-		for hull in [Game.sim.player, Game.sim.actors[0]]:
+		for hull in [Game.sim.player] + Game.sim.actors:
 			hull.hurt_cd = maxf(0, hull.hurt_cd - delta)
 			hull.flash = maxf(0, hull.flash - delta * 6.5)
 			hull.recoil = maxf(0, hull.recoil - delta * 5.)
 			hull.spool = maxf(0, hull.spool - delta * 2.)
 			hull.yaw_rate = 0.
 		Game.sim.projectiles.clear()
+		Game.sim.salvo.seekers.clear()
 		# Keep the killing Arc visible without resolving any more damage.
-		var beams := Game.sim.salvo.active.filter(func(v): return v.kind == "arc" and v.age < v.duration + Salvo.FADE)
+		var beams: Array = Game.sim.salvo.active.filter(func(v): return v.kind == "arc" and v.age < v.duration + Salvo.FADE)
 		for beam in beams:
 			beam.age += delta
 		Game.sim.salvo.active = beams
@@ -177,6 +178,8 @@ func _zoom(direction: float) -> void:
 
 
 func _cmd() -> Dictionary:
+	var given := Game.orders
+	Game.orders = {}
 	if not Game.sim.player.alive or (Game.combat and director.blocked):
 		return {}
 	var rot := float(Game.helm.get("rot", 0.0))
@@ -197,8 +200,10 @@ func _cmd() -> Dictionary:
 		"rot": clampf(rot, -1.0, 1.0),
 		"strafe": clampf(strafe, -1.0, 1.0),
 		"fire": Input.is_key_pressed(KEY_SPACE) or bool(Game.helm.get("fire", false)),
+		"brake": 1.0 if Input.is_key_pressed(KEY_X) else float(Game.helm.get("brake", 0.0)),
 		"aim": cam.pick(get_viewport().get_mouse_position(), stage.targets),
 	}
+	cmd.merge(given)
 	if pending_click.size() >= 2:
 		cmd["world_click"] = pending_click
 		pending_click = []
@@ -210,11 +215,14 @@ func _draw() -> void:
 		return
 	var sim = Game.sim
 	if Game.combat:
+		_tells(sim)
 		for actor in sim.actors:
 			if actor.alive:
 				_battle_hull(actor, Color("ff7050"))
 		if sim.player.alive:
 			_battle_hull(sim.player, Color("8aeeff"))
+		_wing_marks(sim)
+		_offscreen(sim)
 		_draw_pilots()
 		return
 	labels.clear()
@@ -246,6 +254,9 @@ func _draw() -> void:
 			var side: Vector2 = dir.orthogonal() * 3.4
 			_line(Eye.world(tail + side), Eye.world(shot.pos + side), Color(col, 0.55), look.width * 0.8)
 			_line(Eye.world(tail - side), Eye.world(shot.pos - side), Color(col, 0.55), look.width * 0.8)
+	_tells(sim)
+	_wing_marks(sim)
+	_course(sim)
 	for blast in sim.blasts:
 		_blast_ring(blast)
 	if sim.player.alive:
@@ -325,6 +336,128 @@ func _battle_hull(ship: Dictionary, ink: Color) -> void:
 	if player:
 		var nose := Eye.world(Vector2.from_angle(ship.rot) * radius)
 		_line(center + nose * .95, center + nose * 1.12, lit, 2)
+	if float(ship.get("max_screen", 0.0)) > 0.0:
+		var veil := clampf(float(ship.screen) / float(ship.max_screen), 0, 1)
+		var shield := PackedVector2Array()
+		for i in 41:
+			var ray := Vector2.from_angle(0.56 + i * 0.051)
+			shield.append(cam.unproject_position(center + Eye.world(ray * radius * 1.08)))
+		draw_polyline(shield, Color("1d3550"), 3, true)
+		if veil > 0.0:
+			draw_polyline(shield.slice(0, 1 + ceili(40 * veil)), Color("6fb4ff"), 2.2, true)
+	if float(ship.get("ion", 0.0)) > 0.0:
+		_text(at + Vector2(-26, pixels + 24), "IONISED", Color("8fdcff"))
+
+
+## Warnings drawn on the flight plane, where the captain is already looking.
+func _tells(sim) -> void:
+	for actor in sim.actors:
+		if not bool(actor.alive) or not Raiders.flies(actor):
+			continue
+		var charge := float(actor.ai.get("charge", 0.0))
+		if charge <= 0.0:
+			continue
+		var at := Eye.world(actor.pos)
+		if str(actor.class_id) == "reaver":
+			var bow := Vector2.from_angle(float(actor.rot))
+			var side := bow.orthogonal() * lerpf(30.0, 7.0, charge)
+			var from: Vector2 = actor.pos + bow * 48.0
+			var to: Vector2 = from + bow * Raiders.LANCE_REACH
+			var blink := 0.75 + 0.25 * sin(sim.time * 34.0)
+			for hand in [-1.0, 1.0]:
+				_line(Eye.world(from + side * hand), Eye.world(to + side * hand), Color(1.0, 0.36, 0.2, (0.25 + 0.6 * charge) * blink), 1.4)
+			_line(Eye.world(from), Eye.world(to), Color(1.0, 0.5, 0.3, 0.1 + 0.3 * charge), 1.0 + 3.0 * charge)
+		_progress(at, _pixels(at, 34.0), charge)
+
+
+func _wing_marks(sim) -> void:
+	for item in sim.craft:
+		if str(item.state) in ["docked", "lost"]:
+			continue
+		var center := Eye.world(item.pos)
+		if cam.is_position_behind(center):
+			continue
+		var at := cam.unproject_position(center)
+		var radius := maxf(9.0, _pixels(center, 15.0))
+		var hull := float(item.hp) / maxf(1.0, float(item.max_hp))
+		var ink := Color("9ff0d4") if hull > 0.4 else Color("ff8770")
+		if Game.combat:
+			draw_arc(at, radius, 0.9, 0.9 + 1.3 * hull, 14, Color(ink, 0.9), 1.5, true)
+		if str(item.get("beam", "")) != "":
+			_weld(sim, item)
+	if str(sim.wing.order) == "hold" and not Wing.flying(sim).is_empty():
+		_ring(sim.wing.post, 130.0, Color("9ff0d466"))
+	if str(sim.wing.order) != "attack":
+		return
+	for actor in sim.actors:
+		if str(actor.id) != str(sim.wing.target) or not bool(actor.alive):
+			continue
+		var center := Eye.world(actor.pos)
+		if cam.is_position_behind(center):
+			return
+		var at := cam.unproject_position(center)
+		var radius := _pixels(center, float(Game.defs.ships[actor.class_id].radius) * 1.9) + 6.0 + 2.0 * sin(sim.time * 5.0)
+		for i in 3:
+			var out := Vector2.from_angle(-PI * 0.5 + TAU * i / 3.0)
+			var side := out.orthogonal() * 6.0
+			draw_polyline([at + out * (radius + 9.0) + side, at + out * radius, at + out * (radius + 9.0) - side], Color("9ff0d4"), 2.0, true)
+
+
+func _weld(sim, item: Dictionary) -> void:
+	var there: Vector2 = sim.player.pos
+	if str(item.beam) != "keel":
+		for other in sim.craft:
+			if str(other.uid) == str(item.beam):
+				there = other.pos
+	var flicker := 0.6 + 0.4 * sin(sim.time * 41.0)
+	_line(Eye.world(item.pos, 3.0), Eye.world(there, 4.0), Color(0.62, 1.0, 0.85, 0.28 * flicker), 5.0)
+	_line(Eye.world(item.pos, 3.0), Eye.world(there, 4.0), Color(0.86, 1.0, 0.95, 0.85 * flicker), 1.3)
+
+
+func _course(sim) -> void:
+	var course: Dictionary = sim.helm.course
+	if course.is_empty():
+		return
+	var from := Eye.world(sim.player.pos)
+	var to := Eye.world(course.pos)
+	if cam.is_position_behind(from):
+		return
+	# Clip to the near half of the leg when the mark is behind the eye.
+	for i in 6:
+		if not cam.is_position_behind(to):
+			break
+		to = from.lerp(to, 0.5)
+	if cam.is_position_behind(to):
+		return
+	draw_dashed_line(cam.unproject_position(from), cam.unproject_position(to), Color("9ff0d4aa"), 1.5, 12.0)
+	var gap: float = sim.player.pos.distance_to(course.pos)
+	var pace := maxf(1.0, sim.player.vel.length())
+	_label(from, "Course  %s   %d m   %d s" % [course.name, int(gap), int(gap / pace)], 58, Color("9ff0d4"))
+
+
+## Arrowheads on the glass for hostiles outside the frame.
+func _offscreen(sim) -> void:
+	var frame := get_viewport_rect().grow_individual(-262, -110, -34, -150)
+	if frame.size.x < 120.0 or frame.size.y < 120.0:
+		frame = get_viewport_rect().grow(-70)
+	var middle := frame.get_center()
+	for actor in sim.actors:
+		if not bool(actor.alive) or not Wing.hostile(sim, actor) or sim.player.pos.distance_to(actor.pos) > 2400.0:
+			continue
+		var center := Eye.world(actor.pos)
+		var behind := cam.is_position_behind(center)
+		var at := cam.unproject_position(center)
+		if not behind and get_viewport_rect().grow(-20).has_point(at):
+			continue
+		var dir := middle.direction_to(at) * (-1.0 if behind else 1.0)
+		if dir.is_zero_approx():
+			continue
+		var reach := minf(frame.size.x * 0.5 / maxf(0.001, absf(dir.x)), frame.size.y * 0.5 / maxf(0.001, absf(dir.y)))
+		var tip := middle + dir * reach
+		var side := dir.orthogonal() * 7.0
+		var big := Raiders.flies(actor) and str(actor.class_id) != "mite"
+		draw_colored_polygon([tip, tip - dir * 15.0 + side, tip - dir * 15.0 - side], Color("ff5c3e") if big else Color("ff9d74"))
+		_text(tip - dir * 34.0 + Vector2(-12, 5), "%d" % int(sim.player.pos.distance_to(actor.pos)), Color("ffc3a6"))
 
 
 func _pixels(center: Vector3, radius: float) -> float:

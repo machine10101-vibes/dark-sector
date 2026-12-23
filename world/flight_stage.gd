@@ -42,6 +42,9 @@ var fire_shader: Shader
 var shock_shader: Shader
 var smoke_shader: Shader
 var streak_shader: Shader
+var screen_shader := preload("res://world/screen.gdshader")
+var screen_mesh := SphereMesh.new()
+var nav_seats := {}
 var plate_mat: StandardMaterial3D
 var space := WorldEnvironment.new()
 var battle_sky := ShaderMaterial.new()
@@ -65,6 +68,16 @@ func _ready() -> void:
 	env.ambient_light_color = Color("90addd")
 	env.ambient_light_energy = 0.32
 	chart_sky = env.sky
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_exposure = 1.12
+	env.tonemap_white = 1.6
+	# Bloom costs a phone more than it gives back at arm's length.
+	env.glow_enabled = not ScreenKit.wants_touch()
+	env.glow_intensity = 0.62
+	env.glow_strength = 1.02
+	env.glow_bloom = 0.03
+	env.glow_hdr_threshold = 0.82
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
 	battle_sky.shader = preload("res://world/umbra.gdshader")
 	battle_sky.set_shader_parameter("nebula", SectorArt.texture("reach"))
 	void_sky.sky_material = battle_sky
@@ -96,6 +109,10 @@ func _ready() -> void:
 		flame.shader = preload("res://world/exhaust.gdshader")
 		flame.set_shader_parameter("tint", Color("ff823c") if warm else Color("47caff"))
 		flames[warm] = flame
+	screen_mesh.radius = 1.0
+	screen_mesh.height = 2.0
+	screen_mesh.radial_segments = 40
+	screen_mesh.rings = 20
 	bolt_shader = preload("res://world/bolt.gdshader")
 	wear_shader = preload("res://world/wear.gdshader")
 	fire_shader = preload("res://world/fire.gdshader")
@@ -441,19 +458,19 @@ func _ship(key: String, hull: String, unit: Dictionary, shapes: Array, wreck := 
 			glow.material_override = _bolt_mat(Color("ffb15a") if Silhouette.warm_jet(hull, jet) else Color("7ee7ff"))
 			finish.corona(seat, Vector3.LEFT * 0.5, 9.0 * jet[2], finish.AMBER if Silhouette.warm_jet(hull, jet) else finish.ICE)
 			glows.append(glow)
-		var flash := _instance(ship, muzzle, Vector3(30, 1.2, 0), 0.85)
+		var flash := _instance(ship, muzzle, Vector3(ship.mesh.get_aabb().end.x + 0.6, 0.4, 0), 0.85)
 		var flash_mat := muzzle_mat.duplicate()
 		flash.material_override = flash_mat
 		flash.visible = false
 		var wear := ShaderMaterial.new()
 		wear.shader = wear_shader
-		var lights := _nav_lights(ship)
+		var lights := _nav_lights(ship, hull)
 		var sparks := _spark_points(ship)
 		var halo := _boss_halo(ship)
 		fleet[key] = {
 			"obj": ship, "hull": hull, "shapes": shapes, "jets": jets, "flash": flash,
 			"wear": wear, "lights": lights, "sparks": sparks, "halo": halo, "glows": glows,
-			"flash_mat": flash_mat, "breaches": [],
+			"flash_mat": flash_mat, "screen": null, "breaches": [],
 		}
 	var entry: Dictionary = fleet[key]
 	var obj: MeshInstance3D = entry.obj
@@ -500,12 +517,63 @@ func _ship(key: String, hull: String, unit: Dictionary, shapes: Array, wreck := 
 		obj.scale = Vector3.ONE * (1.08 if boss else 1.0)
 		obj.material_override = null
 	_paint_life(entry, unit, wear_amt, wreck, boss, clock, phase, flare)
+	if not wreck:
+		_paint_screen(entry, unit, facing, clock)
 	var burn := smoothstep(.47, .84, wear_amt)
 	if wreck:
 		burn = 1.0 - smoothstep(1.0, 4.2, clock - float(unit.get("broken_at", -5.0)))
 	_breaches(entry, burn, clock, phase)
 	var size := obj.mesh.get_aabb().size * obj.scale
 	_target(unit.pos, obj.position, maxf(size.x, size.z) * 0.44, maxf(4, size.y * 0.55))
+
+
+## The shell is built the first time a hull needs one, then only shown on a hit,
+## while it breaks, or while the captain holds the Aegis up.
+func _paint_screen(entry: Dictionary, unit: Dictionary, facing: float, clock: float) -> void:
+	var hit := float(unit.get("screen_hit", 0.0))
+	var broken := float(unit.get("screen_down", 0.0))
+	var steady := 0.0
+	if is_same(unit, Game.sim.player):
+		steady = smoothstep(0.0, 0.25, float(Game.sim.salvo.shield))
+	var seen := hit > 0.01 or broken > 0.01 or steady > 0.01
+	if entry.screen == null:
+		if not seen:
+			return
+		var box: AABB = entry.obj.mesh.get_aabb()
+		var shell := _instance(entry.obj, screen_mesh, box.get_center())
+		shell.scale = box.size * 0.5 * Vector3(1.24, 1.5, 1.34) + Vector3.ONE * 2.5
+		shell.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var mat := ShaderMaterial.new()
+		mat.shader = screen_shader
+		mat.set_shader_parameter("cells", clampf(box.size.x * 0.16, 5.0, 13.0))
+		mat.set_shader_parameter("tint", Color("ff8a6a") if str(unit.get("team", "")) == "red_keel" else Color("62b4ff"))
+		shell.material_override = mat
+		entry.screen = shell
+	var node: MeshInstance3D = entry.screen
+	node.visible = seen
+	if not seen:
+		return
+	var paint: ShaderMaterial = node.material_override
+	var at := float(unit.get("screen_dir", facing)) - facing
+	paint.set_shader_parameter("toward", Vector3(cos(at), 0.25, sin(at)))
+	paint.set_shader_parameter("hit", hit)
+	paint.set_shader_parameter("broken", broken)
+	paint.set_shader_parameter("steady", steady)
+	paint.set_shader_parameter("clock", clock)
+
+
+func _clear_lost(sim) -> void:
+	if fleet.size() < 24:
+		return
+	var known := {}
+	for unit in sim.actors + sim.wrecks + [sim.player]:
+		known[unit.id] = true
+	for item in sim.craft:
+		known[item.uid] = true
+	for key in fleet.keys():
+		if not known.has(key):
+			fleet[key].obj.queue_free()
+			fleet.erase(key)
 
 
 func sync(sim, cam: Eye) -> void:
@@ -563,10 +631,11 @@ func sync(sim, cam: Eye) -> void:
 		if actor.alive:
 			_ship(actor.id, Silhouette.hull_of(actor), actor, Silhouette.shapes_of(sim.defs, actor.modules))
 	for item in sim.craft:
-		if item.state != "docked":
+		if item.state not in ["docked", "lost"]:
 			_ship(item.uid, item.def_id, item, [])
 	for wreck in sim.wrecks:
 		_ship(wreck.id, Silhouette.hull_of(wreck), wreck, [], true)
+	_clear_lost(sim)
 	_sync_fire(sim, cam)
 	# Only the campaign has recoverable salvage around a wreck.
 	if not Game.duel:
@@ -824,14 +893,30 @@ func _sync_station(sim) -> void:
 		city_tram.rotation.y = -tram_ang - PI * .5
 
 
-func _nav_lights(ship: MeshInstance3D) -> Array:
+## Seat a lamp on the plating: walk in from the beam until a ray from above
+## lands. The bounding box alone leaves the lamps hanging off a tapered hull.
+func _seat_lamp(solid: TriangleMesh, box: AABB, along: float, side: float) -> Vector3:
+	var x := box.position.x + box.size.x * along
+	for i in 24:
+		var z := box.get_center().z + side * box.size.z * 0.5 * (0.97 - i * 0.04)
+		var landed := solid.intersect_ray(Vector3(x, box.end.y + 5.0, z), Vector3.DOWN)
+		if not landed.is_empty():
+			return landed.position + Vector3.UP * 0.25
+	return Vector3(x, box.get_center().y, box.get_center().z)
+
+
+func _nav_lights(ship: MeshInstance3D, hull: String) -> Array:
 	var aabb := ship.mesh.get_aabb()
+	if not nav_seats.has(hull):
+		var solid := ship.mesh.generate_triangle_mesh()
+		nav_seats[hull] = [_seat_lamp(solid, aabb, 0.8, 0.0), _seat_lamp(solid, aabb, 0.4, -1.0), _seat_lamp(solid, aabb, 0.4, 1.0)]
+	var spots: Array = nav_seats[hull]
 	var seats := [
-		[Vector3(aabb.position.x + aabb.size.x * 0.86, aabb.size.y * 0.55, 0.0), Color("f7fbff")],
-		[Vector3(aabb.get_center().x, aabb.size.y * 0.42, -aabb.size.z * 0.46), Color("ff3b3b")],
-		[Vector3(aabb.get_center().x, aabb.size.y * 0.42, aabb.size.z * 0.46), Color("3dff7a")],
+		[spots[0], Color("f7fbff")],
+		[spots[1], Color("ff3b3b")],
+		[spots[2], Color("3dff7a")],
 	]
-	var bulb_scale := clampf(aabb.size.length() * 0.015, 0.9, 2.8)
+	var bulb_scale := clampf(aabb.size.length() * 0.008, 0.35, 1.3)
 	var lights: Array = []
 	for seat in seats:
 		var bulb := SphereMesh.new()
@@ -840,7 +925,9 @@ func _nav_lights(ship: MeshInstance3D) -> Array:
 		bulb.radial_segments = 8
 		bulb.rings = 4
 		bulb.material = _emissive(seat[1])
-		lights.append(_instance(ship, bulb, seat[0], bulb_scale))
+		var lamp := _instance(ship, bulb, seat[0], bulb_scale)
+		finish.corona(lamp, Vector3.ZERO, 5.5, seat[1])
+		lights.append(lamp)
 	return lights
 
 
@@ -1190,6 +1277,14 @@ func _bolt_look(style: String) -> Dictionary:
 			return {"color": Color("7dffb0"), "length": 24.0, "radius": 0.52, "ring": true, "twin": false, "flicker": 16.0}
 		"stake":
 			return {"color": Color("ffd27a"), "length": 12.0, "radius": 0.46, "ring": false, "twin": false, "flicker": 18.0}
+		"seeker", "torpedo":
+			return {"color": Color("ff9a5a"), "length": 10.0, "radius": 0.4, "ring": false, "twin": false, "flicker": 28.0}
+		"flak":
+			return {"color": Color("ffd27a"), "length": 6.0, "radius": 0.3, "ring": false, "twin": false, "flicker": 28.0}
+		"keelgun":
+			return {"color": Color("ff5a2c"), "length": 30.0, "radius": 0.6, "ring": true, "twin": false, "flicker": 40.0}
+		"screen":
+			return {"color": Color("6fb8ff"), "length": 8.0, "radius": 0.3, "ring": false, "twin": false, "flicker": 30.0}
 		"scrape":
 			return {"color": Color("c47a55"), "length": 3.5, "radius": 0.9, "ring": false, "twin": false, "flicker": 6.0}
 		_:
@@ -1317,7 +1412,7 @@ func _place_blast(node: Dictionary, blast: Dictionary, cam: Camera3D) -> void:
 	var boss := bool(blast.get("boss", false))
 	var style := str(blast.get("style", "pulse"))
 	var reach := clampf((28.0 + power * 0.62) * (0.4 + k * 1.25), 22.0, 150.0)
-	var warhead := style in ["broadside", "starfall", "arc", "aegis"] and life < 1.0
+	var warhead := style in ["broadside", "starfall", "arc", "aegis", "flak", "seeker", "torpedo"] and life < 1.0
 	if warhead:
 		reach *= 0.65
 	if boss:
@@ -1379,7 +1474,7 @@ func _place_blast(node: Dictionary, blast: Dictionary, cam: Camera3D) -> void:
 	for shock in node.shocks:
 		var card: MeshInstance3D = shock.node
 		var wave := k if i == 0 else maxf(0.0, k - 0.12)
-		var span := reach * (0.18 + wave * 1.55)
+		var span := reach * (0.18 + (1.0 - pow(1.0 - wave, 2.2)) * 1.7)
 		card.position = Vector3(0, 0.4 + float(i) * 0.6, 0)
 		card.rotation.x = PI * 0.5
 		card.scale = Vector3(span, span, 1.0)
@@ -1528,7 +1623,7 @@ func _place_hit(node: Dictionary, hit: Dictionary, cam: Camera3D) -> void:
 	var wave := age * (2.2 + frac * 4.0)
 	ring.rotation.x = PI * 0.5
 	ring.scale = Vector3.ONE * punch * (0.35 + wave)
-	ring.visible = style in ["coil", "boss_patrol"] or (frac > 0.28 and style not in ["lance", "scrape"])
+	ring.visible = style in ["coil", "boss_patrol"] or (frac > 0.28 and style not in ["lance", "scrape", "screen"])
 	var ring_mat: ShaderMaterial = node.ring.mat
 	ring_mat.set_shader_parameter("tint", tint.lerp(Color("fff4dd"), 0.25))
 	ring_mat.set_shader_parameter("heat", fade * (0.2 + frac * 0.8))

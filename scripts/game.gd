@@ -13,7 +13,9 @@ var zoom := 0.9
 ## "classic" is the published orbit, chase and tactical rig. "free" is a drag-to-orbit view that zooms out over the Reach.
 var view := "classic"
 ## Touch helm. Keyboard flight is merged with this in the sector view.
-var helm := {"thrust": 0.0, "retro": 0.0, "rot": 0.0, "strafe": 0.0, "fire": false}
+var helm := {"thrust": 0.0, "retro": 0.0, "rot": 0.0, "strafe": 0.0, "fire": false, "brake": 0.0}
+## One-shot helm and wing orders from the keys and the strip, read by the next frame.
+var orders := {}
 var _cloud_clock := 0.0
 
 
@@ -41,6 +43,8 @@ func has_save() -> bool:
 func begin_new(class_id: String) -> void:
 	duel = false
 	combat = false
+	orders = {}
+	helm.brake = 0.0
 	sim = SectorSim.new(defs)
 	sim.new_game(class_id)
 	zoom = 0.9
@@ -69,6 +73,24 @@ func begin_duel() -> void:
 	rival.fire_cd = 2.4
 	sim.actors = [rival]
 	sim.lock_actor(rival.id)
+
+
+## The same disposable ground as the duel, with a wing and five waves.
+func begin_gauntlet(class_id := "kestrel") -> void:
+	begin_new(class_id)
+	duel = true
+	combat = true
+	sim.player.pos = Vector2(42000, -42000)
+	Gauntlet.begin(sim)
+
+
+## True once a disposable fight has a result.
+func fight_over() -> bool:
+	if not duel or sim == null:
+		return false
+	if not sim.gauntlet.is_empty():
+		return Gauntlet.over(sim)
+	return not bool(sim.player.alive) or not bool(sim.actors[0].alive)
 
 
 func snapshot() -> Dictionary:

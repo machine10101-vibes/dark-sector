@@ -11,6 +11,6 @@ void vertex() {
 
 void fragment() {
 	float core = max(dot(NORMAL, VIEW), 0.0);
-	ALBEDO = mix(tint, vec3(1.0), smoothstep(0.72, 1.0, intensity) * core);
+	ALBEDO = mix(tint, vec3(1.0), smoothstep(0.5, 1.0, intensity) * core) * (1.0 + intensity * 0.7);
 	ALPHA = intensity * intensity * (0.18 + core * 0.82);
 }

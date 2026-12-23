@@ -55,6 +55,7 @@ var zoom_out_button: Button
 var zoom_in_button: Button
 var helm_readout: Control
 var cluster
+var strip := CommandStrip.new()
 var hint: Label
 var hail_box: PanelContainer
 var hail_note: Label
@@ -67,6 +68,7 @@ var combat_button: Button
 var battle := preload("res://ui/battle_hud.gd").new()
 var results: PanelContainer
 var duel_title: Label
+var duel_note: Label
 var finish_at := -1.0
 var campaign_actions: Array[Button] = []
 
@@ -116,6 +118,9 @@ func _ready() -> void:
 	cluster = preload("res://ui/helm_cluster.gd").new()
 	cluster.command.connect(_on_cluster)
 	root.add_child(cluster)
+	strip.ordered.connect(_order)
+	root.add_child(strip)
+	root.move_child(strip, battle.get_index() + 1)
 	_build_results()
 	get_viewport().size_changed.connect(_fit)
 	call_deferred("_fit")
@@ -203,6 +208,31 @@ func _fit() -> void:
 		banner.size = Vector2(maxf(100, minf(720, screen.x - 850)), 48)
 
 
+func _place_strip() -> void:
+	var screen := root.size
+	strip.left = 12.0
+	if ScreenKit.wants_touch() and screen.x > screen.y:
+		# A phone on its side: the stick owns the left edge, so the orders
+		# hang under the top-right buttons, clear of the gun column.
+		var unit: float = battle.unit if Game.combat else clampf(ScreenKit.view_per_window(), 1.0, 2.4)
+		var edge := 16.0 if Game.combat else ScreenKit.finger() * 1.6
+		strip.left = maxf(12.0, (screen.x - edge) / unit - 5 * 77.0 - 26.0)
+		strip.fit(screen, unit, Game.combat, hold_button.get_rect().end.y + (44.0 * unit if Game.combat else 10.0), screen.y, Vector2.ZERO)
+		return
+	if Game.combat:
+		var keys: Rect2 = battle.slots.get("lock", Rect2())
+		var roof := (112.0 if not battle.tall else 176.0) * battle.unit
+		var low: float = (battle.radar.y - 66.0) * battle.unit
+		strip.fit(screen, battle.unit, true, roof, low, Vector2(keys.position.x, battle.slots.pivot.position.y - 33.0) * battle.unit)
+		return
+	var scale := clampf(ScreenKit.view_per_window(), 1.0, 2.4) if ScreenKit.wants_touch() else 1.0
+	var top := log_label.position.y + (log_label.size.y + 10.0 if log_label.visible else 0.0)
+	var bottom: float = cluster.position.y
+	var room := screen.x - (436.0 if panel.visible else 0.0)
+	var x := maxf(260.0, (room - strip.bar_width()) * 0.5)
+	strip.fit(screen, scale, false, top, bottom - 8.0, Vector2(x, bottom - 38.0), room - x - 8.0)
+
+
 func _combat() -> void:
 	if Game.paused or Game.duel or Game.sim == null:
 		return
@@ -218,9 +248,10 @@ func _build_results() -> void:
 	results.size = Vector2(440, 300)
 	var box := results.get_child(0)
 	duel_title = box.get_child(0)
-	box.add_child(ThemeKit.label("Practice duel complete. Your campaign log is unchanged.", 16, Color("8ec4d4")))
+	duel_note = ThemeKit.label("Practice duel complete. Your campaign log is unchanged.", 16, Color("8ec4d4"))
+	box.add_child(duel_note)
 	var retry := ThemeKit.button("Rematch")
-	retry.pressed.connect(get_parent().start_duel)
+	retry.pressed.connect(get_parent().restart_fight)
 	box.add_child(retry)
 	var leave := ThemeKit.button("Return to title")
 	leave.pressed.connect(_menu)
@@ -228,15 +259,65 @@ func _build_results() -> void:
 
 
 func _duel_ended() -> bool:
-	if not Game.duel or (Game.sim.player.alive and Game.sim.actors[0].alive):
+	if not Game.fight_over():
 		return false
 	if finish_at < 0:
-		finish_at = Game.sim.time + 2.75
+		# Give a final hull breakup time to play, even when the last wave
+		# has already removed its actors. Keep a short wait for a quiet win.
+		finish_at = Game.sim.time + 1.25
+		for blast in Game.sim.blasts:
+			if blast.life >= 1.0:
+				finish_at = maxf(finish_at, Game.sim.time + minf(2.75, blast.life - blast.age + 0.2))
 	if Game.sim.time >= finish_at:
 		duel_title.text = "Victory  /  Violet Fang down" if Game.sim.player.alive else "Defeat  /  hull lost"
+		duel_note.text = "Practice duel complete. Your campaign log is unchanged."
+		if not Game.sim.gauntlet.is_empty():
+			_score_gauntlet(Game.sim.gauntlet)
 		results.show()
 		Game.paused = true
 	return true
+
+
+func _score_gauntlet(run: Dictionary) -> void:
+	var won := str(run.state) == "won"
+	duel_title.text = "Gauntlet broken" if won else "Hull lost on wave %d" % int(run.wave)
+	var clock := int(run.time)
+	var home := 0
+	for item in Game.sim.craft:
+		home += 0 if str(item.state) == "lost" else 1
+	duel_note.text = "%d kills in %d:%02d. %d of %d boats came home. Hull %d%%. Your campaign log is unchanged." % [
+		int(run.kills), clock / 60, clock % 60, home, Game.sim.craft.size(),
+		int(100.0 * float(Game.sim.player.hp) / float(Game.sim.player.max_hp)),
+	]
+
+
+## Keys, the strip and the hangar sheet all give orders through here.
+func _order(kind: String, value: String) -> void:
+	if Game.sim == null or Game.paused or battle.director.blocked and Game.combat:
+		return
+	match kind:
+		"wing":
+			Game.orders.wing = value
+		"power":
+			Game.orders.power = value
+		"cruise", "course", "track":
+			Game.orders[kind + "_toggle"] = true
+		"boat":
+			for item in Game.sim.craft:
+				if str(item.uid) != value:
+					continue
+				if str(item.state) == "docked":
+					_launch(str(item.def_id))
+				elif str(item.state) != "lost":
+					_recall_uid(value)
+
+
+const ORDER_KEYS := {
+	KEY_T: ["wing", "attack"], KEY_Y: ["wing", "escort"], KEY_U: ["wing", "hold"],
+	KEY_R: ["wing", "recall"], KEY_L: ["wing", "scramble"], KEY_V: ["track", ""],
+	KEY_Z: ["cruise", ""], KEY_G: ["course", ""],
+	KEY_7: ["power", "guns"], KEY_8: ["power", "drives"], KEY_9: ["power", "screens"], KEY_0: ["power", "balanced"],
+}
 
 
 func _process(_delta: float) -> void:
@@ -254,6 +335,8 @@ func _process(_delta: float) -> void:
 	if full_button != null:
 		full_button.text = ScreenKit.fullscreen_label()
 	touch_pad.visible = ScreenKit.wants_touch() and not blocked
+	strip.visible = not ended and not options_box.visible and not pause_box.visible
+	_place_strip()
 	if cluster.visible:
 		cluster.read(Game.sim)
 	if ended:
@@ -348,6 +431,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		_combat()
 		get_viewport().set_input_as_handled()
 		return
+	if ORDER_KEYS.has(key) and not Game.paused:
+		_order(ORDER_KEYS[key][0], ORDER_KEYS[key][1])
+		get_viewport().set_input_as_handled()
+		return
 	if Game.combat and not Game.sim.hail_open:
 		# In battle D is yaw, F is the shield, and 1–4 select guns.
 		return
@@ -371,7 +458,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_toggle("bay")
 		KEY_H:
 			_toggle("hangar")
-		KEY_D:
+		KEY_I:
 			_toggle("dossier")
 		KEY_F:
 			_toggle("heat")
@@ -768,7 +855,8 @@ func _refresh_helm() -> void:
 	_place_log()
 	var bits: Array = []
 	for line in sim.lines:
-		if float(line.age) < 18.0:
+		# One line is news. The one before it stays only while it is still fresh.
+		if float(line.age) < (18.0 if bits.is_empty() else 5.0):
 			bits.append(str(line.text))
 			if bits.size() == 2:
 				break
@@ -847,7 +935,7 @@ func _cursor_line(sim, hit: Dictionary) -> String:
 		"wreck":
 			return "Cursor: %s — right-click to strip" % hit.name
 		"actor":
-			return "Cursor: %s — left-click to read, guns stay on Space" % hit.name
+			return "Cursor: %s — right-click to send the wing" % hit.name if not Wing.boats(sim).is_empty() else "Cursor: %s — left-click to read, guns stay on Space" % hit.name
 		"craft":
 			return "Cursor: %s — right-click to recall" % hit.name
 		"keel":
@@ -1382,49 +1470,38 @@ func _build_hangar() -> void:
 	for child in hangar_box.get_children():
 		child.queue_free()
 	hangar_rows = {}
+	hangar_box.add_theme_constant_override("separation", 6)
 	var sim = Game.sim
-	hangar_box.add_child(ThemeKit.label("Craft do the dirty work. The keel stays off the crust.", 13, Color("8d826c")))
+	if Wing.boats(sim).is_empty():
+		hangar_box.add_child(ThemeKit.label("No armed boats aboard. The yard at Hollow Latch lays fighters, pickets, mauls and menders.", 13, Color("8ec4d4")))
+	else:
+		hangar_box.add_child(ThemeKit.label("Wing orders hold until you change them. A boat that runs short rearms and goes back out.", 13, Color("8ec4d4")))
+		var orders := GridContainer.new()
+		orders.columns = 3
+		orders.add_theme_constant_override("h_separation", 5)
+		orders.add_theme_constant_override("v_separation", 5)
+		for row in CommandStrip.ORDERS:
+			var button := ThemeKit.button("%s  [%s]" % [row[0], row[2]])
+			button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			button.add_theme_font_size_override("font_size", 13)
+			button.custom_minimum_size.y = 32
+			button.pressed.connect(_order.bind("wing", str(row[1])))
+			orders.add_child(button)
+		hangar_box.add_child(orders)
 	for item in sim.craft:
-		var spec: Dictionary = sim.defs.craft[item.def_id]
-		var block := VBoxContainer.new()
-		var heading := HBoxContainer.new()
-		var thumbnail := TextureRect.new()
-		thumbnail.texture = Silhouette.texture(str(item.def_id))
-		thumbnail.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-		thumbnail.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		thumbnail.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		thumbnail.custom_minimum_size = Vector2(86, 48)
-		heading.add_child(thumbnail)
-		var title := ThemeKit.label("%s" % item.name, 16)
-		title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		heading.add_child(title)
-		block.add_child(heading)
-		block.add_child(ThemeKit.label(str(spec.job), 13, Color("8d826c")))
-		var state := ThemeKit.label("", 14, Color("d7e6c8"))
-		block.add_child(state)
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 8)
-		var launch := ThemeKit.button("Launch")
-		launch.pressed.connect(_launch.bind(str(item.def_id)))
-		var recall := ThemeKit.button("Recall")
-		recall.pressed.connect(_recall_uid.bind(str(item.uid)))
-		row.add_child(launch)
-		row.add_child(recall)
-		block.add_child(row)
-		hangar_box.add_child(block)
-		hangar_rows[str(item.uid)] = state
+		var card := BoatCard.new(item, str(sim.defs.craft[item.def_id].job))
+		card.action.pressed.connect(_order.bind("boat", str(item.uid)))
+		hangar_box.add_child(card)
+		hangar_rows[str(item.uid)] = card
 	_refresh_hangar()
 
 
 func _refresh_hangar() -> void:
 	var sim = Game.sim
 	for item in sim.craft:
-		var state: Label = hangar_rows.get(item.uid)
-		if state == null:
-			continue
-		var hp := int(item.hp)
-		var bat := int(item.battery)
-		state.text = "%s    hp %d    battery %d" % [item.state, hp, bat]
+		var card: BoatCard = hangar_rows.get(item.uid)
+		if card != null:
+			card.read(sim, item)
 
 
 func _fill_dossier() -> void:
@@ -1706,6 +1783,70 @@ func _menu() -> void:
 		main.show_menu()
 
 
+class BoatCard extends PanelContainer:
+	var action := ThemeKit.button("Launch")
+	var state := ThemeKit.label("", 12, Silhouette.CYAN)
+	var gauges := Control.new()
+	var hull := 1.0
+	var charge := 1.0
+
+	func _init(item: Dictionary, job: String) -> void:
+		var shell := ThemeKit.card(Color("2b5367"))
+		shell.bg_color = Color("081725")
+		shell.set_content_margin_all(8)
+		add_theme_stylebox_override("panel", shell)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		add_child(row)
+		var art := TextureRect.new()
+		art.texture = Silhouette.texture(str(item.def_id))
+		art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		art.custom_minimum_size = Vector2(72, 44)
+		row.add_child(art)
+		var column := VBoxContainer.new()
+		column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		column.add_theme_constant_override("separation", 2)
+		row.add_child(column)
+		var head := HBoxContainer.new()
+		column.add_child(head)
+		var title := ThemeKit.label(str(item.name), 15)
+		title.autowrap_mode = TextServer.AUTOWRAP_OFF
+		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		head.add_child(title)
+		state.autowrap_mode = TextServer.AUTOWRAP_OFF
+		state.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		head.add_child(state)
+		gauges.custom_minimum_size = Vector2(0, 7)
+		gauges.draw.connect(_meters)
+		column.add_child(gauges)
+		column.add_child(ThemeKit.label(job, 12, Silhouette.STEEL))
+		action.custom_minimum_size = Vector2(78, 34)
+		action.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		action.size_flags_horizontal = Control.SIZE_SHRINK_END
+		action.add_theme_font_size_override("font_size", 13)
+		row.add_child(action)
+
+	func read(sim, item: Dictionary) -> void:
+		var word := CommandStrip.state_word(sim, item)
+		if state.text != word:
+			state.text = word
+		action.text = "Launch" if str(item.state) in ["docked", "lost"] else "Recall"
+		action.disabled = str(item.state) == "lost" or float(item.get("rearm", 0.0)) > 0.0
+		hull = float(item.hp) / maxf(1.0, float(item.max_hp))
+		charge = float(item.battery) / maxf(1.0, float(item.max_battery))
+		gauges.queue_redraw()
+
+	func _meters() -> void:
+		var half := gauges.size.x * 0.5 - 3.0
+		for i in 2:
+			var box := Rect2(i * (half + 6.0), 1, half, 4)
+			gauges.draw_rect(box, Color("183447"))
+			box.size.x *= clampf(hull if i == 0 else charge, 0, 1)
+			gauges.draw_rect(box, Silhouette.CYAN if i == 0 else Silhouette.AMBER)
+
+
 class ModuleCard extends PanelContainer:
 	var recipe: Dictionary
 	var action := ThemeKit.button("Fabricate")
@@ -1736,10 +1877,12 @@ class ModuleCard extends PanelContainer:
 		legend.add_child(ThemeKit.label(mod.name, 16))
 		var effects: Dictionary = mod.effects
 		var gains: Array = []
-		var names := {"hp": "hull", "cargo": "cargo", "sensor": "sensor", "gun_damage": "damage", "thrust": "thrust", "strafe": "strafe"}
+		var names := {"hp": "hull", "cargo": "cargo", "sensor": "sensor", "gun_damage": "damage", "thrust": "thrust", "strafe": "strafe", "screen": "screen"}
 		for key in names:
 			if effects.has(key):
 				gains.append("+%d %s" % [effects[key], names[key]])
+		if effects.has("rearm"):
+			gains.append("-%d%% rearm time" % int(100.0 * effects.rearm))
 		legend.add_child(ThemeKit.label("   ".join(gains), 14, Silhouette.CYAN))
 		legend.add_child(ThemeKit.label("%s   ·   +%d mass   ·   %d draw" % [mod.slot, effects.mass, effects.power_draw], 13, Silhouette.STEEL))
 		column.add_child(cost)
@@ -1780,6 +1923,12 @@ class ModuleCard extends PanelContainer:
 				crop = Rect2(0.28, 0, 0.38, 1)
 			"ion_booster":
 				crop.size.y = 0.31
+			"screen_projector":
+				art = "coil"
+				crop = Rect2(0, 0, 0.42, 1)
+			"ready_rack":
+				art = "blister"
+				crop = Rect2(0, 0.3, 1, 0.24)
 			"plate_belt", "composite_belt":
 				crop.size.y = 0.4 if art == mod.shape else 0.27
 		var image := Silhouette.texture(art)
@@ -1860,6 +2009,8 @@ class BayPreview extends Control:
 			stats[3] = ["DAMAGE", before.gun.damage, after.gun.damage]
 		elif mod.get("effects", {}).has("hp"):
 			stats[3] = ["HULL", before.hp_max, after.hp_max]
+		elif mod.get("effects", {}).has("screen"):
+			stats[3] = ["SCREEN", before.screen, after.screen]
 		elif mod.get("effects", {}).has("thrust"):
 			stats[3] = ["THRUST", before.thrust, after.thrust]
 			stats[4] = ["STRAFE ACCEL", before.strafe_accel, after.strafe_accel]
