@@ -231,7 +231,7 @@ func _duel_ended() -> bool:
 	if not Game.duel or (Game.sim.player.alive and Game.sim.actors[0].alive):
 		return false
 	if finish_at < 0:
-		finish_at = Game.sim.time + 1.4
+		finish_at = Game.sim.time + 2.75
 	if Game.sim.time >= finish_at:
 		duel_title.text = "Victory  /  Violet Fang down" if Game.sim.player.alive else "Defeat  /  hull lost"
 		results.show()

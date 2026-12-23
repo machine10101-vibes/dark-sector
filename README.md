@@ -93,7 +93,9 @@ For fitting changes, pass the same IDs to `bake.py` and `flight.py`. The Needle 
 
 ## Combat
 
-Choose **Quick duel** to fly Beak against Violet Fang without touching the campaign log. In the campaign, **Combat** (`C`) switches from instruments to combat view; **Helm** (`C`) restores inspection, cargo, craft and camera controls. The combat camera follows the fight. Your heading and aim are independent. Keep moving even when you fire.
+Choose **Quick duel** to fly Beak against Violet Fang without touching the campaign log. In the campaign, **Combat** (`C`) switches from instruments to combat view; **Helm** (`C`) restores inspection, cargo, craft and camera controls. The combat camera starts about 39° above the flight plane in landscape and rises to 47° in portrait. It pulls back during a pass and eases closer as the range closes. Your heading and aim are independent. Keep moving even when you fire.
+
+Cruise tops out at 166 m/s. Thrusters build up to the fitted turn rate, and heavier hulls take longer to start and stop turning. Release steering just before the desired heading, brake with retro to cut lateral drift, or boost to break away. The short arc under a hull shows remaining armor. The blue tick marks your bow.
 
 Choose a weapon on the lower right or press its number. Aim anywhere in space with the mouse or drag a finger; release to fire. Right-click or Esc cancels a special weapon. After launch the battery returns to Pivot.
 

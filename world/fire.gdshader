@@ -30,13 +30,12 @@ void fragment() {
 	float r = length(uv);
 	float n = fbm(uv * 3.4 + vec2(seed, age * 2.1));
 	float tongue = fbm(vec2(atan(uv.y, uv.x) * 1.4 + seed, r * 3.0 - age * 1.5));
-	float radius = 0.22 + n * 0.48 + tongue * 0.22;
-	float body = 1.0 - smoothstep(radius * 0.12, radius, r);
-	float broken = mix(0.55, 1.0, smoothstep(0.2, 0.75, tongue));
-	float hot_core = (1.0 - smoothstep(0.0, 0.18, r)) * (0.25 + tongue * 0.5);
-	vec3 hot = mix(tint * vec3(0.55, 0.2, 0.08), tint, clamp(body, 0.0, 1.0));
-	hot = mix(hot, vec3(1.0, 0.86, 0.55), hot_core);
-	float fade = heat * (1.0 - smoothstep(0.25, 1.0, age));
-	ALBEDO = hot;
-	ALPHA = clamp((body * broken * 0.9 + hot_core * 0.28) * fade, 0.0, 0.9);
+	float detail = fbm(uv * 13. + n * 4.0 - age * 5. + seed);
+	float radius = .14 + n * .46 + tongue * .2 + detail * .19;
+	float body = 1.0 - smoothstep(radius * .49, radius, r);
+	float fuel = clamp(n * .62 + tongue * .38 + (detail - .48) * .85, 0., 1.);
+	float temperature = fuel + .29 * body - .64 * age;
+	vec3 coal = mix(vec3(.42, .055, .009), tint, smoothstep(.12, .48, temperature));
+	ALBEDO = mix(coal, vec3(1., .91, .61), smoothstep(.58, .93, temperature));
+	ALPHA = clamp(body * heat * smoothstep(.12, .74, temperature), 0., .95);
 }

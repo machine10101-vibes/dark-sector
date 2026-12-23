@@ -1,10 +1,10 @@
 class_name Fit
 extends RefCounted
 
-const ACCEL_SCALE := 82.0
-const STRAFE_SCALE := 52.0
+const ACCEL_SCALE := 39.0
+const STRAFE_SCALE := 32.0
 const DAMP := 0.1
-const VMAX := 340.0
+const VMAX := 166.0
 
 const EFFECT_KEYS := [
 	"mass", "power_draw", "cargo", "sensor", "signature",
@@ -39,7 +39,7 @@ static func stats(defs: Dictionary, ship: Dictionary) -> Dictionary:
 	var effects := effects_sum(defs, live_modules(ship))
 	var mass := float(hull.mass) + float(effects.mass)
 	var thrust := float(hull.thrust) + float(effects.thrust)
-	var turn := float(hull.turn) * (float(hull.mass) / mass) + float(effects.turn)
+	var turn := (float(hull.turn) * (float(hull.mass) / mass) + float(effects.turn)) * 0.52
 	var strafe_stat := float(hull.strafe) + float(effects.strafe)
 	var power := float(hull.power)
 	var draw := float(hull.power_draw) + float(effects.power_draw)

@@ -60,7 +60,7 @@ func follow(ship: Dictionary, zoom: float, delta: float) -> void:
 	var span := height * sqrt(1.0 + BACK * BACK)
 	var angle := yaw
 	var tilt := pitch
-	var reach := span * 0.26
+	var reach := span * 0.23
 	var chart := 1.0 - smoothstep(0.02, 0.28, zoom)
 	if Game.view == "free":
 		# Free orbit keeps the dragged yaw and pitch, and rises as the wheel pulls back
@@ -96,18 +96,25 @@ func _frame_battle(ship: Dictionary, zoom: float, delta: float) -> void:
 		relative = sim.focus.pos - ship.pos
 	elif foe != null:
 		relative = foe.pos - ship.pos
-	var lead: Vector2 = relative * 0.48 + ship.vel.limit_length(300) * 0.075
-	var span := maxf(280.0, 210.0 / aspect)
-	span = maxf(span, (absf(relative.x) + 115.0) * 1.45 / aspect)
-	span = maxf(span, (absf(relative.y) + 104.0) * 1.46)
-	var blend := 1.0 if battle_span == 0 else 1.0 - exp(-4.2 * delta)
+	# Fit the nearer hull with perspective foreshortening and room for the
+	# instrument strip. Keep a fixed horizon so turning doesn't rotate aim.
+	var portrait := 1.0 - smoothstep(0.6, 1.0, aspect)
+	var tilt := lerpf(0.68, 0.82, portrait)
+	var lead: Vector2 = relative * 0.46 + ship.vel.limit_length(160) * 0.10
+	var depth := absf(relative.y)
+	var near_margin := depth * 0.46 * cos(tilt)
+	var width := (absf(relative.x) + 128.0) * 1.09 / aspect + near_margin
+	var height := (depth * sin(tilt) + 108.0) * 1.25 + near_margin
+	var span := maxf(238.0, maxf(width, height))
+	var blend := 1.0 if battle_span == 0 else 1.0 - exp(-3.6 * delta)
 	framing = framing.lerp(lead, blend)
-	battle_span = lerpf(battle_span, span, blend)
-	var distance := battle_span * 0.9 / clampf(zoom, 0.28, 1.45)
-	var anchor := world(ship.pos + framing.limit_length(distance * minf(0.25, aspect * 0.32)))
-	# In portrait the lower third is reserved for the thumb controls.
-	anchor.z += distance * 0.17 * (1.0 - smoothstep(0.58, 1.0, aspect))
-	look_at_from_position(anchor + Vector3(0, 0.813, 0.582) * distance, anchor, Vector3.UP)
+	# Widen quickly for a dash, settle back slowly after a pass.
+	var spring := 5.0 if span > battle_span else 2.0
+	battle_span = span if battle_span == 0 else lerpf(battle_span, span, 1.0 - exp(-spring * delta))
+	var distance := battle_span * 0.90 / clampf(zoom, 0.28, 1.45)
+	var anchor := world(ship.pos + framing.limit_length(distance * minf(0.42, aspect * 0.39)))
+	anchor.z += distance * (0.042 + 0.115 * portrait)
+	look_at_from_position(anchor + Vector3(0, sin(tilt), cos(tilt)) * distance, anchor, Vector3.UP)
 
 
 func pick(screen: Vector2, targets: Array) -> Vector2:

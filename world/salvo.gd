@@ -91,8 +91,8 @@ func maneuver(sim, cmd: Dictionary, forward: Vector2, dt: float, vmax: float) ->
 	# Impulse along the initial course, then ease the overspeed back down to
 	# cruising speed. Keep the resulting velocity when the drive cuts out.
 	var throttle := 0.4 + 0.6 * smoothstep(0.0, 0.22, BOOST_TIME - boost)
-	sim.player.vel += _boost_dir * 1800.0 * throttle * minf(dt, boost)
-	return vmax + 255.0 * smoothstep(0.0, 0.36, boost)
+	sim.player.vel += _boost_dir * 1480.0 * throttle * minf(dt, boost)
+	return vmax + 265.0 * smoothstep(0.0, 0.36, boost)
 
 
 func attack(sim, cmd: Dictionary, gun: Dictionary) -> void:
@@ -115,6 +115,7 @@ func attack(sim, cmd: Dictionary, gun: Dictionary) -> void:
 	if not sim.captain_can_fire():
 		return
 	remaining[kind] = COOLDOWN[kind]
+	player.fire_angle = offset.angle()
 	player.flash = 1.0
 	player.recoil = 1.0
 	Ownership.on_captain_shot(sim, player.pos)
@@ -199,7 +200,10 @@ func _beam(sim, volley: Dictionary) -> void:
 			hit = actor
 			first = t
 	if not hit.is_empty():
+		volley.hit_id = hit.id
 		volley.target = volley.origin.lerp(volley.target, first)
+		volley.normal = (volley.target - hit.pos).angle() - float(hit.get("rot", 0.0))
+		volley.radius = volley.target.distance_to(hit.pos)
 		sim.damage_unit(hit, lerpf(8.0, 32.0, volley.charge), volley.agent_id, "arc", volley.origin - hit.pos)
 		sim._note_blast({"pos": volley.target, "team": hit.team}, 0.35, "arc")
 

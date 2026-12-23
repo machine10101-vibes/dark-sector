@@ -851,14 +851,38 @@ func solution() -> Dictionary:
 	}
 
 
+# Thruster torque builds over time. Counter-thrust brakes an existing spin
+# before a reversal. AI reduces its demand on approach to the intended bearing.
+func _helm(ship: Dictionary, stats: Dictionary, demand: float, dt: float) -> float:
+	var limit := maxf(0.05, stats.turn)
+	var rate := float(ship.get("yaw_rate", 0.0))
+	var rise := clampf(0.18 + stats.mass * 0.002, 0.23, 0.5)
+	var wanted := clampf(demand, -1.0, 1.0) * limit
+	# Integrate the part of a frame before the rate hits zero or its cap
+	# separately, so 30 and 120 Hz pilots get the same change in heading.
+	var torque := limit / rise
+	var brake := torque / .61
+	if wanted * rate < 0.0:
+		var stop := minf(dt, absf(rate) / brake)
+		var slowed := move_toward(rate, 0.0, brake * stop)
+		ship.rot += (rate + slowed) * .5 * stop
+		dt -= stop
+		rate = slowed
+	var accel := brake if absf(wanted) < absf(rate) else torque
+	var ramp := minf(dt, absf(wanted - rate) / accel)
+	var next := move_toward(rate, wanted, accel * dt)
+	ship.rot += (rate + next) * .5 * ramp + next * (dt - ramp)
+	return next
+
+
 func _pose(ship: Dictionary, dt: float, yaw_rate: float, strafe: float, thrust_on: bool, retro_on: bool) -> void:
 	ship.yaw_rate = yaw_rate
-	var bank_target := clampf(-strafe * 0.46 - clampf(yaw_rate, -1.4, 1.4) * 0.2, -0.58, 0.58)
-	var blend := 1.0 - exp(-7.0 * dt)
+	var bank_target := clampf(-strafe * 0.18 - yaw_rate * 0.23, -0.34, 0.34)
+	var blend := 1.0 - exp(-4.6 * dt)
 	ship.bank = lerpf(float(ship.get("bank", 0.0)), bank_target, blend)
 	var want := 1.0 if thrust_on else (0.38 if retro_on else 0.0)
 	ship.spool = move_toward(float(ship.get("spool", 0.0)), want, dt * 2.8)
-	ship.flash = maxf(0.0, float(ship.get("flash", 0.0)) - dt * 3.4)
+	ship.flash = maxf(0.0, float(ship.get("flash", 0.0)) - dt * 6.5)
 	ship.recoil = maxf(0.0, float(ship.get("recoil", 0.0)) - dt * 5.0)
 
 
@@ -917,7 +941,9 @@ func try_fire(unit: Dictionary, gun: Dictionary, dir := Vector2.ZERO) -> bool:
 	unit.recoil = 1.0
 	if dir.is_zero_approx():
 		dir = Vector2.from_angle(float(unit.rot))
+	unit.fire_angle = dir.angle()
 	var shot := {
+		"age": 0.0,
 		"pos": unit.pos + dir * (float(unit.get("muzzle", 28.0))),
 		"vel": unit.vel + dir * float(gun.speed),
 		"damage": float(gun.damage),
@@ -927,7 +953,7 @@ func try_fire(unit: Dictionary, gun: Dictionary, dir := Vector2.ZERO) -> bool:
 		"style": gun_style(unit),
 	}
 	projectiles.append(shot)
-	sfx("gun")
+	sfx("gun" if unit.team == "captain" else "enemy_gun")
 	if str(unit.team) == "captain":
 		Ownership.on_captain_shot(self, unit.pos)
 		_report_world({
@@ -996,7 +1022,7 @@ func _note_blast(unit: Dictionary, scale: float = 1.0, style: String = "pulse") 
 	blasts.append({
 		"pos": unit.pos,
 		"age": 0.0,
-		"life": (1.85 if boss else 1.2) * scale,
+		"life": (3.1 if boss else 2.55) if scale == 1.0 else 1.2 * scale,
 		"power": float(unit.get("max_hp", 40.0)) * scale,
 		"boss": boss,
 		"team": str(unit.get("team", "")),
@@ -1288,8 +1314,7 @@ func _step_player(dt: float, cmd: Dictionary) -> void:
 		player.pos += player.vel * dt
 		return
 	var stats = Fit.stats(defs, player)
-	var yaw_rate := float(cmd.get("rot", 0.0)) * float(stats.turn)
-	player.rot += yaw_rate * dt
+	var yaw_rate := _helm(player, stats, cmd.get("rot", 0.0), dt)
 	var forward = Vector2.from_angle(player.rot)
 	var thrust = float(cmd.get("thrust", 0.0))
 	var retro = float(cmd.get("retro", 0.0))
@@ -1298,7 +1323,7 @@ func _step_player(dt: float, cmd: Dictionary) -> void:
 	player.thrusting = thrust > 0.0 or salvo.boost > 0.0
 	var burden := 0.82 if bool(stats.keel_warn) else 1.0
 	if thrust > 0.0:
-		player.vel += forward * float(stats.accel) * burden * dt
+		player.vel += forward * float(stats.accel) * burden * clampf(thrust, 0, 1) * dt
 	if retro > 0.0:
 		player.vel -= forward * float(stats.accel) * 0.62 * burden * dt
 		var along: Vector2 = forward * player.vel.dot(forward)
@@ -1394,7 +1419,7 @@ func play_world_event(row: Dictionary) -> void:
 			"agent_id": str(row.get("account_id", "pilot")),
 			"style": str(payload.get("style", "pulse")),
 		})
-		sfx("gun")
+		sfx("enemy_gun")
 		return
 	if kind == "salvo":
 		salvo.play_remote(self, payload)
@@ -1468,18 +1493,16 @@ func _fly_duel(ship: Dictionary, stats: Dictionary, dt: float) -> void:
 	var offset: Vector2 = player.pos - ship.pos
 	var dist := offset.length()
 	var radial := offset.normalized()
-	var weave := 80.0 * cos(time * 1.12)
-	var close := clampf((dist - 230.0) * 1.5, -150.0, 300.0)
+	var weave := 42.0 * cos(time * 0.68)
+	var close := clampf((dist - 210.0) * 0.96, -68.0, 160.0)
 	var wanted: Vector2 = player.vel + radial * close + radial.orthogonal() * weave
-	var speed_limit := float(stats.vmax) + 150.0 * smoothstep(260.0, 500.0, dist)
+	var speed_limit := float(stats.vmax) + 80.0 * smoothstep(260.0, 500.0, dist)
 	ship.vel = ship.vel.move_toward(wanted.limit_length(speed_limit), float(stats.accel) * dt)
 	var lead: Vector2 = offset + (player.vel - ship.vel) * minf(dist / float(stats.gun.speed), 0.5)
 	var angle := wrapf(lead.angle() - float(ship.rot), -PI, PI)
-	var turn := float(stats.turn) * dt
-	var yaw := clampf(angle, -turn, turn)
-	ship.rot += yaw
+	var yaw := _helm(ship, stats, angle / (stats.turn * 0.24), dt)
 	ship.thrusting = close > 15.0
-	_pose(ship, dt, yaw / maxf(dt, 0.001), weave / 80.0, ship.thrusting, close < -15.0)
+	_pose(ship, dt, yaw, weave / 42.0, ship.thrusting, close < -15.0)
 	ship.pos += ship.vel * dt
 
 
@@ -1487,13 +1510,10 @@ func _fly_ship(ship: Dictionary, dest: Vector2, dt: float, aggressive: bool) -> 
 	var stats = Fit.stats(defs, ship)
 	var to = dest - ship.pos
 	var dist = to.length()
-	var yaw_rate := 0.0
+	var diff := wrapf(to.angle() - ship.rot, -PI, PI)
+	var demand: float = diff / (stats.turn * 0.27) if dist > 12.0 else 0.0
+	var yaw_rate := _helm(ship, stats, demand, dt)
 	if dist > 12.0:
-		var diff = wrapf(to.angle() - ship.rot, -PI, PI)
-		var max_turn = float(stats.turn) * dt
-		var step := clampf(diff, -max_turn, max_turn)
-		yaw_rate = step / maxf(dt, 0.001)
-		ship.rot += step
 		var want = absf(diff) < 0.55 and dist > (150.0 if aggressive else 50.0)
 		ship.thrusting = want
 		if want:
@@ -1510,6 +1530,7 @@ func _fly_ship(ship: Dictionary, dest: Vector2, dt: float, aggressive: bool) -> 
 func _step_projectiles(dt: float) -> void:
 	var kept: Array = []
 	for shot in projectiles:
+		shot.age = float(shot.get("age", 0.0)) + dt
 		shot.ttl = float(shot.ttl) - dt
 		if float(shot.ttl) <= 0.0:
 			continue
@@ -1587,6 +1608,9 @@ func _kill(unit: Dictionary, attacker: String, style: String = "pulse") -> void:
 		"controller": unit.controller,
 		"team": unit.team,
 		"class_id": unit.class_id,
+		"rot": unit.get("rot", 0.0),
+		"broken_at": time,
+		"boss": is_boss(unit),
 		"pos": unit.pos,
 		"cargo": unit.cargo.duplicate(true) if unit.has("cargo") else {},
 		"stripped": false,

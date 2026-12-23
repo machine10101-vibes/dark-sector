@@ -73,6 +73,9 @@ func _check_flight(view, sim) -> void:
 
 
 func _run() -> void:
+	# Some headless drivers start with a 64px window, triggering phone scaling.
+	if DisplayServer.get_name() == "headless" and root.size.x < 128:
+		root.size = Vector2i(1280, 720)
 	var main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
 	await _settle()

@@ -15,6 +15,7 @@ func _init() -> void:
 		"claim": Serde.load_json("res://data/claim.json"),
 		"harvest": Serde.load_json("res://data/harvest.json"),
 	}
+	_helm()
 	_brake()
 	_pose()
 	_lead()
@@ -134,3 +135,33 @@ func _weapons() -> void:
 		if str(actor.team) == "vellum_compact" and SectorSim.is_boss(actor):
 			cutter_boss = true
 	check(cutter_boss, "the Compact patrol has a boss cutter")
+
+
+func _helm() -> void:
+	var sim := make()
+	var limit := float(Fit.stats(defs, sim.player).turn)
+	sim.tick(.05, {"rot": 1.0})
+	var first := float(sim.player.yaw_rate)
+	check(first > 0 and first < .4 * limit, "steering builds torque gradually")
+	sim.tick(.35, {"rot": 1.0})
+	check(is_equal_approx(sim.player.yaw_rate, limit), "held steering reaches rated turn speed")
+	sim.tick(.05, {"rot": -1.0})
+	check(sim.player.yaw_rate > 0 and sim.player.yaw_rate < limit, "reversal brakes before changing direction")
+	sim.tick(.25, {})
+	check(is_zero_approx(sim.player.yaw_rate), "counter-thrust arrests spin on release")
+	var angles := []
+	for fps in [30, 60, 120]:
+		var run := make()
+		for frame in fps:
+			run.tick(1.0 / fps, {"rot": 1.0, "thrust": 1.0})
+		angles.append(run.player.rot)
+	check(absf(angles.max() - angles.min()) < .005, "one-second turn agrees at 30, 60 and 120 Hz")
+	for i in 60:
+		sim.tick(.05, {"thrust": 1.0})
+	check(is_equal_approx(sim.player.vel.length(), Fit.VMAX) and Fit.VMAX < 200, "cruise speed is capped independently of boost")
+	var gun: Dictionary = Fit.stats(defs, sim.player).gun
+	sim.try_fire(sim.player, gun, Vector2.DOWN)
+	check(is_equal_approx(sim.player.fire_angle, PI / 2), "pivot flash follows the line of fire")
+	sim.damage_unit(sim.player, 1000, "test")
+	check(is_equal_approx(sim.wrecks.back().rot, sim.player.rot), "wreck inherits heading")
+	check(sim.blasts.back().life > 2.0, "hull breakup lasts beyond the initial shock")
