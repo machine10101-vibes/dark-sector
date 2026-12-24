@@ -21,7 +21,7 @@ var shade := ColorRect.new()
 
 
 func _ready() -> void:
-	font = get_theme_default_font()
+	font = ThemeKit.CONSOLE
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -92,7 +92,7 @@ func _process(_dt: float) -> void:
 
 func _text(at: Vector2, text: String, ink: Color, pixels := 13, centered := false) -> void:
 	draw_set_transform(Vector2.ZERO)
-	pixels = roundi(pixels * unit)
+	pixels = roundi((pixels + 2) * unit)
 	at *= unit
 	if centered:
 		at.x -= font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, pixels).x * 0.5
@@ -111,18 +111,24 @@ func _draw() -> void:
 	var mark: Dictionary = sim.focus
 	if mark.get("kind") == "actor":
 		var veil := float(mark.get("max_screen", 0.0))
-		var target_box := Rect2(15, 13, 236, 92 if veil > 0.0 else 76)
+		var target_box := Rect2(14, 12, 234, 92 if veil > 0.0 else 78)
 		_glass(target_box, WARN)
-		_icon("lock", Vector2(39, 36), WARN)
-		_text(Vector2(63, 41), mark.name.to_upper(), PALE, 15)
+		var center := Vector2(43, 49)
+		draw_circle(center, 20, Color("271d21"))
+		draw_arc(center, 20, -.68, 4.85, 36, Color(WARN, .6), 1.4, true)
+		_icon("lock", center, WARN)
+		var label: String = str(mark.name).to_upper()
+		if font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x > 161:
+			label = label.left(15) + "…"
+		_text(Vector2(75, 37), label, PALE, 17)
 		var dist: float = sim.player.pos.distance_to(mark.pos)
 		var armor := float(mark.hp) / maxf(1, mark.max_hp)
-		_text(Vector2(29, 64), "%d m" % dist, PALE, 14)
-		_text(Vector2(125, 64), "HULL   %d%%" % ceil(100 * armor), WARN, 13)
-		Instruments.meter(self, Rect2(29, 72, 208, 5), armor, WARN)
+		_text(Vector2(75, 58), "%d m" % dist, MUTED, 14)
+		_text(Vector2(151, 58), "HULL  %d%%" % ceil(100 * armor), WARN, 13)
+		_gauge(Vector2(74, 66), 157, armor, WARN)
 		if veil > 0.0:
-			_text(Vector2(29, 91), "SCREEN", MUTED, 11)
-			Instruments.meter(self, Rect2(84, 83, 153, 5), float(mark.get("screen", 0.0)) / veil, SCREEN)
+			_text(Vector2(26, 94), "SCREEN", SCREEN, 11)
+			_gauge(Vector2(74, 85), 157, float(mark.get("screen", 0.0)) / veil, SCREEN)
 	else:
 		_text(Vector2(24, 32), "NO LOCK", MUTED)
 	var message := ""
@@ -133,11 +139,13 @@ func _draw() -> void:
 	elif Game.duel and sim.gauntlet.is_empty() and sim.time < 1.8 and sim.salvo.active.is_empty():
 		message = "Select a weapon, then tap to fire" if touch else "Select a weapon, then click to fire"
 	if message != "":
-		var notice := Vector2(viewport.x * 0.5, 150 if tall else 78)
+		var notice := Vector2(viewport.x * 0.5, 144 if tall else 78)
+		if tall and not sim.gauntlet.is_empty():
+			notice.y = 280 if touch else 176
 		var alert: bool = sim.salvo.notice_time > 0 or hull < 0.25
 		var ink := WARN if alert else CYAN
-		var span := font.get_string_size(message.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x * 0.5 + 18
-		draw_rect(Rect2(notice - Vector2(span, 16), Vector2(span * 2, 32)), Color("061420d9"))
+		var span := font.get_string_size(message.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x * 0.5 + 18
+		_glass(Rect2(notice - Vector2(span, 16), Vector2(span * 2, 32)), ink)
 		for side in [-1, 1]:
 			draw_rect(Rect2(notice + Vector2(side * span, -7), Vector2(2, 14)), ink)
 		_text(notice + Vector2(0, 5), message.to_upper(), ink if alert else PALE, 14, true)
@@ -147,14 +155,14 @@ func _draw() -> void:
 	_radar(sim)
 	var readout := radar + Vector2(61, -4)
 	var velocity: float = sim.player.vel.length() * (-1.0 if sim.player.vel.dot(Vector2.from_angle(sim.player.rot)) < 0 else 1.0)
-	_text(readout + Vector2(0, -26), sim.player.name.to_upper(), CYAN, 14)
+	_text(readout + Vector2(0, -26), str(sim.player.name).to_upper().left(12), CYAN, 15)
 	_text(readout, "%d" % velocity, PALE, 22)
 	_text(readout + Vector2(68, 0), "m/s", MUTED)
 	_text(readout + Vector2(0, 21), "HULL   %d%%" % ceil(100 * hull), WARN if hull < 0.5 else PALE)
-	Instruments.meter(self, Rect2(readout + Vector2(0, 28), Vector2(96, 5)), hull, CYAN if hull >= 0.5 else Instruments.WARN)
+	_gauge(readout + Vector2(0, 27), 94, hull, CYAN if hull >= 0.5 else Instruments.WARN)
 	if float(sim.player.get("max_screen", 0.0)) > 0.0:
 		Instruments.meter(self, Rect2(readout + Vector2(0, 35), Vector2(96, 3)), float(sim.player.screen) / float(sim.player.max_screen), SCREEN)
-	var status := "SHIELD UP" if sim.salvo.shield > 0 else ("%s BREACH" % sim.player.get("breach", "HULL") if hull <= 0.70 else "")
+	var status := "AEGIS  %.1f s" % sim.salvo.shield if sim.salvo.shield > 0 else ("%s BREACH" % sim.player.get("breach", "HULL") if hull <= 0.70 else "")
 	_text(readout + Vector2(0, 50), status, CYAN if sim.salvo.shield > 0 else WARN, 11)
 	for i in ACTIONS.size():
 		_key(ACTIONS[i], SHORTCUTS[i], false)
@@ -162,26 +170,29 @@ func _draw() -> void:
 		_key(director.WEAPONS[i], str(i+1), true)
 	var info := ""
 	match director.weapon:
-		"pivot": info = "HOLD TO FIRE"
+		"pivot": info = "HOLD TO FIRE AT DIAMOND" if director.lead_visible else "HOLD TO FIRE"
 		"arc": info = "HOLD TO CHARGE  /  RELEASE"
 		"seeker": info = "4 SEEKERS  /  NEEDS A LOCK"
 		"flak": info = "CLEARS MISSILES AND DRONES"
 		_: info = "6 MISSILES  /  RELEASE TO PLACE"
 	var ink: Color = director.COLORS[director.WEAPONS.find(director.weapon)]
-	_text(slots.starfall.position + Vector2(slots.starfall.size.x, -10), info, ink, 13, true)
+	var mid: float = (slots.pivot.position.x + slots.flak.end.x) * .5
+	if not touch and not tall:
+		mid = (slots.lock.position.x + 472. + slots.flak.end.x) * .5
+	_text(Vector2(mid, slots.pivot.position.y - 11), info, ink, 13, true)
 
 
 func _waves(sim, viewport: Vector2) -> void:
 	var run: Dictionary = sim.gauntlet
 	var total: int = Gauntlet.WAVES.size()
 	var width := 292.0
-	var at := Vector2(viewport.x * 0.5 - width * 0.5, 100 if tall else 13)
+	var at := Vector2(viewport.x * 0.5 - width * 0.5, 110 if tall else 13)
 	_glass(Rect2(at, Vector2(width, 42)), CYAN)
 	var lull := str(run.state) == "lull"
 	var line := "NEXT WAVE  %d" % int(ceil(float(run.clock))) if lull else str(Gauntlet.WAVES[maxi(0, int(run.wave) - 1)].name).to_upper()
 	_text(at + Vector2(12, 18), line, CYAN if lull else PALE, 13)
 	var tail := "KILLS %d" % int(run.kills) if lull else "%d LEFT" % Gauntlet.left(sim)
-	var span := font.get_string_size(tail, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+	var span := font.get_string_size(tail, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
 	_text(at + Vector2(width - 12 - span, 18), tail, MUTED if lull else WARN, 12)
 	var step := (width - 20) / total
 	for i in total:
@@ -193,10 +204,32 @@ func _waves(sim, viewport: Vector2) -> void:
 			draw_rect(box, Color(WARN, 0.6 + 0.4 * sin(sim.time * 5.0)))
 
 
-func _glass(rect: Rect2, ink: Color) -> void:
-	draw_rect(rect, Color("061420df"))
-	draw_rect(rect, Color(ink, 0.24), false, 1)
-	Silhouette.corners(self, rect, Color(ink, 0.85), 9)
+func _gauge(at: Vector2, width: float, level: float, ink: Color) -> void:
+	var step := width / 10.
+	for i in 10:
+		var p := at + Vector2(i * step, 0)
+		var fill := clampf(level * 10. - i, 0., 1.)
+		draw_line(p, p + Vector2(step - 2., 0), Color(ink, .18), 6.)
+		if fill > .0:
+			draw_line(p, p + Vector2((step - 2.) * fill, 0), ink, 6.)
+		draw_line(p + Vector2(0, -2), p + Vector2(step - 2., -2), Color(PALE, .23), 1.)
+
+
+# A cut corner keeps neighboring controls distinct at small sizes.
+func _glass(rect: Rect2, ink: Color, active := false) -> void:
+	var a := rect.position
+	var b := rect.end
+	var cut := minf(11., rect.size.y * .22)
+	var frame := PackedVector2Array([a + Vector2(cut, 0), Vector2(b.x, a.y),
+		b - Vector2(0, cut), b - Vector2(cut, 0), Vector2(a.x, b.y), a + Vector2(0, cut)])
+	var top := Color("102339f5").lerp(ink, .33 if active else .045)
+	var low := Color("030c19f7")
+	draw_polygon(frame, PackedColorArray([top, top, low, low, low, top]))
+	frame.append(frame[0])
+	draw_polyline(frame, Color(ink, .95 if active else .42), 1.3, true)
+	draw_line(frame[5], frame[0], ink, 2., true)
+	draw_line(frame[0], frame[0] + Vector2(rect.size.x * .24, 0), ink, 1.6, true)
+	draw_line(frame[2], frame[3], Color(ink, .72), 1.6, true)
 
 
 func _radar(sim) -> void:
@@ -228,38 +261,47 @@ func _key(action: String, key: String, gun: bool) -> void:
 	var left: float = sim.salvo.remaining.get(action, 0.0)
 	if action == "pivot":
 		left = sim.player.fire_cd
-	var selected: bool = director.weapon == action or (action == "aegis" and sim.salvo.shield > 0) or (action == "boost" and sim.salvo.boost > 0)
+	var active: float = sim.salvo.shield if action == "aegis" else (sim.salvo.boost if action == "boost" else 0.)
+	var selected: bool = director.weapon == action or active > 0.
 	var ink: Color = director.COLORS[director.WEAPONS.find(action)] if gun else CYAN
-	if left > 0 and not selected:
-		ink = MUTED
-	elif not selected and gun:
-		ink = PALE
+	if action == "boost":
+		ink = Color("94f4c4")
+	if action == "aegis" and active >= Salvo.SHIELD_TIME - Salvo.PERFECT_WINDOW:
+		ink = WARN
 	var hot := not touch and box.has_point(get_local_mouse_position() / unit)
-	var face := box.grow(-1)
-	draw_rect(face, Color("081827e8"))
-	if selected or hot:
-		draw_rect(face, Color(ink, 0.12 if selected else 0.06))
-		Silhouette.light(self, face, Color(ink, 0.18))
-		Silhouette.corners(self, face, ink, 8)
-	draw_rect(face, Color(ink, 0.52 if selected or hot else 0.18), false, 1)
-	var progress := clampf(1.0 - left / float(sim.salvo.COOLDOWN.get(action, 1.0)), 0, 1)
-	var base := Rect2(box.position.x + 6, box.end.y - 6, box.size.x - 12, 3)
-	draw_rect(base, Color(ink, 0.16))
-	base.size.x *= progress
-	draw_rect(base, Color(ink, 1.0 if selected or left > 0 else 0.48))
+	var cooling := left > 0. and active <= 0. and action != "pivot"
+	var face := box.grow(-1.)
+	_glass(face, MUTED if cooling else ink, selected or hot)
+	if selected:
+		Silhouette.light(self, face, Color(ink, .25))
+	var duration: float = sim.defs.ships[sim.player.class_id].gun.cooldown if action == "pivot" else sim.salvo.COOLDOWN.get(action, 1.)
+	var progress := clampf(1. - left / maxf(.001, duration), 0., 1.)
+	if active > 0.:
+		progress = active / (Salvo.SHIELD_TIME if action == "aegis" else Salvo.BOOST_TIME)
 	var label := action.to_upper()
-	if left > 0 and action != "pivot":
-		label = "%.1f s" % left
+	if cooling or active > 0.:
+		var bus := "screens" if action == "aegis" else ("drives" if action == "boost" else "guns")
+		var seconds := active if active > 0. else left / HelmAssist.rate(sim, bus)
+		label = "%.1f s" % (ceilf(seconds * 10.) / 10.)
 	if gun:
-		_icon(action, at - Vector2(0, 8), ink)
-		_text(at + Vector2(0, 23), label, ink, 12, true)
+		var hub := at - Vector2(0, 8)
+		draw_circle(hub, 19., Color("031226b8"))
+		draw_arc(hub, 19., 0, TAU, 32, Color(ink, .22), 2., true)
+		if progress > 0.:
+			draw_arc(hub, 19., -PI/2, TAU * progress - PI/2, 36, Color(ink, 1. if selected or cooling else .65), 2. if selected or cooling else 1., true)
+		_icon(action, hub, MUTED if cooling else ink)
+		_text(at + Vector2(0, 26), label, ink if selected or cooling else PALE, 12, true)
 		if not touch:
-			_text(box.position + Vector2(8, 17), key, MUTED, 12)
+			_text(box.position + Vector2(8, 18), key, MUTED, 11)
+		if selected:
+			draw_line(at + Vector2(-15, 35), at + Vector2(15, 35), ink, 2., true)
 	else:
 		_icon(action, at - Vector2(27, 2), ink)
-		_text(at + Vector2(14, 3 if touch else 10), label, ink, 13, true)
+		_text(at + Vector2(14, 3 if touch else 10), label, ink if selected else PALE, 13, true)
 		if not touch:
 			_text(at + Vector2(14, -9), key, MUTED, 11, true)
+		var start := box.position + Vector2(8, box.size.y - 7)
+		draw_line(start, start + Vector2((box.size.x - 22) * progress, 0), Color(ink, .9 if selected else .53), 2., true)
 
 
 func _icon(action: String, at: Vector2, ink: Color) -> void:

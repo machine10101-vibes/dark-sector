@@ -561,6 +561,25 @@ func _ship(ship: Dictionary, boost: float, shield: float) -> void:
 func _shield(pos: Vector3, heading: float, radius: float, px: float, left: float) -> void:
 	var pulse := (0.9 + 0.1 * sin(_clock * 8.0)) * smoothstep(0.0, 0.19, left)
 	var center := _project(pos)
+	var halo := ICE
+	var salvo: Salvo = _sim.salvo
+	if salvo.perfect_block:
+		halo = ICE.lerp(WHITE_HOT, salvo.block_flash)
+	elif left >= Salvo.SHIELD_TIME - Salvo.PERFECT_WINDOW:
+		halo = WHITE_HOT
+	# Two moving crests and fixed end caps show the actual block sector.
+	for side in [-1., 1.]:
+		var end_ray := Vector2.from_angle(heading + side * PI / 3.)
+		var limit := _project(pos + Eye.world(end_ray * radius, 2.))
+		if not limit.is_finite():
+			continue
+		_streak(_project(pos + Eye.world(end_ray * (radius - 7.), 2.)), limit, 1.6 * px, Color(halo, pulse))
+		_glow(limit, 4. * px, Color(halo, pulse * .74))
+		var sweep := fposmod((Salvo.SHIELD_TIME - left) * 1.7, 1.)
+		var ray := Vector2.from_angle(heading + side * sweep * PI / 3.)
+		var crest := _project(pos + Eye.world(ray * radius, 2.))
+		if crest.is_finite():
+			_glow(crest, 5.2 * px, Color(halo, pulse * (1. - sweep)))
 	for layer in 3:
 		var join := false
 		for i in 33:
@@ -574,11 +593,11 @@ func _shield(pos: Vector3, heading: float, radius: float, px: float, left: float
 			var normal := center.direction_to(edge)
 			if layer == 0:
 				var depth := px * 12.0 * (1.0 - u * u)
-				_edge(edge - normal * depth, normal * depth, Color(ICE, alpha * 0.13), join)
+				_edge(edge - normal * depth, normal * depth, Color(halo, alpha * 0.13), join)
 			elif layer == 1:
 				_edge(edge, normal * px * 5.0, Color("249aff", alpha * 0.55), join)
 			else:
-				_edge(edge, normal * maxf(1.25, px), Color(ICE, alpha), join)
+				_edge(edge, normal * maxf(1.25, px), Color(halo, alpha), join)
 			join = true
 
 

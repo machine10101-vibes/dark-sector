@@ -9,6 +9,9 @@ const STAGGER := 0.055
 const FADE := 0.55
 const SPLASH := 40.0
 const SHIELD_TIME := 2.2
+const PERFECT_WINDOW := 0.35
+const PERFECT_REFUND := 1.5
+const SEEKER_RANGE := RANGE * 1.25
 const BOOST_TIME := 0.65
 const COOLDOWN := {
 	"broadside": 5.0, "starfall": 6.5, "arc": 3.0, "aegis": 8.0, "boost": 4.5,
@@ -25,6 +28,9 @@ var active: Array = []
 var seekers: Array = []
 var remaining: Dictionary = {"pivot": 0.0}
 var shield := 0.0
+var perfect_block := false
+var block_flash := 0.0
+var block_angle := 0.0
 var boost := 0.0
 var notice := ""
 var notice_time := 0.0
@@ -70,6 +76,7 @@ func cool(dt: float, rates: Dictionary = {}) -> void:
 		remaining[kind] = maxf(0.0, float(remaining[kind]) - dt * float(rates.get(bus, 1.0)))
 	_enemy_cd = maxf(0.0, _enemy_cd - dt)
 	shield = maxf(0.0, shield - dt)
+	block_flash = maxf(0.0, block_flash - dt * 2.5)
 	boost = maxf(0.0, boost - dt)
 	notice_time = maxf(0.0, notice_time - dt)
 	if notice_time == 0.0:
@@ -79,6 +86,7 @@ func cool(dt: float, rates: Dictionary = {}) -> void:
 func maneuver(sim, cmd: Dictionary, forward: Vector2, dt: float, vmax: float) -> float:
 	if cmd.get("aegis", false) and remaining.aegis <= 0.0:
 		shield = SHIELD_TIME
+		perfect_block = false
 		remaining.aegis = COOLDOWN.aegis
 		sim.sfx("aegis")
 		_report({
@@ -280,14 +288,20 @@ func _quarry(sim, near: Vector2, team: String):
 	return best
 
 
-func _seek(sim, target: Vector2) -> void:
+# Use the same contact and launch range for preview and firing.
+func seeker_target(sim, target: Vector2):
 	# A contact under the sight beats the standing lock.
 	var prey = _quarry(sim, target, "captain")
 	if prey == null and str(sim.focus.get("kind", "")) == "actor":
 		for actor in sim.actors:
 			if str(actor.id) == str(sim.focus.id) and bool(actor.alive):
 				prey = actor
-	if prey == null or sim.player.pos.distance_to(prey.pos) > RANGE * 1.25:
+	return prey if prey != null and sim.player.pos.distance_to(prey.pos) <= SEEKER_RANGE else null
+
+
+func _seek(sim, target: Vector2) -> void:
+	var prey = seeker_target(sim, target)
+	if prey == null:
 		if notice != "INCOMING MISSILES":
 			_notify("NO LOCK", 0.75)
 		return
@@ -504,10 +518,18 @@ func intercept(sim, bearing: Vector2, missile: bool) -> bool:
 	var forward := Vector2.from_angle(sim.player.rot)
 	if shield <= 0.0 or forward.dot(bearing.normalized()) < 0.5:
 		return false
-	if missile:
-		_notify("MISSILE INTERCEPTED", 0.85)
-	elif notice != "INCOMING MISSILES" and notice != "MISSILE INTERCEPTED":
-		_notify("AEGIS BLOCK", 0.6)
+	block_flash = 1.0
+	block_angle = bearing.angle()
+	# One reward per activation, including a whole broadside on one step.
+	if not perfect_block and shield >= SHIELD_TIME - PERFECT_WINDOW:
+		perfect_block = true
+		remaining.aegis = maxf(0.0, remaining.aegis - PERFECT_REFUND)
+		_notify("PERFECT BLOCK   /   AEGIS -%.1f s" % PERFECT_REFUND, 1.0)
+	elif not notice.begins_with("PERFECT BLOCK"):
+		if missile:
+			_notify("MISSILE INTERCEPTED", 0.85)
+		elif notice != "INCOMING MISSILES" and notice != "MISSILE INTERCEPTED":
+			_notify("AEGIS BLOCK", 0.6)
 	var point: Vector2 = sim.player.pos + bearing.normalized() * 46.0
 	sim._note_blast({"pos": point, "team": "captain"}, 0.32, "aegis")
 	sim.sfx("intercept")
@@ -533,6 +555,7 @@ func to_dict() -> Dictionary:
 	return {
 		"seekers": rounds,
 		"active": rows, "remaining": remaining.duplicate(), "shield": shield,
+		"perfect_block": perfect_block,
 		"boost": boost, "boost_dir": Serde.vec_out(_boost_dir), "enemy_cd": _enemy_cd,
 		"notice": notice, "notice_time": notice_time,
 	}
@@ -541,6 +564,8 @@ func to_dict() -> Dictionary:
 func restore(data: Dictionary) -> void:
 	remaining.merge(data.get("remaining", {}), true)
 	shield = float(data.get("shield", 0.0))
+	perfect_block = bool(data.get("perfect_block", false))
+	block_flash = 0.0
 	boost = float(data.get("boost", 0.0))
 	_boost_dir = Serde.vec_in(data.get("boost_dir", []))
 	_enemy_cd = float(data.get("enemy_cd", _enemy_cd))

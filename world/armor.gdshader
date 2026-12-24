@@ -51,8 +51,14 @@ void fragment() {
 	alloy = mix(alloy, vec3(.22, .24, .26), rivet);
 	float light_strip = step(.7, noise) * step(.10, cell.x) * step(cell.x, .31)
 			* (1.0 - smoothstep(.016, .067, abs(cell.y - .84)));
+	// Recessed bands of cabin lights along vertical hull panels.
+	float windows = (1. - smoothstep(.05, .105, abs(cell.y - .45))) *
+			step(.16, cell.x) * step(cell.x, .84) * step(.59, noise) *
+			smoothstep(.24, .36, fract(cell.x * 6.)) * (1. - facing.y) * close;
+	float reflection = smoothstep(.36, .58, abs(reflect(-VIEW, NORMAL).y));
 	ALBEDO = glass ? paint * .25 : alloy;
 	ROUGHNESS = glass ? .12 : mix(.48, .34 + noise * .23, close) + .18 * seam - .14 * lip;
 	METALLIC = glass ? .64 : metal;
-	EMISSION = trim * (glass ? .16 + .52 * grazing : light_strip * close * 1.15 + grazing * .18);
+	EMISSION = trim * (glass ? .10 + .34 * reflection + .44 * grazing : light_strip * close * 1.15 + grazing * .18);
+	EMISSION += vec3(1., .67, .29) * windows * .86;
 }

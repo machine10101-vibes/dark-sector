@@ -12,6 +12,7 @@ func _init() -> void:
 	_beam_and_guns()
 	_rules()
 	_defense()
+	_perfect()
 	_incoming()
 	_duel()
 	_sweep()
@@ -177,6 +178,29 @@ func _defense() -> void:
 	sim.damage_unit(sim.player, 1000.0, "world")
 	sim.tick(0.01, {"attack": "arc", "target": foe.pos, "aegis": true, "boost": true})
 	check(sim.salvo.shield == 0 and sim.salvo.boost == 0 and sim.salvo.active.is_empty(), "wrecks cannot attack or defend")
+
+
+func _perfect() -> void:
+	var sim := make()
+	sim.tick(.01, {"aegis": true})
+	var guard := sim.salvo
+	guard.cool(.25)
+	var initial := float(guard.remaining.aegis)
+	check(not guard.intercept(sim, Vector2.LEFT, true) and not guard.perfect_block, "no reward from the stern")
+	check(guard.intercept(sim, Vector2.RIGHT, true) and guard.perfect_block, "timed frontal block")
+	var reduced := initial - Salvo.PERFECT_REFUND
+	check(is_equal_approx(guard.remaining.aegis, reduced), "refund once on a perfect block")
+	guard.intercept(sim, Vector2.RIGHT, false)
+	check(is_equal_approx(guard.remaining.aegis, reduced), "rapid fire cannot stack the refund")
+	var loaded := Salvo.new()
+	loaded.restore(guard.to_dict())
+	loaded.intercept(sim, Vector2.RIGHT, true)
+	check(is_equal_approx(loaded.remaining.aegis, reduced), "reload cannot repeat the refund")
+	guard.cool(9.)
+	sim.tick(.01, {"aegis": true})
+	guard.cool(Salvo.PERFECT_WINDOW + .01)
+	var late := float(guard.remaining.aegis)
+	check(guard.intercept(sim, Vector2.RIGHT, true) and not guard.perfect_block and is_equal_approx(guard.remaining.aegis, late), "later blocks protect without refund")
 
 
 func _incoming() -> void:

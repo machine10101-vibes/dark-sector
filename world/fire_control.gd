@@ -13,6 +13,7 @@ var pointer := -2
 var charge := 0.0
 var orders := {}
 var blocked := false
+var lead_visible := false
 
 
 func cancel() -> void:
@@ -82,10 +83,20 @@ func handle(event: InputEvent) -> bool:
 	return true
 
 
+func _valid_point(sim, point: Vector2) -> bool:
+	if weapon == "seeker":
+		return sim.salvo.seeker_target(sim, point) != null
+	if weapon in ["flak", "pivot", "arc"] and (point - sim.player.pos).is_zero_approx():
+		return false
+	if weapon in ["flak", "pivot"]:
+		return true
+	return sim.player.pos.distance_to(point) <= Salvo.RANGE
+
+
 func _submit() -> void:
 	var point := cam.pick(aim, [])
 	orders.merge({"attack": weapon, "target": point, "charge": charge}, true)
-	if Game.sim.player.pos.distance_to(point) <= Salvo.RANGE and Game.sim.salvo.remaining.get(weapon, 0.0) <= 0:
+	if _valid_point(Game.sim, point) and Game.sim.salvo.remaining.get(weapon, 0.0) <= 0:
 		weapon = "pivot"
 
 
@@ -106,6 +117,7 @@ func _notification(what: int) -> void:
 
 
 func _draw() -> void:
+	lead_visible = false
 	if not Game.combat or Game.sim == null or blocked:
 		return
 	var sim = Game.sim
@@ -113,12 +125,16 @@ func _draw() -> void:
 		if strike.kind in ["broadside", "starfall"] and strike.age < strike.duration + Salvo.STAGGER * (strike.points.size() - 1):
 			var tint: Color = Color("ff805e") if strike.enemy else COLORS[WEAPONS.find(strike.kind)]
 			_footprint(strike.kind, strike.origin, strike.target, strike.points, tint, true)
-	if not aim.is_finite() or Game.paused:
+	if Game.paused:
+		return
+	if weapon == "pivot" and sim.focus.get("kind") == "actor" and sim.player.alive:
+		_lead_sight(sim)
+	if not aim.is_finite():
 		return
 	var target := cam.pick(aim, [])
 	var start: Vector2 = sim.player.pos
 	var dist := start.distance_to(target)
-	var valid := dist <= Salvo.RANGE
+	var valid := _valid_point(sim, target)
 	var ink: Color = COLORS[WEAPONS.find(weapon)] if valid else Color("ff8662")
 	if weapon in ["broadside", "starfall"]:
 		_footprint(weapon, start, target, Salvo.pattern(weapon, start, target), ink, false)
@@ -143,23 +159,45 @@ func _draw() -> void:
 		if weapon == "flak":
 			caption = "FLAK CONE   %d m" % int(Salvo.FLAK_RANGE)
 		elif weapon == "seeker":
-			caption = "SEEKERS" if _quarry(sim, target) != null else "NO LOCK"
+			caption = "SEEKERS" if valid else "NO LOCK"
 		var at := aim + Vector2(-110, 35)
 		draw_string_outline(ThemeDB.fallback_font, at, caption, HORIZONTAL_ALIGNMENT_CENTER, 220, 14, 4, Color("051426"))
 		draw_string(ThemeDB.fallback_font, at, caption, HORIZONTAL_ALIGNMENT_CENTER, 220, 14, ink)
 
 
-func _quarry(sim, near: Vector2):
-	var prey = sim.salvo._quarry(sim, near, "captain")
-	if prey == null and str(sim.focus.get("kind", "")) == "actor":
-		for actor in sim.actors:
-			if str(actor.id) == str(sim.focus.id) and bool(actor.alive):
-				return actor
-	return prey
+# Show a pilot where to hold Pivot. Never move the actual firing point.
+func _lead_sight(sim) -> void:
+	var gun: Dictionary = sim.defs.ships[sim.player.class_id].gun
+	var lead := HelmAssist.lead_point(sim.player, sim.focus, gun)
+	if not lead.is_finite():
+		return
+	var mark := Eye.world(lead)
+	var center := Eye.world(sim.focus.pos)
+	if cam.is_position_behind(mark) or cam.is_position_behind(center):
+		return
+	var at := cam.unproject_position(mark)
+	var target := cam.unproject_position(center)
+	var gap := at.distance_to(target)
+	var scale := clampf(get_viewport_rect().size.y / 800., 1., 2.6)
+	if gap < 11. * scale or not get_viewport_rect().has_point(at):
+		return
+	lead_visible = true
+	var aligned := aim.is_finite() and aim.distance_to(at) < 10. * scale
+	var tint := Color("83ffcc") if aligned else Color("ffe092")
+	var r := (7. if aligned else 9.) * scale
+	var dir := at.direction_to(target)
+	draw_dashed_line(at + dir * r, target, Color(tint, .58), scale, 4. * scale)
+	for i in 4:
+		var a := i * PI * .5
+		var p := at + Vector2.from_angle(a) * r
+		var q := at + Vector2.from_angle(a + PI * .5) * r
+		draw_line(p, q, Color("051224"), 3.6 * scale, true)
+		draw_line(p, q, tint, 1.5 * scale, true)
+	draw_circle(at, scale * 1.7, tint)
 
 
 func _lock_ring(sim, near: Vector2, ink: Color) -> void:
-	var prey = _quarry(sim, near)
+	var prey = sim.salvo.seeker_target(sim, near)
 	if prey == null:
 		return
 	var center := Eye.world(prey.pos)

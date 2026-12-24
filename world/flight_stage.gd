@@ -581,8 +581,17 @@ func _paint_screen(entry: Dictionary, unit: Dictionary, facing: float, clock: fl
 	var hit := float(unit.get("screen_hit", 0.0))
 	var broken := float(unit.get("screen_down", 0.0))
 	var steady := 0.0
+	var pulse := 0.0
+	var perfect := false
+	var angle := float(unit.get("screen_dir", facing)) - facing
 	if is_same(unit, Game.sim.player):
-		steady = smoothstep(0.0, 0.25, float(Game.sim.salvo.shield))
+		var salvo: Salvo = Game.sim.salvo
+		steady = smoothstep(0.0, 0.25, salvo.shield)
+		pulse = salvo.block_flash
+		perfect = salvo.perfect_block
+		if pulse > hit:
+			hit = pulse
+			angle = salvo.block_angle - facing
 	var seen := hit > 0.01 or broken > 0.01 or steady > 0.01
 	if entry.screen == null:
 		if not seen:
@@ -593,6 +602,7 @@ func _paint_screen(entry: Dictionary, unit: Dictionary, facing: float, clock: fl
 		shell.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var mat := ShaderMaterial.new()
 		mat.shader = screen_shader
+		mat.set_shader_parameter("extent", Vector2(shell.scale.x, shell.scale.z))
 		mat.set_shader_parameter("cells", clampf(box.size.x * 0.16, 5.0, 13.0))
 		mat.set_shader_parameter("tint", Color("ff8a6a") if str(unit.get("team", "")) == "red_keel" else Color("62b4ff"))
 		shell.material_override = mat
@@ -602,8 +612,8 @@ func _paint_screen(entry: Dictionary, unit: Dictionary, facing: float, clock: fl
 	if not seen:
 		return
 	var paint: ShaderMaterial = node.material_override
-	var at := float(unit.get("screen_dir", facing)) - facing
-	paint.set_shader_parameter("toward", Vector3(cos(at), 0.25, sin(at)))
+	paint.set_shader_parameter("toward", Vector3(cos(angle), 0.25, sin(angle)) / node.scale)
+	paint.set_shader_parameter("parry", pulse if perfect else 0.0)
 	paint.set_shader_parameter("hit", hit)
 	paint.set_shader_parameter("broken", broken)
 	paint.set_shader_parameter("steady", steady)

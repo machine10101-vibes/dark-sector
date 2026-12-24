@@ -110,7 +110,9 @@ Choose a weapon on the lower right or press its number. Aim anywhere in space wi
 | 5 · Seeker | Four homing rounds. They need a lock, or a hostile near the pointer. |
 | 6 · Flak | A short cone that clears missiles and mites. |
 
-Tab cycles locks. **Aegis** (`F`) covers the forward 120° for 2.2 seconds. Turn into incoming fire before it hits, or **Boost** (Shift) out of the marked area. Boost follows your thrust, retro or strafe input; with no input it pushes forward. On a phone, use the stick to steer and the arrows to strafe. Each ability has its own recharge meter.
+Tab cycles locks. With Pivot selected, aim at the gold diamond to lead a moving target. It turns mint when the sight lines up. The diamond and Track account for your ship's velocity and the target's, assuming both keep their current courses.
+
+**Aegis** (`F`) covers the forward 120° for 2.2 seconds. Block a frontal hit during the first 0.35 seconds to take 1.5 seconds off the cooldown. The gold rim marks this window. Only the first successful block per activation earns the reduction. Turn into incoming fire before it hits, or **Boost** (Shift) out of the marked area. Boost follows your thrust, retro or strafe input; with no input it pushes forward. On a phone, use the stick to steer and the arrows to strafe. Each ability has its own recharge meter.
 
 A **screen** is a second meter over the hull. It takes the hit first, and comes back only after a few quiet seconds. Reavers and brood barges carry one. Your keel does once a Screen Projector is fitted.
 

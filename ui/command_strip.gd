@@ -310,7 +310,8 @@ func _button(sim, chip: Dictionary) -> void:
 	var on := _lit(sim, chip)
 	var hot := not touch and rect.has_point(get_local_mouse_position() / unit)
 	var tint := AMBER if chip.kind == "power" else CYAN
-	draw_rect(rect, Color("061420d9"))
+	draw_rect(rect, Color("08192df5"))
+	draw_line(rect.position + Vector2(3, 1), rect.position + Vector2(rect.size.x * .35, 1), Color(tint, .85 if on else .38), 2.)
 	if on or hot:
 		draw_rect(rect, Color(tint, 0.24 if on else 0.1))
 	draw_rect(rect, Color(tint, 0.95 if on else (0.6 if hot else 0.26)), false, 1)

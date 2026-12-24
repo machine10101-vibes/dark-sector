@@ -843,19 +843,14 @@ func solution() -> Dictionary:
 	var bearing := 0.0
 	if dist > 1.0:
 		bearing = wrapf((there - player.pos).angle() - float(player.rot), -PI, PI)
-	var closing := 0.0
-	if dist > 1.0:
-		closing = -float(player.vel.dot((there - player.pos) / dist))
+	var relative: Vector2 = focus.get("vel", Vector2.ZERO) - player.vel
+	var closing := -relative.dot(player.pos.direction_to(there))
 	var lead := there
-	var lead_m := 0.0
-	if str(focus.get("kind", "")) == "actor" and float(gun.speed) > 1.0:
-		var travel: Vector2 = focus.get("vel", Vector2.ZERO)
-		if travel.length() > 8.0:
-			var flight := clampf(dist / float(gun.speed), 0.0, float(gun.get("ttl", 1.1)))
-			lead = there + travel * flight
-			flight = clampf(player.pos.distance_to(lead) / float(gun.speed), 0.0, float(gun.get("ttl", 1.1)))
-			lead = there + travel * flight
-			lead_m = lead.distance_to(there)
+	if str(focus.get("kind", "")) == "actor":
+		var aim_point := HelmAssist.lead_point(player, focus, gun)
+		if aim_point.is_finite():
+			lead = aim_point
+	var lead_m := lead.distance_to(there)
 	var reach := float(gun.range)
 	var hp := int(focus.get("hp", 0))
 	var max_hp := int(focus.get("max_hp", hp))

@@ -484,7 +484,20 @@ func _place_chrome() -> void:
 func _navigation(button: Button, icon: String) -> void:
 	button.custom_minimum_size.y = 58 if icon == "launch" else 48
 	button.add_theme_font_size_override("font_size", 22 if icon == "launch" else 19)
+	var accent := Color("ffbb72") if icon == "duel" else (Color("cda2ff") if icon == "wing" else Color("7ce3ff"))
+	if icon != "launch":
+		for state in ["normal", "hover", "pressed"]:
+			var plate := button.get_theme_stylebox(state).duplicate() as StyleBoxFlat
+			if plate == null:
+				continue
+			plate.bg_color = Color("071628ed").lerp(accent, .04 if state == "normal" else .24)
+			plate.border_color = Color(accent, .52 if state == "normal" else 1.)
+			plate.set_border_width_all(1)
+			plate.border_width_left = 3
+			plate.corner_radius_bottom_right = 12
+			button.add_theme_stylebox_override(state, plate)
 	var glyph := NavGlyph.new()
+	glyph.accent = accent
 	glyph.symbol = icon
 	glyph.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	button.add_child(glyph)
@@ -899,11 +912,15 @@ class HullPlate extends Control:
 
 class NavGlyph extends Control:
 	var symbol: String
+	var accent: Color
 
 	func _draw() -> void:
-		var col := Color("052337") if symbol == "launch" else Color("88d9ee")
+		var col := Color("052337") if symbol == "launch" else accent
 		var k := size.y / 54.0
 		draw_set_transform(Vector2(29 * k, size.y / 2), 0, Vector2.ONE * k)
+		draw_circle(Vector2.ZERO, 19., Color(col, .09))
+		draw_arc(Vector2.ZERO, 19., .4, 5.89, 42, Color(col, .45), 1., true)
+		draw_line(Vector2(31, -11), Vector2(31, 11), Color(col, .40), 1.3, true)
 		match symbol:
 			"launch":
 				draw_polyline(PackedVector2Array([Vector2(-10, 9), Vector2(0, -10), Vector2(10, 9), Vector2(0, 4), Vector2(-10, 9)]), col, 2, true)

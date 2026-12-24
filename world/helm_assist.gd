@@ -109,7 +109,8 @@ static func fly(sim, cmd: Dictionary, stats: Dictionary, dt: float) -> Dictionar
 			out = _pilot(sim, cmd, stats)
 	elif bool(helm.track) and absf(float(cmd.get("rot", 0.0))) < 0.05 and str(sim.focus.get("kind", "")) == "actor":
 		out = cmd.duplicate()
-		out.rot = _bow(ship, _lead(sim, stats), stats, dt)
+		var lead := lead_point(ship, sim.focus, stats.gun)
+		out.rot = _bow(ship, lead if lead.is_finite() else sim.focus.pos, stats, dt)
 	if bool(helm.cruise):
 		if float(out.get("retro", 0.0)) > 0.0 or float(out.get("brake", 0.0)) > 0.0:
 			drop_cruise(sim, "Cruise drive down.")
@@ -129,10 +130,28 @@ static func brake(ship: Dictionary, stats: Dictionary, dt: float) -> void:
 	ship.vel = ship.vel.move_toward(Vector2.ZERO, (float(stats.accel) * 1.25 + speed * 0.9) * dt)
 
 
-static func _lead(sim, stats: Dictionary) -> Vector2:
-	var there: Vector2 = sim.focus.pos
-	var travel: Vector2 = sim.focus.get("vel", Vector2.ZERO)
-	return there + travel * clampf(sim.player.pos.distance_to(there) / maxf(1.0, float(stats.gun.speed)), 0.0, 0.6)
+# A round starts at the muzzle and carries the firer's velocity. Solve
+# |offset + relative_velocity * t| = muzzle + speed * t for the first
+# forward crossing. INF means the round expires before reaching the mark.
+static func intercept_time(offset: Vector2, relative: Vector2, muzzle: float, gun: Dictionary) -> float:
+	var speed := float(gun.speed)
+	var c := offset.length_squared() - muzzle * muzzle
+	if c <= 0.0:
+		return 0.0
+	var a := speed * speed - relative.length_squared()
+	var b := offset.dot(relative) - muzzle * speed
+	var disc := b * b + a * c
+	if disc < 0.0 or (a <= 0.0 and b >= 0.0):
+		return INF
+	# Rationalize the approaching branch to avoid subtracting near equals.
+	var t := c / (sqrt(disc) - b) if b < 0.0 else (sqrt(disc) + b) / a
+	return t if t <= float(gun.get("ttl", 1.1)) else INF
+
+
+static func lead_point(ship: Dictionary, mark: Dictionary, gun: Dictionary) -> Vector2:
+	var relative: Vector2 = mark.get("vel", Vector2.ZERO) - ship.vel
+	var t := intercept_time(mark.pos - ship.pos, relative, ship.get("muzzle", 28.0), gun)
+	return mark.pos + relative * t if is_finite(t) else Vector2.INF
 
 
 static func _bow(ship: Dictionary, point: Vector2, stats: Dictionary, dt: float) -> float:
