@@ -112,11 +112,18 @@ func _draw() -> void:
 	if mark.get("kind") == "actor":
 		var veil := float(mark.get("max_screen", 0.0))
 		var target_box := Rect2(14, 12, 234, 92 if veil > 0.0 else 78)
-		_glass(target_box, WARN)
+		var ion := float(mark.get("ion", 0.0))
+		_glass(target_box, CYAN if ion > 0 else WARN)
 		var center := Vector2(43, 49)
-		draw_circle(center, 20, Color("271d21"))
-		draw_arc(center, 20, -.68, 4.85, 36, Color(WARN, .6), 1.4, true)
-		_icon("lock", center, WARN)
+		if ion > 0.:
+			draw_circle(center, 23., Color("0b334e"))
+			draw_arc(center, 23., -PI/2, TAU * ion / Salvo.ION_TIME - PI/2, 38, CYAN, 2., true)
+			_text(center + Vector2(0, -1), "ION", CYAN, 11, true)
+			_text(center + Vector2(0, 13), "%.1f" % ion, PALE, 12, true)
+		else:
+			draw_circle(center, 20, Color("271d21"))
+			draw_arc(center, 20, -.68, 4.85, 36, Color(WARN, .6), 1.4, true)
+			_icon("lock", center, WARN)
 		var label: String = str(mark.name).to_upper()
 		if font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x > 161:
 			label = label.left(15) + "…"
@@ -171,7 +178,10 @@ func _draw() -> void:
 	var info := ""
 	match director.weapon:
 		"pivot": info = "HOLD TO FIRE AT DIAMOND" if director.lead_visible else "HOLD TO FIRE"
-		"arc": info = "HOLD TO CHARGE  /  RELEASE"
+		"arc":
+			info = "HOLD TO CHARGE"
+			if director.charge > 0. and sim.salvo.remaining.arc <= 0.:
+				info = "RELEASE TO FIRE" if director.charge >= Salvo.ION_CHARGE else "CHARGING   %d%%" % int(director.charge * 100.)
 		"seeker": info = "4 SEEKERS  /  NEEDS A LOCK"
 		"flak": info = "CLEARS MISSILES AND DRONES"
 		_: info = "6 MISSILES  /  RELEASE TO PLACE"
@@ -279,6 +289,11 @@ func _key(action: String, key: String, gun: bool) -> void:
 	if active > 0.:
 		progress = active / (Salvo.SHIELD_TIME if action == "aegis" else Salvo.BOOST_TIME)
 	var label := action.to_upper()
+	if action == "arc" and selected and not cooling and director.charge > 0.:
+		progress = director.charge
+		if progress >= Salvo.ION_CHARGE:
+			ink = CYAN
+			label = "READY"
 	if cooling or active > 0.:
 		var bus := "screens" if action == "aegis" else ("drives" if action == "boost" else "guns")
 		var seconds := active if active > 0. else left / HelmAssist.rate(sim, bus)

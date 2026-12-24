@@ -142,18 +142,17 @@ func _draw() -> void:
 		_cone(start, start.direction_to(target), ink)
 	elif weapon == "seeker":
 		_lock_ring(sim, target, ink)
-	if weapon in ["arc", "pivot"]:
+	if weapon == "arc":
+		_arc_sight(sim, start, target, valid)
+		return
+	if weapon == "pivot":
 		var from := cam.unproject_position(Eye.world(start))
-		draw_dashed_line(from, aim, Color(ink, 0.38 + charge * 0.55), 1.0 + charge * 2, 6.0)
-		if charge > 0:
-			draw_arc(aim, 21, -PI/2, TAU * charge - PI/2, 40, ink, 3, true)
+		draw_dashed_line(from, aim, Color(ink, .38), 1., 6.)
 	for i in 4:
 		var d := Vector2.from_angle(PI/2 * i)
 		draw_line(aim + d * 4, aim + d * 12, ink, 1.5, true)
 	if weapon != "pivot":
 		var caption := "%.0f m   /   %.1f s" % [dist, Salvo.flight_time(weapon, dist)]
-		if weapon == "arc":
-			caption = "CHARGE   %d%%" % roundi(charge * 100.0)
 		if not valid:
 			caption = "OUT OF RANGE"
 		if weapon == "flak":
@@ -163,6 +162,74 @@ func _draw() -> void:
 		var at := aim + Vector2(-110, 35)
 		draw_string_outline(ThemeDB.fallback_font, at, caption, HORIZONTAL_ALIGNMENT_CENTER, 220, 14, 4, Color("051426"))
 		draw_string(ThemeDB.fallback_font, at, caption, HORIZONTAL_ALIGNMENT_CENTER, 220, 14, ink)
+
+
+func _arc_sight(sim, start: Vector2, target: Vector2, valid: bool) -> void:
+	var scale := clampf(get_viewport_rect().size.y / 780., 1., 2.4)
+	var cooling: bool = sim.salvo.remaining.arc > 0.
+	var armed := valid and not cooling and charge >= Salvo.ION_CHARGE
+	var ink := Color("70f6ff") if armed else Color("ffc075")
+	var caption := "FULL CHARGE" if armed else "CHARGE  %d%%" % int(charge * 100.)
+	var contact := aim
+	if not valid or cooling:
+		caption = "RECHARGING" if cooling else "OUT OF RANGE"
+		ink = Color("ff8568")
+	else:
+		var path: Dictionary = sim.salvo.arc_path(sim, start, target, sim.player.team, armed)
+		if not path.hit.is_empty():
+			contact = cam.unproject_position(Eye.world(path.end))
+			if armed and path.hit.get("controller") == "npc":
+				caption = "ION READY"
+			var center := cam.unproject_position(Eye.world(path.hit.pos))
+			var radius := maxf(24. * scale, center.distance_to(contact))
+			for i in 4:
+				var angle := PI * .5 * i
+				draw_arc(center, radius, angle - .32, angle + .32, 12, Color(ink, .85), 2. * scale, true)
+		if not path.swept.is_empty():
+			caption += "   /   1 MISSILE" if path.swept.size() == 1 else "   /   %d MISSILES" % path.swept.size()
+			for missile in path.swept:
+				var m := cam.unproject_position(Eye.world(missile.pos, 5.))
+				for i in 4:
+					var angle := PI * .5 * i
+					draw_arc(m, 14. * scale, angle, angle + 1., 8, ink, 2. * scale, true)
+	var muzzle := start.move_toward(target, minf(28., start.distance_to(target) * .4))
+	var a := cam.unproject_position(Eye.world(muzzle, 5.))
+	var normal := a.direction_to(contact).orthogonal() * scale
+	draw_line(a, contact, Color(ink, .12), 10. * scale, true)
+	for side in [-1., 1.]:
+		var delta: Vector2 = normal * side * (5. - 3. * charge)
+		draw_line(a + delta, contact + delta, Color(ink, .6), scale, true)
+	draw_dashed_line(a, contact, Color(ink, .94), scale, 7. * scale)
+	if charge > 0. and valid and not cooling:
+		for i in 10:
+			var f := fposmod(sim.time * 1.7 + i * .1, 1.)
+			var ray := Vector2.from_angle(i * 2.4 + sim.time * .8)
+			var spark := a + ray * scale * (7. + (1. - f) * 30.)
+			draw_line(spark, spark - ray * 7. * scale, Color(ink, f * charge), scale * 1.7, true)
+		draw_circle(a, scale * (6. + 9. * charge), Color(ink, .23))
+		draw_circle(a, 6. * scale * charge, Color.WHITE)
+	draw_arc(aim, 21. * scale, 0., TAU, 48, Color("061526c2"), 5. * scale, true)
+	if charge > 0.:
+		draw_arc(aim, 21. * scale, -PI/2, TAU * charge - PI/2, 48, ink, 2.5 * scale, true)
+	for i in 4:
+		var ray := Vector2.from_angle(i * PI * .5)
+		draw_line(aim + ray * 4. * scale, aim + ray * 11. * scale, ink, 1.5 * scale, true)
+	_sight_label(caption, ink, scale)
+
+
+func _sight_label(caption: String, ink: Color, scale: float) -> void:
+	var font := ThemeKit.CONSOLE
+	var pixels := roundi(16 * scale)
+	var size := font.get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, pixels) + Vector2(24, 6) * scale
+	var viewport := get_viewport_rect().size
+	var x := clampf(aim.x - size.x * .5, 4., viewport.x - size.x - 4.)
+	var y := aim.y - size.y - 46. * scale
+	if y < 70. * scale:
+		y = aim.y + 46. * scale
+	var box := Rect2(Vector2(x, y).round(), size)
+	draw_rect(box, Color("031325ed"))
+	draw_rect(box, Color(ink, .62), false, scale)
+	draw_string(font, box.position + Vector2(0., font.get_ascent(pixels) + 3. * scale), caption, HORIZONTAL_ALIGNMENT_CENTER, size.x, pixels, ink)
 
 
 # Show a pilot where to hold Pivot. Never move the actual firing point.

@@ -21,6 +21,8 @@ const FLAK_RANGE := 390.0
 const FLAK_ARC := 0.44
 const LOCK_SLOP := 320.0
 const ION_TIME := 2.2
+const ION_CHARGE := 0.95
+const ARC_SWEEP := 10.0
 
 var active: Array = []
 ## Homing rounds in flight. Unlike a volley these are bodies: they can be led,
@@ -220,30 +222,58 @@ func _launch(kind: String, shooter: Dictionary, target: Vector2, enemy: bool) ->
 	return volley
 
 
-func _beam(sim, volley: Dictionary) -> void:
+# Both the sight and discharge stop at the first hull. The preview only
+# returns references, never consuming ammunition or damaging a contact.
+func arc_path(sim, origin: Vector2, target: Vector2, team: String, charged: bool) -> Dictionary:
 	var first := INF
 	var hit: Dictionary = {}
-	var bodies: Array = sim.actors.duplicate()
-	if sim.player.alive:
-		bodies.append(sim.player)
-	for actor in bodies:
-		if not actor.alive or actor.team == volley.team:
-			continue
-		var radius := float(Fit.stats(sim.defs, actor).hit_radius) + 4.0
-		var t := Geometry2D.segment_intersects_circle(volley.origin, volley.target, actor.pos, radius)
-		if t >= 0.0 and t < first:
-			hit = actor
-			first = t
+	var swept := []
+	if not origin.is_equal_approx(target):
+		for actor in sim.actors + [sim.player]:
+			if not actor.alive or actor.team == team:
+				continue
+			var radius := float(Fit.stats(sim.defs, actor).hit_radius) + 4.0
+			var t := Geometry2D.segment_intersects_circle(origin, target, actor.pos, radius)
+			if t >= 0.0 and t < first:
+				hit = actor
+				first = t
+		if not hit.is_empty():
+			target = origin.lerp(target, first)
+		if charged and not origin.is_equal_approx(target):
+			for item in seekers:
+				if item.get("dead", false) or item.team == team:
+					continue
+				if team in ["captain", "pilot"] and item.team in ["captain", "pilot"]:
+					continue
+				# Test the finite beam. A warhead just beyond the hit is occluded.
+				var p := Geometry2D.get_closest_point_to_segment_uncapped(item.pos, origin, target)
+				if (p - origin).dot(p - target) <= 0.0 and p.distance_squared_to(item.pos) <= ARC_SWEEP * ARC_SWEEP:
+					swept.append(item)
+	return {"hit": hit, "end": target, "swept": swept}
+
+
+func _beam(sim, volley: Dictionary) -> void:
+	var charged := float(volley.charge) >= ION_CHARGE
+	var path := arc_path(sim, volley.origin, volley.target, volley.team, charged)
+	var hit: Dictionary = path.hit
+	volley.target = path.end
+	for item in path.swept:
+		item.dead = true
+		sim._note_blast({"pos": item.pos, "team": item.team}, 0.3, "flak")
+	if not path.swept.is_empty():
+		sim.sfx("intercept")
+		if volley.team == "captain" and notice != "INCOMING MISSILES":
+			_notify("ARC INTERCEPT   /   %d" % path.swept.size(), .9)
 	if not hit.is_empty():
 		volley.hit_id = hit.id
-		volley.target = volley.origin.lerp(volley.target, first)
 		volley.normal = (volley.target - hit.pos).angle() - float(hit.get("rot", 0.0))
 		volley.radius = volley.target.distance_to(hit.pos)
 		sim.damage_unit(hit, lerpf(8.0, 32.0, volley.charge), volley.agent_id, "arc", volley.origin - hit.pos)
 		# A full charge leaves the bus ringing: no drive, no guns.
-		if float(volley.charge) >= 0.95 and str(hit.controller) == "npc" and bool(hit.alive):
+		if charged and hit.get("controller") == "npc" and bool(hit.alive):
 			hit.ion = ION_TIME
-			_notify("%s IONISED" % str(hit.name).to_upper(), 1.1)
+			if notice != "INCOMING MISSILES":
+				_notify("%s IONISED" % str(hit.name).to_upper(), 1.1)
 		sim._note_blast({"pos": volley.target, "team": hit.team}, 0.35, "arc")
 
 

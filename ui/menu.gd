@@ -12,6 +12,7 @@ var root_box: VBoxContainer
 var mast: Label
 var preview: HBoxContainer
 var preview_label: Label
+var preview_stats: Label
 var select_box: Control
 var login_box: VBoxContainer
 var ships_box: VBoxContainer
@@ -95,6 +96,15 @@ func _ready() -> void:
 	root_box.add_child(mast)
 	var space := Control.new()
 	space.custom_minimum_size.y = 14
+	space.draw.connect(func():
+		var mid := space.size.y * .5
+		var edge := space.size.x
+		space.draw_line(Vector2(0, mid), Vector2(edge, mid), Color("5283a1"), 1.)
+		space.draw_line(Vector2(0, mid), Vector2(edge * .23, mid), Color("70e4fa"), 3.)
+		for i in 4:
+			var at := Vector2(edge - 3 - 8 * i, mid)
+			space.draw_line(at + Vector2(-2, 4), at + Vector2(2, -4), Color("88daec"), 2., true)
+	)
 	root_box.add_child(space)
 	var enter := ThemeKit.primary("Enter the Reach")
 	enter.pressed.connect(_enter_reach)
@@ -197,7 +207,8 @@ func _fit() -> void:
 	root_box.position = Vector2(screen.x * .07, screen.y * .92 - menu_h if portrait else (screen.y - menu_h) * .5)
 	root_box.size = Vector2(menu_w, menu_h)
 	var scale := _slot_scale()
-	preview.size = Vector2(minf(screen.x * .91, 410 * scale), 48 * scale)
+	preview_stats.visible = (root_box.position.y > screen.y * .43 if portrait else screen.y > 550.)
+	preview.size = Vector2(minf(screen.x * .91, 434 * scale), (72 if preview_stats.visible else 48) * scale)
 	preview.position = Vector2((screen.x - preview.size.x) * .5, root_box.position.y - preview.size.y - 32) if portrait else screen - preview.size - Vector2(44, 36)
 	select_box.position = Vector2(28, 18)
 	select_box.size = screen - Vector2(56, 32)
@@ -301,6 +312,12 @@ func _touch_branch(node: Node, finger: float) -> void:
 		button.custom_minimum_size = Vector2(button.custom_minimum_size.x, finger * 0.78)
 		if not button.has_meta("base_font"):
 			button.set_meta("base_font", button.get_theme_font_size("font_size"))
+		if button.get_parent() == root_box:
+			for state in ["normal", "hover", "pressed"]:
+				var plate := button.get_theme_stylebox(state)
+				var inset := roundf(finger * 1.04)
+				if plate.content_margin_left != inset:
+					plate.content_margin_left = inset
 		var button_font := int(button.get_meta("base_font"))
 		button.add_theme_font_size_override("font_size", maxi(int(round(button_font * ScreenKit.view_per_window())), int(finger * 0.26)))
 	elif node is Label:
@@ -485,17 +502,19 @@ func _navigation(button: Button, icon: String) -> void:
 	button.custom_minimum_size.y = 58 if icon == "launch" else 48
 	button.add_theme_font_size_override("font_size", 22 if icon == "launch" else 19)
 	var accent := Color("ffbb72") if icon == "duel" else (Color("cda2ff") if icon == "wing" else Color("7ce3ff"))
-	if icon != "launch":
-		for state in ["normal", "hover", "pressed"]:
-			var plate := button.get_theme_stylebox(state).duplicate() as StyleBoxFlat
-			if plate == null:
-				continue
+	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	for state in ["normal", "hover", "pressed"]:
+		var plate := button.get_theme_stylebox(state).duplicate() as StyleBoxFlat
+		if plate == null:
+			continue
+		if icon != "launch":
 			plate.bg_color = Color("071628ed").lerp(accent, .04 if state == "normal" else .24)
 			plate.border_color = Color(accent, .52 if state == "normal" else 1.)
 			plate.set_border_width_all(1)
 			plate.border_width_left = 3
 			plate.corner_radius_bottom_right = 12
-			button.add_theme_stylebox_override(state, plate)
+		plate.content_margin_left = 70. if icon == "launch" else 62.
+		button.add_theme_stylebox_override(state, plate)
 	var glyph := NavGlyph.new()
 	glyph.accent = accent
 	glyph.symbol = icon
@@ -512,6 +531,9 @@ func _build_preview() -> void:
 	var panel := PanelContainer.new()
 	var glass := ThemeKit.glass()
 	glass.set_content_margin_all(6)
+	glass.border_width_top = 2
+	glass.border_color = Color("56bacf")
+	glass.bg_color = Color("071728ed")
 	panel.add_theme_stylebox_override("panel", glass)
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	preview_label = ThemeKit.label("", 15, Color("c6edff"))
@@ -519,7 +541,15 @@ func _build_preview() -> void:
 	preview_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	preview_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	preview_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	panel.add_child(preview_label)
+	var stack := VBoxContainer.new()
+	stack.alignment = BoxContainer.ALIGNMENT_CENTER
+	stack.add_theme_constant_override("separation", 2)
+	panel.add_child(stack)
+	stack.add_child(preview_label)
+	preview_stats = ThemeKit.label("", 14, Color("76daed"))
+	preview_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	preview_stats.add_theme_font_override("font", ThemeKit.CONSOLE)
+	stack.add_child(preview_stats)
 	for step in [-1, 1]:
 		var arrow := ThemeKit.button("<" if step < 0 else ">")
 		arrow.tooltip_text = "Previous mothership" if step < 0 else "Next mothership"
@@ -538,6 +568,8 @@ func _cycle_preview(step: int) -> void:
 	var id: String = Yard.HULLS[index]
 	var ship: Dictionary = Game.defs.ships[id]
 	stage.feature(id)
+	var stats := Fit.stats(Game.defs, {"class_id": id, "modules": []})
+	preview_stats.text = "HULL  %d     /     YAW  %.0f°/s     /     GUN  %d" % [stats.hp_max, stats.yaw_deg, stats.gun.damage]
 	preview_label.text = "%s   /   %s" % [str(ship.callsign).to_upper(), str(ship.class_name).to_upper()]
 
 
@@ -917,6 +949,22 @@ class NavGlyph extends Control:
 	func _draw() -> void:
 		var col := Color("052337") if symbol == "launch" else accent
 		var k := size.y / 54.0
+		var tag := ""
+		match symbol:
+			"launch": tag = "ONLINE"
+			"duel": tag = "1 VS 1"
+			"wing": tag = "%d WAVES" % Gauntlet.WAVES.size()
+		if not tag.is_empty():
+			var button := get_parent() as Button
+			var font := button.get_theme_font("font")
+			var title_end := button.get_theme_stylebox("normal").content_margin_left + font.get_string_size(button.text, HORIZONTAL_ALIGNMENT_LEFT, -1, button.get_theme_font_size("font_size")).x
+			var px := roundi(14 * k)
+			var width := ThemeKit.CONSOLE.get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x + 18 * k
+			var box := Rect2(size.x - 43 * k - width, size.y * .5 - 10 * k, width, 20 * k)
+			if box.position.x > title_end + 6 * k:
+				draw_rect(box, Color(col, .09))
+				draw_rect(box, Color(col, .35), false, 1.)
+				draw_string(ThemeKit.CONSOLE, box.position + Vector2(0., 15 * k), tag, HORIZONTAL_ALIGNMENT_CENTER, width, px, col)
 		draw_set_transform(Vector2(29 * k, size.y / 2), 0, Vector2.ONE * k)
 		draw_circle(Vector2.ZERO, 19., Color(col, .09))
 		draw_arc(Vector2.ZERO, 19., .4, 5.89, 42, Color(col, .45), 1., true)

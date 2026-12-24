@@ -10,6 +10,7 @@ func _init() -> void:
 	_patterns()
 	_impacts()
 	_beam_and_guns()
+	_arc_path()
 	_rules()
 	_defense()
 	_perfect()
@@ -104,6 +105,37 @@ func _impacts() -> void:
 	legacy.erase("salvo")
 	copy.from_dict(legacy)
 	check(copy.salvo.active.is_empty() and copy.salvo.remaining.broadside == 0, "old logs clear stale combat state")
+
+
+func _arc_path() -> void:
+	var sim := make()
+	var ship: Dictionary = sim.actors.front()
+	var start: Vector2 = sim.player.pos
+	var target := start + Vector2(410, 0)
+	ship.pos = start + Vector2(250, 0)
+	ship.hp = 150
+	ship.max_hp = 150
+	sim.actors = [ship]
+	var rounds := []
+	for offset in [Vector2(100, 4), Vector2(170, -8), Vector2(335, 0), Vector2(-5, 0), Vector2(60, 20), Vector2(60, 0), Vector2(70, 0)]:
+		var missile := sim.salvo.launch_seeker(sim, ship, sim.player.id, {})
+		missile.pos = start + offset
+		rounds.append(missile)
+	rounds[5].team = sim.player.team
+	rounds[6].team = "pilot"
+	var sight := sim.salvo.arc_path(sim, start, target, sim.player.team, true)
+	check(sight.hit == ship and sight.end.x < ship.pos.x and sight.swept.size() == 2, "Arc sight stops at the first hull and finds two threats")
+	check(not rounds[0].has("dead") and sim.salvo.active.is_empty(), "preview does not mutate the fight")
+	var cmd := {"attack":"arc", "target":target, "charge":Salvo.ION_CHARGE - .01}
+	sim.salvo.attack(sim, cmd, {})
+	check(not rounds[0].has("dead"), "tap cannot cut down missiles")
+	sim.salvo.cool(4.)
+	cmd.charge = Salvo.ION_CHARGE
+	sim.salvo.attack(sim, cmd, {})
+	check(sim.salvo.active.back().target.is_equal_approx(sight.end), "Arc discharge and sight agree")
+	for i in rounds.size():
+		check(rounds[i].get("dead", false) == (i < 2), "Arc respects range, hulls and friendly missiles %d" % i)
+	check(sim.salvo.arc_path(sim, start, target, sim.player.team, true).swept.is_empty(), "spent threats are not counted again")
 
 
 func _beam_and_guns() -> void:

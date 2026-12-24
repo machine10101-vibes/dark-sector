@@ -106,7 +106,7 @@ Choose a weapon on the lower right or press its number. Aim anywhere in space wi
 | 1 · Pivot | Hold to fire the fitted gun toward the pointer. Space still fires straight ahead. |
 | 2 · Broadside | Place a sweeping line of six missiles across a flight path. |
 | 3 · Starfall | Place six missiles in a tight cluster. Aim ahead: the solid marker stays fixed even if the ship moves. |
-| 4 · Arc | Hold to charge for up to 1.15 s. Release to hit the first hull along the beam. A full charge ionises the target for 2.2 s: its guns and drives go quiet. |
+| 4 · Arc | Hold to charge for up to 1.15 s. Release to hit the first hull along the beam. At 95% charge the sight turns blue and marks hostile seekers and torpedoes in the beam. Release to destroy them and disable the first NPC hull’s guns and drives for 2.2 s. Rounds behind that hull are safe. |
 | 5 · Seeker | Four homing rounds. They need a lock, or a hostile near the pointer. |
 | 6 · Flak | A short cone that clears missiles and mites. |
 

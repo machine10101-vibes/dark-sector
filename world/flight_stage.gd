@@ -48,6 +48,7 @@ var nav_seats := {}
 var plate_mat: StandardMaterial3D
 var space := WorldEnvironment.new()
 var arena_globe: MeshInstance3D
+var arena_ring: MeshInstance3D
 var arena_origin := Vector3.ZERO
 var chart_sky: Sky
 var void_sky := Sky.new()
@@ -165,7 +166,10 @@ func build(sim) -> void:
 		# plane, campaign bodies and the camera's list of pickable targets.
 		var gauntlet: bool = not sim.gauntlet.is_empty()
 		arena_globe = SectorArt.globe(3450.)
-		SectorArt.light_globe(arena_globe, "cinder" if gauntlet else "vellum", Vector3(-.95, .28, -.56))
+		var sunlight := Vector3(-.95, .28, -.56)
+		SectorArt.light_globe(arena_globe, "cinder" if gauntlet else "vellum", sunlight)
+		arena_ring = SectorArt.orbit_band(Vector3(.065, 1., -.105), sunlight, gauntlet)
+		add_child(arena_ring)
 		arena_origin = Eye.world(sim.player.pos)
 		_frame_globe()
 		get_viewport().size_changed.connect(_frame_globe)
@@ -271,6 +275,8 @@ func _frame_globe() -> void:
 	var offset := Vector3(1680, -4620, -11400).lerp(Vector3(8040, -4010, -11500), wide)
 	arena_globe.position = arena_origin + offset
 	arena_globe.scale = Vector3.ONE * lerpf(.65, 1., wide)
+	arena_ring.position = arena_globe.position
+	arena_ring.scale = arena_globe.scale * arena_globe.mesh.radius
 
 
 # The campaign ore batch is idle in practice. Reuse it for two distant

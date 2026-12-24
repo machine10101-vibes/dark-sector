@@ -553,6 +553,7 @@ func _live_mark(mark: Dictionary) -> Dictionary:
 				next.max_hp = int(actor.max_hp)
 				next.screen = float(actor.get("screen", 0.0))
 				next.max_screen = float(actor.get("max_screen", 0.0))
+				next.ion = float(actor.get("ion", 0.0))
 				next.vel = actor.vel
 				next.radius = float(actor_stats.hit_radius)
 				found = true
@@ -828,6 +829,7 @@ func lock_actor(id: String) -> void:
 			"screen": float(actor.get("screen", 0.0)),
 			"max_screen": float(actor.get("max_screen", 0.0)),
 			"vel": actor.vel,
+			"ion": float(actor.get("ion", 0.0)),
 		}
 		say(_inspect_line(focus))
 		return

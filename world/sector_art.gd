@@ -45,6 +45,28 @@ static func light_globe(planet: MeshInstance3D, look: String, sunlight: Vector3)
 		mat.set_shader_parameter("atmosphere", Color(COLORS[look]))
 
 
+# A thin annulus, separate from the rotating surface and the flight plane.
+static func orbit_band(normal: Vector3, sunlight: Vector3, warm: bool) -> MeshInstance3D:
+	var strip := ImmediateMesh.new()
+	strip.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+	for i in 161:
+		var azimuth := TAU * i / 160.
+		var radial := Vector3(cos(azimuth), 0, sin(azimuth))
+		strip.surface_add_vertex(radial * 1.15)
+		strip.surface_add_vertex(radial * 2.1)
+	strip.surface_end()
+	var ring := MeshInstance3D.new()
+	ring.mesh = strip
+	ring.quaternion = Quaternion(Vector3.UP, normal.normalized())
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var paint := ShaderMaterial.new()
+	paint.shader = preload("res://world/orbit_band.gdshader")
+	paint.set_shader_parameter("dust", Color("f5ad6a") if warm else Color("71bcff"))
+	paint.set_shader_parameter("sunlight", sunlight.normalized())
+	ring.material_override = paint
+	return ring
+
+
 static func sky(ci: CanvasItem, view: Rect2, camera := Vector2.ZERO) -> void:
 	var image := texture("reach")
 	var ratio := view.size / image.get_size()

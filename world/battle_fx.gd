@@ -169,7 +169,7 @@ func _volley(v: Dictionary, stagger: float) -> void:
 			if hull.id == v.get("hit_id", ""):
 				contact = hull.pos + Vector2.from_angle(v.get("normal", 0.0) + hull.get("rot", 0.0)) * float(v.get("radius", 0.0))
 		source = source.move_toward(contact, minf(28, source.distance_to(contact) * .4))
-		_beam(_project(Eye.world(source, 6)), _project(Eye.world(contact, 3)), t, duration, scale_px, v.enemy)
+		_beam(_project(Eye.world(source, 6)), _project(Eye.world(contact, 3)), t, duration, scale_px, v.get("charge", 0.))
 		return
 
 	var starfall: bool = v.kind == "starfall"
@@ -248,27 +248,47 @@ func _trail(a: Vector3, b: Vector3, c: Vector3, d: Vector3, age: float,
 		_glow(tip, width * 2.5, Color.WHITE)
 
 
-func _beam(a: Vector2, b: Vector2, age: float, duration: float, px: float, enemy: bool) -> void:
-	if not a.is_finite() or not b.is_finite():
+# Deterministic, tapered discharge ribbons. All vertices use the existing
+# additive batch and simulation clock, so a paused bolt stays still.
+func _filament(a: Vector2, b: Vector2, bend: float, width: float, phase: float, tint: Color) -> void:
+	var side := a.direction_to(b).orthogonal()
+	for i in 25:
+		var u := float(i) / 24.
+		var jitter := .26 * sin(i * 3.74 + phase * 3.1) + .44 * cos(i * 1.45 + phase)
+		var arc := sin(PI * u) * (1. + jitter) * bend
+		_edge(a.lerp(b, u) + side * arc, side * width * (1.3 - .75 * u), tint, i > 0)
+
+
+func _beam(a: Vector2, b: Vector2, age: float, duration: float, px: float, charge: float) -> void:
+	if not a.is_finite() or not b.is_finite() or a == b:
 		return
-	var tint := IRIS if enemy else ICE
-	var pulse := 0.82 + 0.18 * sin(61.0 * age)
-	var fade := (1.0 - smoothstep(.06, .54, age - duration)) * pulse
-	var width := clampf(px, 0.85, 2.0)
-	_streak(a, b, width * 10.0, Color(tint, fade * 0.17), 1.0)
-	_streak(a, b, width * 3.5, Color(tint, fade * 0.55), 1.0)
-	_streak(a, b, width * .68, Color(Color.WHITE, fade), 1.0)
-	var offset := a.direction_to(b).orthogonal() * width
-	for i in 21:
-		var u := i * 0.05
-		var wave := sin(i * 2.6 + age * 42.0) * sin(PI * u)
-		_edge(a.lerp(b, u) + offset * wave * 2.1, offset, Color(IRIS, fade * 0.7), i > 0)
-	for i in 24:
-		var u := fposmod(age * 1.8 + i * .618, 1.0)
-		var spark := a.lerp(b, u) + offset * sin(i * 7.17) * u * 6.0
-		_glow(spark, width * (1.1 + sin(u * PI)), Color(tint, fade))
-	_glow(a, width * 25.0, Color(tint, fade * 0.43))
-	_glow(b, width * 17.0, Color(tint, fade * 0.8))
+	var full := charge >= Salvo.ION_CHARGE
+	var tint := Color("69ebff") if full else Color("ffb261")
+	var pulse := .88 + .12 * sin(61. * age)
+	var fade := (1. - smoothstep(.0, .45, age - duration)) * pulse
+	var width := clampf(px, .85, 2.) * (.65 + charge * .45)
+	var axis := a.direction_to(b)
+	var side := axis.orthogonal()
+	_streak(a, b, width * 14., Color(tint, fade * .14), 1.)
+	_streak(a, b, width * 4., Color(tint, fade * .54), 1.)
+	_streak(a, b, width, Color(Color.WHITE, fade), 1.)
+	if full:
+		var size := minf(a.distance_to(b) * .03, width * 8.)
+		for sign_ in [-1., 1.]:
+			for i in 4:
+				var u := i * .25
+				var start := a.lerp(b, u)
+				var tip := a.lerp(b, u + .25)
+				_filament(start, tip, size * sign_ * (.7 + .3 * sin(i * 2.7 + age * 32.)), width, age * 28. + i * sign_, Color(IRIS if sign_ > 0. else tint, .85 * fade))
+	for i in 14:
+		var u := fposmod(age * 2.8 + i * .618, 1.)
+		var spark := a.lerp(b, u) + side * sin(i * 7.17) * width * 6.
+		_streak(spark - axis * width * 7., spark, width * .95, Color(tint, fade))
+	for end in [a, b]:
+		_glow(end, width * 29., Color(tint, fade * .6))
+		_glow(end, width * 8., Color(Color.WHITE, fade))
+		_streak(end - side * width * 22., end, width, Color(tint, fade))
+		_streak(end + side * width * 22., end, width, Color(tint, fade))
 
 
 func _keel_shot(a: Vector2, b: Vector2, age: float, duration: float, px: float) -> void:
@@ -318,6 +338,8 @@ func _flak(v: Dictionary, px: float) -> void:
 
 
 func _seeker(item: Dictionary) -> void:
+	if item.get("dead", false):
+		return
 	var here := Eye.world(item.pos, 5.0)
 	var at := _project(here)
 	var px := _scale_at(here)
@@ -488,6 +510,17 @@ func _ship(ship: Dictionary, boost: float, shield: float) -> void:
 	var forward := Vector2.from_angle(ship.rot)
 	var hull := Silhouette.hull_of(ship)
 	var bow := Silhouette.bounds(hull).end.x
+	var ion := float(ship.get("ion", 0.))
+	if ion > 0.:
+		var off := forward.orthogonal()
+		var intensity := smoothstep(0., .4, ion)
+		for i in 5:
+			var phase := _clock * 12. + i * 2.8
+			var p := _project(pos + Eye.world(forward * bow * cos(phase) * .86 + off * bow * sin(phase) * .3, 4.))
+			var q := _project(pos + Eye.world(forward * bow * cos(phase + 1.6) * .86 + off * bow * sin(phase + 1.6) * .3, 4.))
+			if p.is_finite() and q.is_finite():
+				_filament(p, q, px * 5., px * .94, phase, Color(ICE, intensity * .96))
+				_glow(p, px * 5., Color(IRIS, intensity * .82))
 	var spool := maxf(ship.get("spool", 0.0), smoothstep(0.0, 0.18, boost))
 	var tint := Color("ffa568") if ship.team == "red_keel" else ICE
 	var flash := float(ship.get("flash", 0))

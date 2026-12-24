@@ -86,6 +86,7 @@ func _run() -> void:
 		await _settle()
 		_check(menu.stage.featured == id, "Wrong featured mothership: " + id)
 		_check(menu.preview_label.text.contains(str(defs.ships[id].callsign).to_upper()), "Wrong preview label")
+		_check(menu.preview_stats.text.contains("HULL  %d" % int(defs.ships[id].hp)), "Preview armor matches the selected starter")
 		var hull = menu.stage.hulls[id].hull
 		_check(hull.get_surface_override_material(0) is ShaderMaterial, "Missing hull finish: " + id)
 	menu._show_login()
