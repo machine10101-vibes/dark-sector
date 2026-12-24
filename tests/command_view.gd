@@ -69,6 +69,7 @@ func _run() -> void:
 	await _gauntlet()
 	await _helm()
 	await _hangar()
+	await _records()
 	ScreenKit.pinned = "touch"
 	await _touch()
 	ScreenKit.pinned = ""
@@ -231,6 +232,85 @@ func _hangar() -> void:
 	await tap_key(KEY_ESCAPE)
 	root.size = Vector2i(1280,720)
 	await settle(4)
+
+
+func _records() -> void:
+	game.begin_new("kestrel")
+	main._enter_sector()
+	await settle(4)
+	var sim = game.sim
+	var hud = main.hud
+	var book = hud.ship_log
+	var old_scale := Engine.time_scale
+	Engine.time_scale = 0.
+	sim.hold_npc = true
+	sim.player.pos = sim.pocket_pos
+	sim.focus = {"kind":"planet", "id":"mire", "pos":sim.planet("mire").pos}
+	hud._open("dossier")
+	await settle()
+	check(book.planet.id == "mire" and book.known == 0 and not book.seam.contains("peat"), "focused planet, no resource spoilers")
+	await _tap_control(book.next)
+	check(book.planet.id == "vellum", "next survey")
+	check(hud.menu_wheel(hud.panel.get_global_rect().get_center(), true) and book.planet.id == "mire", "wheel changes world without zoom")
+	var probe = CraftOrders._first_docked(sim, "survey_probe")
+	await _tap_control(book.action)
+	check(probe.target == "mire" and probe.state != "docked", "dispatch probe to selected world")
+	check(book.action.disabled and book.action.text == "Probe en route", "show active probe and prevent duplicate orders")
+	for key in CraftOrders.LAYERS:
+		sim.reveal_layer("mire", key)
+	book.refresh()
+	check(book.known == 7 and book.seam.contains("peat") and book.action.disabled, "complete survey reports seam and requires drone")
+	var drone: Dictionary = sim._make_craft("harvest_drone", 1)
+	sim.craft.append(drone)
+	sim.player.pos = sim.planet("mire").pos + Vector2(CraftOrders.one_way_range(drone)+50, 0)
+	book.refresh()
+	check(book.action.disabled, "harvester out of range")
+	sim.player.pos = sim.planet("mire").pos + Vector2(350, 0)
+	book.refresh()
+	await _tap_control(book.action)
+	check(drone.target == "mire" and drone.state != "docked", "harvest correct seam")
+	sim.player.pos = sim.pocket_pos
+	hud._open("quest")
+	await settle()
+	var old_id: String = book.entry.id
+	await _tap_control(book.next)
+	check(book.entry.id != old_id, "charter navigation")
+	await _tap_control(book.action)
+	check(sim.contract.get("state") == "open" and book.leave.visible, "accept contract")
+	if sim.contract.get("state") == "open":
+		var pay := int(sim.contract.pay)
+		var purse := int(sim.player.scrip)
+		if sim.contract.kind == "haul_ore":
+			sim.player.cargo[sim.contract.material] = sim.contract.need
+		else:
+			sim.contract.progress = sim.contract.need
+		book.refresh()
+		await _tap_control(book.action)
+		check(sim.contract.is_empty() and sim.player.scrip == purse + pay, "collect once")
+	sim.player.scrip = 21
+	sim.heat.vellum_compact = 6.2
+	sim.heat.red_keel = 31.
+	sim.memory.vellum_compact = ["refused_hail"]
+	hud._open("heat")
+	await settle()
+	check(book.pardons[0].text.contains("21") and book.pardons[1].disabled, "rounded costs and insufficient scrip")
+	await _tap_control(book.pardons[0])
+	check(sim.player.scrip == 0 and sim.heat.vellum_compact == 0 and sim.memory.vellum_compact.has("refused_hail"), "pardon keeps faction memory")
+	for viewport in [Vector2i(360, 740), Vector2i(844, 390), Vector2i(412, 915), Vector2i(1280, 720)]:
+		ScreenKit.pinned = "touch" if viewport.x < 900 else "desk"
+		root.size = viewport
+		await settle(3)
+		for page in book.PAGES:
+			hud._open(page)
+			await settle(3)
+			var frame: Rect2 = hud.panel.get_global_rect()
+			check(root.get_visible_rect().encloses(frame), "%s panel fits at %s" % [page, viewport])
+			for control in book.get_children():
+				if control.visible:
+					check(frame.encloses(control.get_global_rect()), "%s button fits at %s" % [page, viewport])
+	await _tap_control(book.close)
+	check(not hud.panel.visible, "close returns to flight")
+	Engine.time_scale = old_scale
 
 
 func _touch() -> void:
