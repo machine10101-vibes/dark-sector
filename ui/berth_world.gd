@@ -227,6 +227,11 @@ func _stage_hangar() -> void:
 
 func feature(id: String) -> void:
 	featured = id
+	preview_hull(id)
+
+
+## Previewing a pilot's ship must not change the title screen's duel selection.
+func preview_hull(id: String) -> void:
 	var escorts := HULLS.duplicate()
 	escorts.erase(id)
 	hub.position = Vector3(7, 20, -55)

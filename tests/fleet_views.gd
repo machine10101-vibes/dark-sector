@@ -28,6 +28,73 @@ func _settle() -> void:
 		await process_frame
 
 
+func _tap(control: Control) -> void:
+	var pos := root.get_screen_transform() * control.get_global_rect().get_center()
+	for down in [true, false]:
+		var mouse := InputEventMouseButton.new()
+		mouse.button_index = MOUSE_BUTTON_LEFT
+		mouse.position = pos
+		mouse.global_position = pos
+		mouse.pressed = down
+		mouse.button_mask = MOUSE_BUTTON_MASK_LEFT if down else 0
+		Input.parse_input_event(mouse)
+		await _settle()
+
+
+func _departure(menu) -> void:
+	var online = root.get_node("Online")
+	var initial_size := root.size
+	var initial_ship: String = menu.stage.featured
+	# Keep the requests in the local queue and supply sample responses.
+	online.busy = true
+	for size in [Vector2i(360, 740), Vector2i(412, 915), Vector2i(844, 390), Vector2i(1280, 720)]:
+		root.size = size
+		ScreenKit.pinned = "touch" if size.x < 900 else "desk"
+		menu._show_login()
+		await _settle()
+		_check(menu.login_plate.get_global_rect().encloses(menu.sign_in_button.get_global_rect()),"Sign in visible at %s" % size)
+		menu._begin_create()
+		await _settle()
+		for field in [menu.email_edit, menu.password_edit, menu.confirm_edit, menu.create_button, menu.login_back]:
+			_check(field.is_visible_in_tree() and root.get_visible_rect().encloses(field.get_global_rect()), "Form control at %s" % size)
+		_check(not menu.create_button.get_global_rect().intersects(menu.login_back.get_global_rect()), "Account actions clear")
+		menu._login_back()
+		menu._show_ships()
+		menu._fill_ships(true, {"motherships":[]})
+		_check(menu.commission.visible and not menu.fly.visible, "First ship uses commission")
+		var fleet := []
+		for i in 8:
+			fleet.append({"id":"s%d"%i,"class_id":"anvil" if i == 1 else "kestrel","name":"Pilot ship %d"%i})
+		menu._fill_ships(true, {"motherships":fleet})
+		await _settle()
+		_check(not menu.commission.visible and menu.ships_list.get_child_count() == 8, "All eight ships reachable")
+		_check(root.get_visible_rect().encloses(menu.sign_out.get_global_rect()), "Sign out on screen")
+		var scroll := menu.ships_list.get_parent() as ScrollContainer
+		scroll.ensure_control_visible(menu.ships_list.get_child(7))
+		await _settle()
+		_check(scroll.scroll_vertical > 0,"Scroll to eighth ship")
+		scroll.scroll_vertical = 0
+		await _settle()
+		await _tap(menu.ships_list.get_child(1))
+		_check(menu.selected_id == "s1" and menu.dock.hull.id == "anvil" and menu.ships_box.visible, "Preview without entering a world")
+		await _tap(menu.fly)
+		_check(menu.worlds_box.visible and menu.chosen_ship == "s1","Fly selects the previewed ID")
+		menu._fill_worlds(true, {"worlds":[{"id":"one","name":"World 1","status":"offline"}, {"id":"two","name":"World 2","status":"available"}]})
+		await _settle()
+		_check(menu.worlds_list.get_child(0).disabled and not menu.worlds_list.get_child(1).disabled,"Respect world availability")
+		await _tap(menu.worlds_list.get_child(1))
+		var request: Dictionary = online._queue.back()
+		_check(request.path == "/api/worlds/two/enter" and request.body.get("mothership_id") == "s1","Correct ship and destination at %s" % size)
+		_check(menu.stage.featured == initial_ship, "Duel ship unchanged")
+		online._queue.clear()
+	online.busy = false
+	online.mothership_id = ""
+	ScreenKit.pinned = ""
+	root.size = initial_size
+	menu._show_root()
+	await _settle()
+
+
 func _check_flight(view, sim) -> void:
 	var cam = view.cam
 	var stage = view.stage
@@ -96,6 +163,7 @@ func _run() -> void:
 	_check(root.get_visible_rect().encloses(menu.login_plate.get_global_rect()), "Account form clipped")
 	menu._login_back()
 	menu._login_back()
+	await _departure(menu)
 	menu._show_register()
 	await _settle()
 	var register = menu.register
