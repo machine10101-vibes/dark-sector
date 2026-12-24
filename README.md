@@ -160,7 +160,22 @@ A boat that runs short of hull, battery or torpedoes comes home, rearms, and goe
 | Hold, or Esc | Pause. Write or read the log from that card |
 | F5 / F9 | Write / read the log without pausing |
 
-The bay fabricator spends iron, aluminum, copper, gold, and wreck plate on a coil cannon, ion booster, or plated armor. The refinery pours those into alloy billet, circuit lace, and hull resin, which the Latch will also buy for scrip when the keel is inside Hollow Latch. Circuit lace and alloy make a shard lance. Hull resin and alloy make a composite belt. The boat yard lays a pathfinder and a prospector from that stock. Those parts change the silhouette and do not come off. Ore rocks, large asteroids, and torn plate clutter the Reach, including the dark around Hollow Latch. Rust Arc, Pale Shelf, Copper Vein, and King's Drift are the dense belts. Left-click looks; right-click uses. A fresh wreck also throws torn plate the beam can cut; the tender's keel-salvage is separate.
+### Gathering and shipbuilding
+
+Open **Build** (B) to browse upgrades, fleet ships and refinery jobs. Arrows or the mouse wheel cycle plans. **Outfit** retains your starting fittings, repairs and the Hollow Latch market. Fitted modules are permanent.
+
+**Find ore** targets the nearest deposit holding a missing material. In range, the cutter extracts only what the plan needs and moves to the next local seam. For a distant mark, choose Course, then Gather when in range. Tap Stop to disengage. Right-click a deposit to mine normally. Rust Arc, Pale Shelf, Copper Vein and King's Drift are the main belts. Wreck plate also comes from battle debris.
+
+Jobs use stored billets, lace and resin first. If short, the yard includes the raw ingredients and refining time in the same job. The reservation and clock survive a save. Changing motherships pauses that ship’s job until you return. The Spindle still handles city-only metal recipes. Lost ships can be rebuilt from their own plan. Select a ship in the hangar to launch that exact vessel.
+
+| Campaign boss | Upgrade | Fleet variant |
+| --- | --- | --- |
+| Red Keel 1 | Ember Coil | Ember Fighter |
+| Vellum Cutter 1 | Prism Belt | Prism Picket |
+| Old Grudge | Grudge Drive | Grudge Maul |
+| Mother Rust | Rust Loom | Rust Mender |
+
+A captain or wing kill unlocks the boss's rare blueprint permanently in that campaign. Each of these limited encounters guarantees its own plan. Previous saves with a surviving boss wreck recover its blueprint once on load. Practice fights give no campaign unlocks. Rare ships gain 12 hull and 15% speed. The fighter and picket also gain two damage per shot. The Rust Loom accelerates the plasma cutter by 50% while operational.
 
 Homestead (K), inside Hollow Latch: print a Claim Core from cinder-ore, plant it, raise the ash dome, sow ember kale, stock an ash hen and feed her kale. A stake turret wants keel salvage. If a Red Keel sits on an undefended core, the homestead freezes and the ship stays.
 

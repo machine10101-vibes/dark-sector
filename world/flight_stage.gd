@@ -8,6 +8,7 @@ const DOCK_ANGLES := {"sentinel": 140, "claim_core": 3, "dome": 252}
 var meshes := {}
 var finish := preload("res://world/ship_finish.gd").new()
 var minerals := {}
+var cutters := {}
 var targets: Array = []
 var planets := {}
 var docks := {}
@@ -762,6 +763,15 @@ func _sync_fields(sim, cam: Eye) -> void:
 				deposit.scale = Vector3.ONE * cluster.width * 0.092 * sqrt(minf(1, units / cluster.units))
 		if sim.gather.get("active", false) and node.id == sim.gather.target:
 			obj.position.y += sin(sim.time * 48) * (0.7 + sim.gather.progress * 2.4)
+			if rock and PlasmaHarvest.remaining(node) > 0:
+				var id: String = node.visual.image
+				if not cutters.has(id):
+					cutters[id] = obj.mesh.surface_get_material(0).duplicate()
+				var stone: ShaderMaterial = cutters[id]
+				var nose := Eye.world(BodyRender.aim_pose(sim).muzzle, 6.)
+				stone.set_shader_parameter("contact", obj.to_local(nose).normalized())
+				stone.set_shader_parameter("cut", float(sim.gather.progress) + .01)
+				obj.material_override = stone
 	distant.visible_instance_count = count
 	for key in fields.keys():
 		if not close.has(key):

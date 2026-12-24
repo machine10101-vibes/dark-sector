@@ -43,16 +43,126 @@ static func seed(sim) -> void:
 	_clutter(sim, rng, data.get("clutter", {}))
 
 
+# These flagships are finite encounters. Each drops a reusable pair of plans.
+const SOURCES := {"ember": "Red Keel 1", "prism": "Vellum Cutter 1", "grudge": "Old Grudge", "rust": "Mother Rust"}
+
+
+static func recover_print(sim, unit: Dictionary, announce := true) -> void:
+	if sim.arena or unit.get("ai", {}).get("duel", false) or unit.get("controller") != "npc":
+		return
+	var key := ""
+	match str(unit.get("agent_id", "")):
+		"agent:red_keel:0": key = "ember"
+		"agent:vellum_compact:0": key = "prism"
+		_:
+			if unit.get("team") == "red_keel" and unit.get("boss", false):
+				if unit.get("class_id") == "reaver" and unit.name == SOURCES.grudge:
+					key = "grudge"
+				elif unit.get("class_id") == "brood" and unit.name == SOURCES.rust:
+					key = "rust"
+	if key == "" or sim.quest_flags.get("print_" + key, false):
+		return
+	sim.quest_flags["print_" + key] = true
+	if announce:
+		sim.discovery = {"key": key, "until": sim.time + 6.}
+		sim.say("Rare blueprint recovered from %s. New upgrade and fleet plans in Build." % unit.name)
+		sim.sfx("install")
+
+
+static func unlocked(sim, recipe: Dictionary) -> bool:
+	return not recipe.has("print") or sim.quest_flags.get("print_" + str(recipe.print), false)
+
+
+# Resolve only the missing intermediates. Reserve exactly this bill once,
+# including shared raw inputs, so saving mid-pour cannot duplicate stock.
+static func plan(sim, recipe: Dictionary) -> Dictionary:
+	var cost := {}
+	var time := float(recipe.get("seconds", 0.))
+	var pours := 0
+	for id in recipe.cost:
+		var count := int(recipe.cost[id])
+		var synth := _synthetic(sim, id)
+		if not synth.is_empty():
+			var missing := maxi(0, count - int(sim.player.cargo.get(id, 0)))
+			count -= missing
+			pours += missing
+			time += missing * float(synth.seconds)
+			if missing > 0:
+				for raw in synth.cost:
+					cost[raw] = int(cost.get(raw, 0)) + int(synth.cost[raw]) * missing
+		if count > 0:
+			cost[id] = int(cost.get(id, 0)) + count
+	var need := {}
+	for id in cost:
+		var short := int(cost[id]) - int(sim.player.cargo.get(id, 0))
+		if short > 0:
+			need[id] = short
+	return {"cost": cost, "need": need, "pours": pours, "seconds": time}
+
+
+# Only lock a beam in range. Distant deposits are marked for manual flight.
+static func source(sim, recipe: Dictionary, nearby_only := false) -> String:
+	if not sim.player.alive or not unlocked(sim, recipe):
+		return "unavailable"
+	var bill := plan(sim, recipe)
+	sim.gather.drawing = recipe
+	sim.sourcing = {}
+	sim.gather.active = false
+	if bill.need.is_empty():
+		sim.say("Stock complete. Open Build to start the job.")
+		return "ready"
+	if Fit.cargo_used(sim.player) >= int(Fit.stats(sim.defs, sim.player).cargo_cap):
+		sim.say("Hold full. Refine or sell cargo first.")
+		return "full"
+	var best := INF
+	var hit := {}
+	var ore := ""
+	for node in sim.nodes:
+		var dist: float = node.pos.distance_squared_to(sim.player.pos)
+		if dist >= best:
+			continue
+		for id in bill.need:
+			if int(node.loads.get(id, 0)) > 0:
+				best = dist
+				hit = node
+				ore = id
+				break
+	if hit.is_empty():
+		sim.say("No matching deposit. Try the Spindle market.")
+		return "empty"
+	if nearby_only and sqrt(best) > float(sim.defs.harvest.range):
+		sim.say("Local deposits cleared. Use Find ore for the next source.")
+		return "far"
+	sim.focus = {"kind": "node", "id": hit.id, "name": hit.name, "pos": hit.pos, "radius": hit.size}
+	sim.sourcing = {"recipe": recipe, "ore": ore, "id": hit.id}
+	if sqrt(best) > float(sim.defs.harvest.range):
+		sim.say("%s marked at %d m. Use Course to approach, then gather." % [sim.resource_name(ore), sqrt(best)])
+		return "marked"
+	return _lock(sim, hit)
+
+
+static func yield_for(sim, node: Dictionary) -> String:
+	if sim.sourcing.get("id", "") == node.id:
+		return str(sim.sourcing.ore)
+	return next_yield(node)
+
+
 static func engage(sim, pos: Vector2) -> String:
 	if not _ready(sim) or not bool(sim.player.get("alive", false)):
 		return "dead"
 	var node := pick(sim, pos)
+	if node.is_empty() or sim.sourcing.get("id", "") != node.id:
+		sim.sourcing = {}
 	if node.is_empty():
 		if bool(sim.gather.get("active", false)):
 			sim.gather.active = false
 			sim.gather.target = ""
 			sim.say("Plasma gatherer stowed.")
 		return "none"
+	return _lock(sim, node)
+
+
+static func _lock(sim, node: Dictionary) -> String:
 	if remaining(node) <= 0:
 		return "empty"
 	var reach := float(sim.defs.harvest.range)
@@ -105,6 +215,9 @@ static func step(sim, dt: float) -> void:
 		return
 	var node := by_id(sim, str(g.target))
 	if node.is_empty() or remaining(node) <= 0:
+		if not sim.sourcing.is_empty():
+			source(sim, sim.sourcing.recipe, true)
+			return
 		g.active = false
 		g.target = ""
 		return
@@ -114,12 +227,17 @@ static func step(sim, dt: float) -> void:
 		g.target = ""
 		sim.say("The keel slipped the beam.")
 		return
-	var mat_id := next_yield(node)
+	var mat_id := yield_for(sim, node)
+	if not sim.sourcing.is_empty() and (int(node.loads.get(mat_id, 0)) <= 0 or not plan(sim, sim.sourcing.recipe).need.has(mat_id)):
+		source(sim, sim.sourcing.recipe, true)
+		return
 	if mat_id == "":
 		g.active = false
 		g.target = ""
 		return
-	var hardness := float(sim.defs.harvest.materials[mat_id].get("hardness", 1.2))
+	var hardness := float(material_of(sim, mat_id).get("hardness", 1.2))
+	if sim.player.modules.has("rust_relic") and not "rust_relic" in sim.player.get("sheared", []):
+		hardness /= 1.5
 	g.progress = float(g.progress) + dt / maxf(hardness, 0.2)
 	if float(g.progress) < 1.0:
 		return
@@ -136,6 +254,10 @@ static func step(sim, dt: float) -> void:
 	sim.sfx("extract")
 	var left := remaining(node)
 	sim.say("%s aboard. %d left in %s." % [sim.resource_name(mat_id), left, node.name])
+	if not sim.sourcing.is_empty():
+		if int(node.loads[mat_id]) <= 0 or not plan(sim, sim.sourcing.recipe).need.has(mat_id):
+			source(sim, sim.sourcing.recipe, true)
+		return
 	if left <= 0:
 		g.active = false
 		g.target = ""
@@ -147,12 +269,16 @@ static func fabricate(sim, recipe_id: String) -> String:
 	if held != "":
 		return held
 	var recipe := _recipe(sim, recipe_id)
-	var blocked := _module_gate(sim, recipe, true)
+	var blocked := _module_gate(sim, recipe)
 	if blocked != "":
 		return blocked
-	if float(recipe.get("seconds", 0.0)) > 0.05:
-		return start_works(sim, "module", recipe_id, float(recipe.seconds), recipe.cost)
-	_pay(sim, recipe.cost)
+	var bill := plan(sim, recipe)
+	blocked = _stock_gate(sim, bill.cost, 0)
+	if blocked != "":
+		return blocked
+	if bill.seconds > 0.05:
+		return start_works(sim, "module", recipe_id, bill.seconds, bill.cost)
+	_pay(sim, bill.cost)
 	_apply_module(sim, recipe)
 	return ""
 
@@ -179,13 +305,16 @@ static func start_craft(sim, craft_id: String) -> String:
 	if recipe.is_empty():
 		sim.say("No boat by that drawing.")
 		return "missing"
-	var blocked := _craft_gate(sim, str(recipe.craft))
+	if not unlocked(sim, recipe):
+		return "locked"
+	var blocked := _craft_gate(sim, recipe)
 	if blocked != "":
 		return blocked
-	blocked = _stock_gate(sim, recipe.cost, 0)
+	var bill := plan(sim, recipe)
+	blocked = _stock_gate(sim, bill.cost, 0)
 	if blocked != "":
 		return blocked
-	return start_works(sim, "craft", str(recipe.craft), float(recipe.get("seconds", 8.0)), recipe.cost)
+	return start_works(sim, "craft", str(recipe.id), bill.seconds, bill.cost)
 
 
 static func start_forge(sim, recipe_id: String) -> String:
@@ -362,9 +491,9 @@ static func hangar_free(sim) -> int:
 	return cap - used
 
 
-static func lost_craft(sim, def_id: String) -> Dictionary:
+static func lost_craft(sim, recipe_id: String) -> Dictionary:
 	for item in sim.craft:
-		if str(item.def_id) == def_id and str(item.state) == "lost":
+		if str(item.get("blueprint", item.def_id)) == recipe_id and str(item.state) == "lost":
 			return item
 	return {}
 
@@ -1134,7 +1263,7 @@ static func start_works(sim, kind: String, id: String, seconds: float, cost: Dic
 		"refine":
 			sim.say("Refinery started. %s is in the crucible." % sim.resource_name(id))
 		"craft":
-			var boat := str(sim.defs.craft[id].name)
+			var boat := str(_craft_recipe(sim, id).get("name", sim.defs.craft.get(id, {}).get("name", id)))
 			sim.say("The bay is laying a %s." % boat)
 		"forge":
 			var drawing := _forge_recipe(sim, id)
@@ -1195,19 +1324,21 @@ static func _finish_works(sim, kind: String, id: String) -> String:
 	if kind == "craft":
 		return _berth(sim, id)
 	var recipe := _recipe(sim, id)
-	var blocked := _module_gate(sim, recipe, false)
+	var blocked := _module_gate(sim, recipe)
 	if blocked != "":
 		return blocked
 	_apply_module(sim, recipe)
 	return ""
 
 
-static func _module_gate(sim, recipe: Dictionary, check_cost: bool) -> String:
+static func _module_gate(sim, recipe: Dictionary) -> String:
 	if not _ready(sim):
 		return "The fabricator has no drawings."
 	if recipe.is_empty():
 		sim.say("No drawing by that name.")
 		return "missing"
+	if not unlocked(sim, recipe):
+		return "locked"
 	var module_id := str(recipe.get("module", ""))
 	var mod: Dictionary = sim.defs.modules.get(module_id, {})
 	if mod.is_empty():
@@ -1220,12 +1351,6 @@ static func _module_gate(sim, recipe: Dictionary, check_cost: bool) -> String:
 	if Fit.free_slots(sim.defs, sim.player).find(slot) < 0:
 		sim.say("No free %s hardpoint." % slot)
 		return "slot"
-	if check_cost:
-		var cost: Dictionary = recipe.get("cost", {})
-		for mat_id in cost.keys():
-			if int(sim.player.cargo.get(mat_id, 0)) < int(cost[mat_id]):
-				sim.say("Short %s. The drawing wants %d." % [sim.resource_name(str(mat_id)), int(cost[mat_id])])
-				return "cost"
 	var before := Fit.stats(sim.defs, sim.player)
 	var hypo: Dictionary = sim.player.duplicate(true)
 	hypo.modules = sim.player.modules.duplicate()
@@ -1270,21 +1395,24 @@ static func _stock_gate(sim, cost: Dictionary, extra_out: int) -> String:
 	return ""
 
 
-static func _craft_gate(sim, def_id: String) -> String:
-	if not sim.defs.craft.has(def_id):
-		sim.say("No boat by that drawing.")
+static func _craft_gate(sim, recipe: Dictionary) -> String:
+	if recipe.is_empty() or not sim.defs.craft.has(recipe.craft):
 		return "missing"
-	if lost_craft(sim, def_id).is_empty() and hangar_free(sim) <= 0:
-		sim.say("Hangar is full. A lost boat can still be rebuilt.")
+	if not unlocked(sim, recipe):
+		return "locked"
+	if hangar_free(sim) <= 0:
+		sim.say("Hangar full. No free berth.")
 		return "full"
 	return ""
 
 
-static func _berth(sim, def_id: String) -> String:
-	var blocked := _craft_gate(sim, def_id)
+static func _berth(sim, recipe_id: String) -> String:
+	var recipe := _craft_recipe(sim, recipe_id)
+	var blocked := _craft_gate(sim, recipe)
 	if blocked != "":
 		return blocked
-	var lost := lost_craft(sim, def_id)
+	var def_id := str(recipe.craft)
+	var lost := lost_craft(sim, recipe_id)
 	if not lost.is_empty():
 		lost.state = "docked"
 		lost.hp = float(lost.max_hp)
@@ -1301,6 +1429,14 @@ static func _berth(sim, def_id: String) -> String:
 		if str(item.def_id) == def_id:
 			index += 1
 	var craft: Dictionary = sim._make_craft(def_id, index)
+	if recipe.has("print"):
+		craft.blueprint = recipe.id
+		craft.name = str(craft.name).replace(str(sim.defs.craft[def_id].name), str(recipe.name))
+		craft.max_hp += 12
+		craft.hp = craft.max_hp
+		craft.speed *= 1.15
+		if craft.gun.has("damage"):
+			craft.gun.damage += 2
 	craft.pos = sim.player.pos
 	sim.craft.append(craft)
 	sim.say("%s is on the rack." % craft.name)
@@ -1336,7 +1472,7 @@ static func _craft_recipe(sim, craft_id: String) -> Dictionary:
 	if not _ready(sim):
 		return {}
 	for recipe in sim.defs.harvest.get("craft_recipes", []):
-		if str(recipe.id) == craft_id or str(recipe.craft) == craft_id:
+		if str(recipe.id) == craft_id:
 			return recipe
 	return {}
 

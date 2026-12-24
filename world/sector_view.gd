@@ -264,10 +264,11 @@ func _draw() -> void:
 		_gun_lane(sim)
 	_impacts(sim)
 	if not sim.focus.is_empty():
-		_brackets(sim.focus)
+		if not sim.gather.active or sim.focus.get("id") != sim.gather.target:
+			_brackets(sim.focus)
 		if sim.player.vel.length() > 8:
 			_line(Eye.world(sim.player.pos), Eye.world(sim.player.pos + sim.player.vel * 0.35), Color("f7eed659"), 1.0)
-		_gather(sim)
+	_gather(sim)
 	for actor in sim.actors:
 		if actor.alive and cam.global_position.distance_to(Eye.world(actor.pos)) < 2200:
 			_health(actor)
@@ -629,7 +630,7 @@ func _pointer(mark: Dictionary, color: Color) -> void:
 		return
 	var radius := _pixels(center, mark.radius) + 7
 	draw_arc(cam.unproject_position(center), radius, 0, TAU, 96, color, 1.4, true)
-	if not node.is_empty():
+	if not node.is_empty() and not Game.sim.gather.active:
 		_label(center, node.name + "  " + PlasmaHarvest.load_line(Game.sim, node), mark.radius, color)
 
 
@@ -650,12 +651,46 @@ func _gather(sim) -> void:
 	if stage.fields.has(pose.node.id):
 		center = stage.fields[pose.node.id].position
 	var impact := center + (muzzle - center).normalized() * float(pose.node.size) * 0.86
-	_line(muzzle, impact, Color("35bbff66"), 10)
-	_line(muzzle, impact, Color("d9f6ff"), 2.5)
-	for i in 6:
-		var angle := i * 2.4 + float(sim.time) * 6
-		_line(impact, impact + Eye.world(Vector2.from_angle(angle) * 9, 7), Color("ffcb82"), 1.5)
-	_progress(center, _pixels(center, pose.node.size) + 12, sim.gather.progress)
+	if cam.is_position_behind(impact) or cam.is_position_behind(muzzle):
+		return
+	var from := cam.unproject_position(muzzle)
+	var tip := cam.unproject_position(impact)
+	var delta := tip - from
+	var side := delta.normalized().orthogonal()
+	var age := float(sim.gather.age)
+	var charge := float(sim.gather.progress)
+	var heat := Color("ff9b42")
+	var plasma := Color("3edbff")
+	var edge := Color(PlasmaHarvest.material_of(sim,PlasmaHarvest.yield_for(sim,pose.node)).vein).lightened(.28)
+	var burst := 1. + float(sim.gather.flash)
+	var r := (22. + 10. * charge) * burst
+	draw_line(from,tip,Color(plasma,.10),17.,true)
+	draw_line(from,tip,Color(plasma,.45),6.,true)
+	draw_line(from,tip,Color.WHITE,2.2,true)
+	for strand in [-1,1]:
+		var ribbon := PackedVector2Array()
+		for i in 27:
+			var u := i / 26.
+			ribbon.append(from + delta*u + side*strand*6.*sin(u*PI)*sin(u*16.-age*13.))
+		draw_polyline(ribbon, Color(plasma,.85),1.5,true)
+	for i in 8:
+		var t := fposmod(age*.91 + i*.125, 1.)
+		var point := tip.lerp(from,t) + side * 13. * sin(t*PI) * sin(i*7. + age*4.)
+		draw_line(point,point + delta*.045,Color(edge,.85),3.,true)
+	Silhouette.light(self,Rect2(tip-Vector2.ONE*r,Vector2.ONE*r*2.),Color(heat,.96))
+	for i in 24:
+		var t := fposmod(age * (1.7 + i%4*.24) + i*.37, 1.)
+		var drift := Vector2.from_angle(i*2.4+floor(age*2.)) * t * r * (1. + i%3*.45)
+		var point := tip + drift + Vector2.DOWN*18.*t*t
+		draw_line(point - drift*.24,point,Color(heat.lerp(edge, t),1.-t),2.6-t,true)
+	draw_circle(tip,5.*burst,Color("fffbd3"))
+	if not cam.is_position_behind(center):
+		var at := cam.unproject_position(center)
+		var radius := _pixels(center, pose.node.size) + 12.
+		draw_arc(at,radius,-PI/2,-PI/2+TAU*charge,86,plasma,3.,true)
+		for i in 32:
+			var radial := Vector2.from_angle(i * TAU / 32. - PI/2)
+			draw_line(at+radial*(radius+4.),at+radial*(radius+(11. if i%4==0 else 7.)),Color(plasma,.9 if i/32. < charge else .32),1.8,true)
 
 
 func _draw_pilots() -> void:

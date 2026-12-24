@@ -39,9 +39,9 @@ var contract_accept: Button
 var contract_turn: Button
 var contract_leave: Button
 var claim_buttons: Dictionary = {}
-var fab_cards: Array[ModuleCard] = []
-var refine_buttons: Array = []
-var craft_buttons: Array = []
+var foundry := preload("res://ui/foundry.gd").new()
+var sheet: MarginContainer
+var industry := preload("res://ui/industry_signal.gd").new()
 var sell_buttons: Array = []
 var chandlery_note: Label
 var pardon_row: HBoxContainer
@@ -83,6 +83,9 @@ func _ready() -> void:
 	battle.director = get_parent().sector.director
 	root.add_child(battle)
 	_build_helm()
+	industry.hide()
+	root.add_child(industry)
+	industry.open_bay.connect(_open.bind("bay"))
 	_build_panel()
 	_build_pause()
 	_build_dead()
@@ -118,6 +121,7 @@ func _ready() -> void:
 	cluster = preload("res://ui/helm_cluster.gd").new()
 	cluster.command.connect(_on_cluster)
 	root.add_child(cluster)
+	root.move_child(cluster, panel.get_index())
 	strip.ordered.connect(_order)
 	root.add_child(strip)
 	root.move_child(strip, battle.get_index() + 1)
@@ -145,10 +149,7 @@ func _fit() -> void:
 		cluster.position = Vector2(8, screen.y - 198)
 		cluster.size = Vector2(screen.x - 16, 188)
 	if panel != null:
-		# Keep the sheet clear of Hold, which sits on the top-right corner.
-		panel.position = Vector2(screen.x - 436, 64)
-		# Leave the last upgrade in the scroll area above the radar's hit box.
-		panel.size = Vector2(420, cluster.position.y - panel.position.y - 8)
+		_place_panel()
 	if pause_box != null:
 		pause_box.position = screen * 0.5 - Vector2(220, 160)
 		pause_box.size = Vector2(440, 390)
@@ -235,7 +236,7 @@ func _place_strip() -> void:
 	var scale := clampf(ScreenKit.view_per_window(), 1.0, 2.4) if ScreenKit.wants_touch() else 1.0
 	var top := log_label.position.y + (log_label.size.y + 10.0 if log_label.visible else 0.0)
 	var bottom: float = cluster.position.y
-	var room := screen.x - (436.0 if panel.visible else 0.0)
+	var room := panel.position.x - 8. if panel.visible else screen.x
 	var x := maxf(260.0, (room - strip.bar_width()) * 0.5)
 	strip.fit(screen, scale, false, top, bottom - 8.0, Vector2(x, bottom - 38.0), room - x - 8.0)
 
@@ -298,7 +299,7 @@ func _order(kind: String, value: String) -> void:
 				if str(item.uid) != value:
 					continue
 				if str(item.state) == "docked":
-					_launch(str(item.def_id))
+					_launch(str(item.def_id), value)
 				elif str(item.state) != "lost":
 					_recall_uid(value)
 
@@ -315,6 +316,10 @@ func _process(_delta: float) -> void:
 	if Game.mode != "sector" or Game.sim == null:
 		return
 	var ended := _duel_ended()
+	if not Game.duel:
+		var clear := panel_kind != "bay" or not ScreenKit.wants_touch()
+		for control in [hold_button, full_button, combat_button]:
+			control.visible = clear
 	var blocked: bool = ended or Game.paused or Game.sim.hail_open or options_box.visible or panel.visible
 	if battle.director.blocked != blocked:
 		battle.director.blocked = blocked
@@ -326,7 +331,7 @@ func _process(_delta: float) -> void:
 	if full_button != null:
 		full_button.text = ScreenKit.fullscreen_label()
 	touch_pad.visible = ScreenKit.wants_touch() and not blocked
-	strip.visible = not ended and not options_box.visible and not pause_box.visible
+	strip.visible = not ended and not options_box.visible and not pause_box.visible and not (panel_kind == "bay" and ScreenKit.wants_touch())
 	_place_strip()
 	if cluster.visible:
 		cluster.read(Game.sim)
@@ -344,6 +349,11 @@ func _process(_delta: float) -> void:
 			text = "Incoming missiles! Open Combat [C] to shield or boost."
 		banner.text = text
 		banner.visible = text != "" and not bool(Game.sim.hail_open) and not Game.duel
+	industry.hide()
+	if not blocked and not Game.duel and Game.sim.player.alive:
+		industry.refresh(Game.sim, root.size)
+		if industry.visible and (industry.mode == "print" or not Game.combat):
+			banner.hide()
 	_refresh_hail()
 	if not Game.sim.player.alive:
 		dead_box.show()
@@ -388,6 +398,9 @@ func menu_wheel(screen_pos: Vector2, up: bool) -> bool:
 		return true
 	if not _over(panel, screen_pos):
 		return false
+	if foundry.visible:
+		foundry._step(-1 if up else 1)
+		return true
 	if panel_scroll != null:
 		var bar := panel_scroll.get_v_scroll_bar()
 		var step := 64
@@ -540,7 +553,12 @@ func _build_panel() -> void:
 	var margin := MarginContainer.new()
 	margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	margin.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sheet = margin
 	panel.add_child(margin)
+	panel.add_child(foundry)
+	foundry.hide()
+	foundry.close_requested.connect(_close_panel)
+	foundry.outfit_requested.connect(_show_foundry.bind(false))
 	var box := VBoxContainer.new()
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	box.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -842,7 +860,7 @@ func _refresh_helm() -> void:
 	helm_zone.text = "%s\nCompact heat %s (%.0f)" % [sim.zone_label(zone), HeatWords.word(heat), heat]
 	helm_cargo.text = _cargo_line(sim, stats)
 	var job := Contracts.helm_line(sim)
-	helm_craft.text = _craft_line(sim) + _gather_line(sim) + (("    " + job) if job != "" else "")
+	helm_craft.text = _craft_line(sim) + ("" if sim.gather.active else _gather_line(sim)) + (("    " + job) if job != "" else "")
 	_place_log()
 	var bits: Array = []
 	for line in sim.lines:
@@ -894,15 +912,6 @@ func _cargo_line(sim, stats: Dictionary) -> String:
 func _gather_line(sim) -> String:
 	if not sim.defs.has("harvest"):
 		return ""
-	if bool(sim.gather.get("active", false)):
-		var node := PlasmaHarvest.by_id(sim, str(sim.gather.get("target", "")))
-		if node.is_empty():
-			return ""
-		return "    Plasma on %s  %d%%  (%d left)" % [
-			node.name,
-			int(float(sim.gather.progress) * 100.0),
-			PlasmaHarvest.remaining(node),
-		]
 	var hover: Dictionary = sim.hover
 	if not hover.is_empty():
 		return "    " + _cursor_line(sim, hover)
@@ -951,6 +960,29 @@ func _craft_line(sim) -> String:
 	return "Out: " + "   ".join(bits)
 
 
+func _place_panel() -> void:
+	var screen := root.size
+	var touch := ScreenKit.wants_touch() and panel_kind == "bay"
+	var floor_y: float = screen.y if touch and screen.x > screen.y else cluster.position.y
+	var frame := Vector2(584, 442) if foundry.visible else Vector2(420, maxf(400., cluster.position.y - 72.))
+	var k := 1.
+	if touch:
+		if not foundry.visible:
+			frame.y = 480.
+		k = minf((screen.x - 44.) / frame.x, (floor_y - 28.) / frame.y)
+	panel.scale = Vector2.ONE * k
+	foundry.sharpen(k)
+	panel.size = frame
+	panel.position = ((Vector2(screen.x, floor_y) - frame * k) * .5).round() if touch else Vector2(screen.x - frame.x - 16., 64.)
+
+
+func _show_foundry(show_plans: bool) -> void:
+	sheet.visible = not show_plans
+	foundry.visible = show_plans
+	panel_scroll.scroll_vertical = 0
+	_place_panel()
+
+
 func _open(kind: String) -> void:
 	if panel_kind == kind and panel != null and panel.visible:
 		return
@@ -963,6 +995,7 @@ func _toggle(kind: String) -> void:
 		return
 	panel_kind = kind
 	panel.show()
+	_show_foundry(kind == "bay")
 	panel_body.visible = kind in ["heat", "quest"]
 	if pardon_row != null:
 		pardon_row.visible = kind == "heat"
@@ -976,8 +1009,9 @@ func _toggle(kind: String) -> void:
 		city_box.visible = kind == "city"
 	match kind:
 		"bay":
-			panel_title.text = "Build"
+			panel_title.text = "Outfit"
 			_build_bay()
+			foundry.open()
 		"hangar":
 			panel_title.text = "Hangar"
 			_build_hangar()
@@ -1002,6 +1036,7 @@ func _toggle(kind: String) -> void:
 func _close_panel() -> void:
 	panel_kind = ""
 	panel.hide()
+	_show_foundry(false)
 
 
 func _toggle_pause() -> void:
@@ -1131,6 +1166,9 @@ func _build_bay() -> void:
 	bay_preview = BayPreview.new()
 	bay_detail = ThemeKit.label("", 14)
 	bay_box.add_theme_constant_override("separation", 7)
+	var back := ThemeKit.button("Back to shipyard")
+	back.pressed.connect(_show_foundry.bind(true))
+	bay_box.add_child(back)
 	bay_box.add_child(bay_preview)
 	bay_box.add_child(bay_detail)
 	install_button = ThemeKit.primary("Bolt")
@@ -1140,35 +1178,9 @@ func _build_bay() -> void:
 	reseat_button.pressed.connect(_on_reseat)
 	bay_box.add_child(reseat_button)
 	bay_box.add_child(ThemeKit.label("Bolted means bolted. There is no crane aboard to pull a module off.", 13, Silhouette.STEEL))
-	bay_box.add_child(ThemeKit.label("Spend what is in the hold here. Pour a synthetic, fabricate a part, or lay a boat.", 14, Color("e7f7ff")))
-	fab_cards = []
-	refine_buttons = []
-	craft_buttons = []
 	sell_buttons = []
 	chandlery_note = null
 	if sim.defs.has("harvest"):
-		bay_box.add_child(ThemeKit.label("Refinery", 16, Color("e7f7ff")))
-		bay_box.add_child(ThemeKit.label("Raw stock goes in. A synthetic comes out. One pour at a time.", 13, Color("8d826c")))
-		for recipe in sim.defs.harvest.get("synthetics", []):
-			var pour := _goods_button("Pour", recipe.id)
-			pour.set_meta("recipe_id", str(recipe.id))
-			pour.pressed.connect(_on_refine.bind(str(recipe.id)))
-			bay_box.add_child(pour)
-			refine_buttons.append(pour)
-		bay_box.add_child(ThemeKit.label("FABRICATOR", 16, Silhouette.CYAN))
-		for recipe in sim.defs.harvest.recipes:
-			var card := ModuleCard.new(recipe, panel_scroll)
-			card.action.pressed.connect(_on_fabricate.bind(str(recipe.id)))
-			bay_box.add_child(card)
-			fab_cards.append(card)
-		bay_box.add_child(ThemeKit.label("Boat yard", 16, Color("e7f7ff")))
-		bay_box.add_child(ThemeKit.label("A pathfinder ranges ahead. A prospector cuts belt ore and comes home.", 13, Color("8d826c")))
-		for recipe in sim.defs.harvest.get("craft_recipes", []):
-			var lay := ThemeKit.button("Lay")
-			lay.set_meta("recipe_id", str(recipe.craft))
-			lay.pressed.connect(_on_lay.bind(str(recipe.craft)))
-			bay_box.add_child(lay)
-			craft_buttons.append(lay)
 		bay_box.add_child(ThemeKit.label("Chandlery", 16, Color("e7f7ff")))
 		chandlery_note = ThemeKit.label("", 13, Color("8d826c"))
 		bay_box.add_child(chandlery_note)
@@ -1184,7 +1196,7 @@ func _build_bay() -> void:
 	bay_box.add_child(ThemeKit.label("Crew\n" + "\n".join(crew_lines), 14, Color("8ec4d4")))
 	bay_box.add_child(ThemeKit.label("The plasma gatherer is fitted. Left-click to look. Right-click a rock, torn plate, or abandoned hull. Fabricated parts stay on the keel.", 13, Color("8d826c")))
 	# Long recipe costs must not widen the scroll area and crop the ship preview.
-	for button in refine_buttons + craft_buttons + sell_buttons:
+	for button in sell_buttons:
 		button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_refresh_bay_text()
 
@@ -1218,54 +1230,7 @@ func _refresh_bay_text() -> void:
 		reseat_button.visible = not sheared.is_empty()
 		reseat_button.text = "Reseat sheared parts — %d scrip" % (4 * sheared.size())
 		reseat_button.disabled = int(sim.player.get("scrip", 0)) < 4 * sheared.size()
-	_refresh_fab()
-
-
-func _refresh_fab() -> void:
-	if Game.sim == null or not Game.sim.defs.has("harvest"):
-		return
-	for card in fab_cards:
-		if not is_instance_valid(card):
-			continue
-		var recipe: Dictionary = card.recipe
-		var recipe_id := str(recipe.id)
-		var module_id := str(recipe.module)
-		var mod: Dictionary = Game.sim.defs.modules[module_id]
-		var afford := true
-		var cost_bits: Array = []
-		for id in recipe.cost.keys():
-			var need := int(recipe.cost[id])
-			var have := int(Game.sim.player.cargo.get(str(id), 0))
-			cost_bits.append("%d/%d %s" % [have, need, Game.sim.resource_name(str(id))])
-			if have < need:
-				afford = false
-		var bolted: bool = bool(Game.sim.player.modules.has(module_id))
-		var slot := str(mod.get("slot", "Utility"))
-		var slot_free := Fit.free_slots(Game.sim.defs, Game.sim.player).find(slot) >= 0
-		var hypo: Dictionary = Game.sim.player.duplicate()
-		hypo.modules = Game.sim.player.modules.duplicate()
-		if not bolted:
-			hypo.modules.append(module_id)
-		var power_ok := float(Fit.stats(Game.sim.defs, hypo).power_spare) >= -0.01
-		var busy := _bay_busy() and not _job_is("module", recipe_id)
-		var making := _job_is("module", recipe_id)
-		var status := "Fabricate"
-		if bolted:
-			status = "Sheared" if module_id in Game.sim.player.get("sheared", []) else "Bolted"
-		elif making:
-			status = "Making  %d%%" % _job_percent()
-		elif not slot_free:
-			status = "No hardpoint"
-		elif not power_ok:
-			status = "Reactor short"
-		elif busy:
-			status = "Bay busy"
-		card.action.text = status
-		card.action.disabled = bolted or not afford or not slot_free or not power_ok or busy or making
-		card.cost.text = "   ·   ".join(cost_bits)
-		card.cost.visible = not bolted and not making
-		if card.preview.visible:
-			card.preview.refresh(Game.sim.player, module_id)
+	foundry.refresh()
 	_refresh_market()
 
 
@@ -1295,45 +1260,6 @@ func _refresh_market() -> void:
 		button.visible = have > 0
 		button.text = "Sell %s ×%d  (+%d scrip)" % [sim.resource_name(mat_id), have, price * have]
 		button.disabled = not in_pocket or have <= 0
-	for button in refine_buttons:
-		if not is_instance_valid(button):
-			continue
-		var recipe_id := str(button.get_meta("recipe_id"))
-		var recipe := {}
-		for row in sim.defs.harvest.get("synthetics", []):
-			if str(row.id) == recipe_id:
-				recipe = row
-				break
-		if recipe.is_empty():
-			continue
-		var making := _job_is("refine", recipe_id)
-		var bits := _cost_bits(sim, recipe.cost)
-		if making:
-			button.text = "Pouring %s  %d%%" % [sim.resource_name(recipe_id), _job_percent()]
-		else:
-			button.text = "Pour %s  (%s)" % [sim.resource_name(recipe_id), ", ".join(bits)]
-		button.disabled = making or _bay_busy() or not _can_pay(sim, recipe.cost)
-	for button in craft_buttons:
-		if not is_instance_valid(button):
-			continue
-		var craft_id := str(button.get_meta("recipe_id"))
-		var recipe := {}
-		for row in sim.defs.harvest.get("craft_recipes", []):
-			if str(row.craft) == craft_id:
-				recipe = row
-				break
-		if recipe.is_empty():
-			continue
-		var spec: Dictionary = sim.defs.craft.get(craft_id, {})
-		var making := _job_is("craft", craft_id)
-		var lost := not PlasmaHarvest.lost_craft(sim, craft_id).is_empty()
-		var verb := "Rebuild" if lost else "Lay"
-		if making:
-			button.text = "Laying %s  %d%%" % [str(spec.get("name", craft_id)), _job_percent()]
-		else:
-			button.text = "%s %s  (%s)" % [verb, str(spec.get("name", craft_id)), ", ".join(_cost_bits(sim, recipe.cost))]
-		var room := lost or PlasmaHarvest.hangar_free(sim) > 0
-		button.disabled = making or _bay_busy() or not _can_pay(sim, recipe.cost) or not room
 
 
 func _cost_bits(sim, cost: Dictionary) -> Array:
@@ -1369,27 +1295,6 @@ func _on_sell(mat_id: String) -> void:
 	if Game.sim == null:
 		return
 	PlasmaHarvest.sell(Game.sim, mat_id)
-	_refresh_bay_text()
-
-
-func _on_refine(recipe_id: String) -> void:
-	if Game.sim == null:
-		return
-	PlasmaHarvest.start_refine(Game.sim, recipe_id)
-	_refresh_bay_text()
-
-
-func _on_lay(craft_id: String) -> void:
-	if Game.sim == null:
-		return
-	PlasmaHarvest.start_craft(Game.sim, craft_id)
-	_refresh_bay_text()
-
-
-func _on_fabricate(recipe_id: String) -> void:
-	if Game.sim == null:
-		return
-	PlasmaHarvest.fabricate(Game.sim, recipe_id)
 	_refresh_bay_text()
 
 
@@ -1489,6 +1394,9 @@ func _build_hangar() -> void:
 
 func _refresh_hangar() -> void:
 	var sim = Game.sim
+	if hangar_rows.size() != sim.craft.size():
+		_build_hangar()
+		return
 	for item in sim.craft:
 		var card: BoatCard = hangar_rows.get(item.uid)
 		if card != null:
@@ -1726,10 +1634,10 @@ func _recall_uid(uid: String) -> void:
 	CraftOrders.recall(Game.sim, uid)
 
 
-func _launch(def_id: String) -> void:
+func _launch(def_id: String, uid := "") -> void:
 	if def_id == "" or Game.sim == null:
 		return
-	var message := CraftOrders.launch(Game.sim, def_id)
+	var message := CraftOrders.launch(Game.sim, def_id, uid)
 	if message != "":
 		Game.sim.say(message)
 
@@ -1837,99 +1745,6 @@ class BoatCard extends PanelContainer:
 			gauges.draw_rect(box, Color("183447"))
 			box.size.x *= clampf(hull if i == 0 else charge, 0, 1)
 			gauges.draw_rect(box, Silhouette.CYAN if i == 0 else Silhouette.AMBER)
-
-
-class ModuleCard extends PanelContainer:
-	var recipe: Dictionary
-	var action := ThemeKit.button("Fabricate")
-	var cost := ThemeKit.label("", 13, Silhouette.STEEL)
-	var preview := BayPreview.new()
-
-	func _init(row: Dictionary, scroll: ScrollContainer) -> void:
-		recipe = row
-		var mod: Dictionary = Game.sim.defs.modules[row.module]
-		var shell := ThemeKit.card(Color("2b5367"))
-		shell.bg_color = Color("081725")
-		add_theme_stylebox_override("panel", shell)
-		var column := VBoxContainer.new()
-		column.add_theme_constant_override("separation", 6)
-		add_child(column)
-		var heading := HBoxContainer.new()
-		heading.add_theme_constant_override("separation", 12)
-		column.add_child(heading)
-		var detail := Control.new()
-		detail.custom_minimum_size = Vector2(124, 60)
-		detail.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-		detail.draw.connect(_component.bind(detail, mod))
-		heading.add_child(detail)
-		var legend := VBoxContainer.new()
-		legend.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		legend.add_theme_constant_override("separation", 1)
-		heading.add_child(legend)
-		legend.add_child(ThemeKit.label(mod.name, 16))
-		var effects: Dictionary = mod.effects
-		var gains: Array = []
-		var names := {"hp": "hull", "cargo": "cargo", "sensor": "sensor", "gun_damage": "damage", "thrust": "thrust", "strafe": "strafe", "screen": "screen"}
-		for key in names:
-			if effects.has(key):
-				gains.append("+%d %s" % [effects[key], names[key]])
-		if effects.has("rearm"):
-			gains.append("-%d%% rearm time" % int(100.0 * effects.rearm))
-		legend.add_child(ThemeKit.label("   ".join(gains), 14, Silhouette.CYAN))
-		legend.add_child(ThemeKit.label("%s   ·   +%d mass   ·   %d draw" % [mod.slot, effects.mass, effects.power_draw], 13, Silhouette.STEEL))
-		column.add_child(cost)
-		var controls := HBoxContainer.new()
-		column.add_child(controls)
-		var inspect := ThemeKit.button("Preview fit")
-		inspect.toggle_mode = true
-		inspect.toggled.connect(func(on: bool) -> void:
-			inspect.text = "Hide fit" if on else "Preview fit"
-			preview.visible = on
-			if on:
-				preview.refresh(Game.sim.player, str(row.module))
-				# Let the container finish expanding before revealing the whole plan.
-				await get_tree().process_frame
-				if preview.is_visible_in_tree():
-					scroll.ensure_control_visible(preview)
-		)
-		controls.add_child(inspect)
-		controls.add_child(action)
-		preview.hide()
-		column.add_child(preview)
-
-	func _component(tile: Control, mod: Dictionary) -> void:
-		Silhouette.drafting_grid(tile, Rect2(Vector2.ZERO, tile.size), 16)
-		# Internal utilities have no deck meshes. Show a detail of the corresponding
-		# armor, cargo or sensor assembly, never add a fictitious external fitting.
-		var art := Silhouette.fitting_id(Game.sim.player.class_id, mod.shape)
-		var crop := Rect2(0, 0, 1, 1)
-		match str(mod.id):
-			"bond_plate":
-				art = "plate"
-				crop = Rect2(0.23, 0, 0.54, 0.31)
-			"hold_net":
-				art = "blister"
-				crop = Rect2(0, 0, 1, 0.18)
-			"signal_vane":
-				art = "mast"
-				crop = Rect2(0.28, 0, 0.38, 1)
-			"ion_booster":
-				crop.size.y = 0.31
-			"screen_projector":
-				art = "coil"
-				crop = Rect2(0, 0, 0.42, 1)
-			"ready_rack":
-				art = "blister"
-				crop = Rect2(0, 0.3, 1, 0.24)
-			"plate_belt", "composite_belt":
-				crop.size.y = 0.4 if art == mod.shape else 0.27
-		var image := Silhouette.texture(art)
-		var src := Rect2(crop.position * image.get_size(), crop.size * image.get_size())
-		var room := tile.size - Vector2(10, 10)
-		var dimensions := src.size * minf(room.x / src.size.x, room.y / src.size.y)
-		var target := Rect2((tile.size - dimensions) * 0.5, dimensions)
-		tile.draw_texture_rect_region(image, Rect2(target.position + Vector2(0, 3), dimensions), src, Color("010713b0"))
-		tile.draw_texture_rect_region(image, target, src)
 
 
 class BayPreview extends Control:

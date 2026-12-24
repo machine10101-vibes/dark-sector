@@ -41,6 +41,40 @@ func _run() -> void:
 	if hud.menu_wheel(Vector2(24, 24), false):
 		_fail("The wheel off the menu should be free to zoom")
 		return
+	var yard = hud.foundry
+	for page in ["module","craft","refine"]:
+		yard._page(page)
+		for i in yard.count:
+			yard._step(1)
+			if yard.recipe.has("print") and not yard.action.disabled:
+				_fail("A locked blueprint is actionable")
+				return
+	yard.choose("craft","fighter")
+	game.sim.player.cargo = {"iron":4,"aluminum":2,"copper":2,"gold":1}
+	game.sim.hold_npc = true
+	yard.refresh()
+	if yard.action.disabled or yard.bill.seconds != 29. or not hud.panel.get_global_rect().encloses(yard.action.get_global_rect()):
+		_fail("Fighter button must fit and include three pours")
+		return
+	yard.action.pressed.emit()
+	await process_frame
+	if not game.sim.works.active or not game.sim.player.cargo.is_empty() or not yard.action.disabled:
+		_fail("Build action reserves a single job")
+		return
+	var total: int = game.sim.craft.size()
+	hud._toggle("hangar")
+	PlasmaHarvest.step(game.sim,30.)
+	await process_frame
+	if hud.hangar_rows.size() != total+1:
+		_fail("The hangar updates on delivery")
+		return
+	hud._toggle("bay")
+	await process_frame
+	yard.outfit_requested.emit()
+	await process_frame
+	if not hud.install_button.is_visible_in_tree():
+		_fail("Outfit must keep the original yard fittings available")
+		return
 	hud.install_button.pressed.emit()
 	await process_frame
 	if hud.bay_preview.shapes != ["mast"] or hud.cluster.modules[0].texture != Silhouette.texture("mast"):

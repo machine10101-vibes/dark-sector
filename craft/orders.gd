@@ -4,14 +4,16 @@ extends RefCounted
 const LAYERS = ["orbit", "atmosphere", "surface", "crust", "biosign", "ruins", "legal"]
 
 
-static func launch(sim, def_id: String) -> String:
-	var craft = _first_docked(sim, def_id)
+static func launch(sim, def_id: String, uid := "") -> String:
+	var craft = _first_docked(sim, def_id, uid)
+	if craft == null and uid != "":
+		return "That craft is not docked."
 	if craft == null:
 		var any = _any_of(sim, def_id)
 		if any == null:
 			return "This keel has no %s." % _pretty(def_id)
 		if str(any.state) == "lost":
-			return "%s is a write-off. Nothing aboard can rebuild it yet." % any.name
+			return "%s lost. Check the shipyard for a rebuild plan." % any.name
 		return "%s is already out." % any.name
 	match def_id:
 		"survey_probe":
@@ -403,8 +405,10 @@ static func _orbit_point(planet, from: Vector2) -> Vector2:
 	return planet.pos + dir.normalized() * (float(planet.radius) + 56.0)
 
 
-static func _first_docked(sim, def_id: String):
+static func _first_docked(sim, def_id: String, uid := ""):
 	for craft in sim.craft:
+		if uid != "" and str(craft.uid) != uid:
+			continue
 		if str(craft.def_id) == def_id and str(craft.state) == "docked":
 			return craft
 	return null
