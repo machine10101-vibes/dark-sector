@@ -66,8 +66,8 @@ var touch_pad: TouchPad
 var full_button: Button
 var combat_button: Button
 var battle := preload("res://ui/battle_hud.gd").new()
-var results: PanelContainer
-var duel_title: Label
+var results := preload("res://ui/flight_report.gd").new()
+var fight_time := 0.
 var duel_note: Label
 var finish_at := -1.0
 var campaign_actions: Array[Button] = []
@@ -172,8 +172,9 @@ func _fit() -> void:
 		right -= 8
 	if screen.y > screen.x:
 		combat_button.position = Vector2(screen.x - combat_button.size.x - 16, hold_button.get_rect().end.y + 8)
-	results.scale = Vector2.ONE * scale
-	results.position = (screen - results.size * scale) * 0.5
+	results.fit(screen, scale)
+	if results.visible:
+		battle.hide()
 	pause_box.scale = Vector2.ONE * minf(scale, (screen.y - 30.0) / pause_box.size.y)
 	pause_box.position = (screen - pause_box.size * pause_box.scale) * 0.5
 	if touch_pad != null:
@@ -249,52 +250,36 @@ func _combat() -> void:
 
 
 func _build_results() -> void:
-	results = _center_card("")
 	results.hide()
-	results.size = Vector2(440, 300)
-	var box := results.get_child(0)
-	duel_title = box.get_child(0)
-	duel_note = ThemeKit.label("Practice duel complete. Your campaign log is unchanged.", 16, Color("8ec4d4"))
-	box.add_child(duel_note)
-	var retry := ThemeKit.button("Rematch")
-	retry.pressed.connect(get_parent().restart_fight)
-	box.add_child(retry)
-	var leave := ThemeKit.button("Return to title")
-	leave.pressed.connect(_menu)
-	box.add_child(leave)
+	root.add_child(results)
+	duel_note = results.note
+	results.retry.pressed.connect(get_parent().restart_fight)
+	results.leave.pressed.connect(_menu)
+	results.switch_mode.pressed.connect(func():
+		if Game.sim.gauntlet.is_empty():
+			get_parent().start_gauntlet(str(Game.sim.player.class_id))
+		else:
+			get_parent().start_duel()
+	)
 
 
 func _duel_ended() -> bool:
 	if not Game.fight_over():
 		return false
 	if finish_at < 0:
+		fight_time = Game.sim.time
 		# Give a final hull breakup time to play, even when the last wave
 		# has already removed its actors. Keep a short wait for a quiet win.
 		finish_at = Game.sim.time + 1.25
 		for blast in Game.sim.blasts:
 			if blast.life >= 1.0:
 				finish_at = maxf(finish_at, Game.sim.time + minf(2.75, blast.life - blast.age + 0.2))
-	if Game.sim.time >= finish_at:
-		duel_title.text = "Victory  /  Violet Fang down" if Game.sim.player.alive else "Defeat  /  hull lost"
-		duel_note.text = "Practice duel complete. Your campaign log is unchanged."
-		if not Game.sim.gauntlet.is_empty():
-			_score_gauntlet(Game.sim.gauntlet)
-		results.show()
+	if Game.sim.time >= finish_at and not results.visible:
+		results.present(Game.sim, fight_time)
+		battle.hide()
+		hold_button.hide()
 		Game.paused = true
 	return true
-
-
-func _score_gauntlet(run: Dictionary) -> void:
-	var won := str(run.state) == "won"
-	duel_title.text = "Gauntlet broken" if won else "Hull lost on wave %d" % int(run.wave)
-	var clock := int(run.time)
-	var home := 0
-	for item in Game.sim.craft:
-		home += 0 if str(item.state) == "lost" else 1
-	duel_note.text = "%d kills in %d:%02d. %d of %d boats came home. Hull %d%%. Your campaign log is unchanged." % [
-		int(run.kills), clock / 60, clock % 60, home, Game.sim.craft.size(),
-		int(100.0 * float(Game.sim.player.hp) / float(Game.sim.player.max_hp)),
-	]
 
 
 ## Keys, the strip and the hangar sheet all give orders through here.
@@ -1719,6 +1704,7 @@ func _claim_act(action: String) -> void:
 
 func reset_overlays() -> void:
 	results.hide()
+	hold_button.show()
 	finish_at = -1
 	for button in campaign_actions:
 		button.visible = not Game.duel

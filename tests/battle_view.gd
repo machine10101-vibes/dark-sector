@@ -90,6 +90,15 @@ func _run() -> void:
 	hud._toggle_pause()
 	await process_frame
 	check(view.director.pointer == -2 and sim.salvo.remaining.arc == 0, "Pause cancels charge")
+	var flak: Vector2 = bar.slots.flak.get_center() * bar.unit
+	tap(flak, true)
+	tap(flak, true)
+	await process_frame
+	check(view.director.weapon == "flak" and sim.salvo.remaining.flak == 0., "empty counter leaves manual Flak ready")
+	sim.salvo._launch("starfall", sim.actors[0], sim.player.pos, true)
+	tap(flak, true)
+	await process_frame
+	check(view.director.weapon == "pivot" and sim.salvo.flak_kills == 6, "second touch intercepts a volley")
 	var last_eye: Transform3D = view.cam.global_transform
 	sim.damage_unit(sim.actors[0], 1000, "agent:captain")
 	await process_frame
@@ -100,8 +109,16 @@ func _run() -> void:
 	sim.time += 1.3
 	await process_frame
 	check(hud.results.visible and game.paused, "Duel ends")
+	check(screen_bounds.encloses(hud.results.get_global_rect()), "entire flight report on screen")
+	for button in [hud.results.retry, hud.results.switch_mode, hud.results.leave]:
+		check(button.is_visible_in_tree() and screen_bounds.encloses(button.get_global_rect()), "visible report action")
+	check(hud.results.values[2] == "6", "report counts the intercepted volley")
+	hud.results.switch_mode.pressed.emit()
+	await process_frame
+	check(not game.sim.gauntlet.is_empty() and not hud.results.visible, "flight report opens Gauntlet")
 	main.start_duel()
 	await process_frame
+	check(hud.battle.visible and hud.hold_button.visible and game.sim.salvo.flak_kills == 0, "new fight restores controls and resets score")
 	check(not hud.results.visible and game.sim.actors[0].alive and not game.paused, "Clean rematch")
 	hud._menu()
 	main.menu._choose("vesper")

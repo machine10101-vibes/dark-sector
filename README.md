@@ -108,7 +108,7 @@ Choose a weapon on the lower right or press its number. Aim anywhere in space wi
 | 3 · Starfall | Place six missiles in a tight cluster. Aim ahead: the solid marker stays fixed even if the ship moves. |
 | 4 · Arc | Hold to charge for up to 1.15 s. Release to hit the first hull along the beam. At 95% charge the sight turns blue and marks hostile seekers and torpedoes in the beam. Release to destroy them and disable the first NPC hull’s guns and drives for 2.2 s. Rounds behind that hull are safe. |
 | 5 · Seeker | Four homing rounds. They need a lock, or a hostile near the pointer. |
-| 6 · Flak | A short cone that clears missiles and mites. |
+| 6 · Flak | Aim and fire to clear missiles and mites. Press 6 or tap Flak again to counter the next incoming volley, or the closest hostile homing round in range. A second press with no threat costs no cooldown. |
 
 Tab cycles locks. With Pivot selected, aim at the gold diamond to lead a moving target. It turns mint when the sight lines up. The diamond and Track account for your ship's velocity and the target's, assuming both keep their current courses.
 

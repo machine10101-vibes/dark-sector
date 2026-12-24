@@ -15,6 +15,7 @@ func _init() -> void:
 	_screens()
 	_seekers()
 	_flak()
+	_counter()
 	_wing()
 	_rearm()
 	_picket_and_mender()
@@ -196,6 +197,41 @@ func _flak() -> void:
 	sim.tick(0.05, {"attack": "flak", "target": brood.pos})
 	run(sim, 3.0)
 	check(float(sim.player.hp) == 112.0, "a volley shot down does no harm")
+
+
+func _counter() -> void:
+	var sim := make()
+	var attacker := foe(sim, "skiff", Vector2(240, 0))
+	var defense := sim.salvo
+	var counter := {"attack": "flak", "target": sim.player.pos, "counter": true}
+	defense.attack(sim, counter, {})
+	check(defense.remaining.flak == 0., "empty counter preserves cooldown")
+	var volley := defense._launch("starfall", attacker, sim.player.pos, true)
+	var curve := Salvo.missile_curve(volley, 2)
+	check(Vector2(curve[3].x, curve[3].z) == volley.points[2], "flight path ends on the damage point")
+	defense.step(sim, volley.duration + Salvo.STAGGER * 1.5)
+	var warning := defense.next_volley()
+	check(warning.count == 4 and is_equal_approx(warning.eta, Salvo.STAGGER * .5), "warning advances to the next live warhead")
+	var hp := float(sim.player.hp)
+	check(hp < sim.player.max_hp, "two rounds landed before the counter")
+	check(defense.flak_targets(sim.player, Vector2.LEFT).count == 0, "no intercept off bearing")
+	check(defense.flak_targets(sim.player, Vector2.RIGHT).count == 4, "preview only counts unspent rounds")
+	defense.attack(sim, counter, {})
+	check(defense.flak_kills == 4 and defense.next_volley().is_empty(), "counter clears only remaining rounds")
+	check(sim.blasts.back().altitude > 3., "airburst occurs at the missile altitude")
+	defense.step(sim, 1.)
+	check(sim.player.hp == hp, "interception does not undo or repeat damage")
+	defense.cool(4.)
+	var ally := defense.launch_seeker(sim, sim.player, "keel", {})
+	ally.team = "pilot"
+	var far := defense.launch_seeker(sim, attacker, "keel", {})
+	far.pos = sim.player.pos + Vector2.RIGHT * 500.
+	var nearest := defense.launch_seeker(sim, attacker, "keel", {})
+	nearest.pos = sim.player.pos + Vector2.DOWN * 180.
+	check(defense.counter_direction(sim.player).is_equal_approx(Vector2.DOWN), "ignore allied and distant missiles")
+	defense.attack(sim, counter, {})
+	check(nearest.get("dead", false) and not ally.get("dead", false) and not far.get("dead", false), "seeker counter respects teams and range")
+	check(defense.counter_direction(sim.player).is_zero_approx() and defense.flak_kills == 5, "spent missiles do not trigger another counter")
 
 
 func _wing() -> void:

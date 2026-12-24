@@ -138,8 +138,11 @@ func _draw() -> void:
 			_gauge(Vector2(74, 85), 157, float(mark.get("screen", 0.0)) / veil, SCREEN)
 	else:
 		_text(Vector2(24, 32), "NO LOCK", MUTED)
+	var warning: Dictionary = sim.salvo.next_volley()
 	var message := ""
-	if sim.salvo.notice_time > 0:
+	if not warning.is_empty():
+		_warning(warning, viewport, sim.gauntlet.is_empty())
+	elif sim.salvo.notice_time > 0 and sim.salvo.notice != "INCOMING MISSILES":
 		message = sim.salvo.notice
 	elif hull < 0.25:
 		message = "Warning  /  hull critical"
@@ -156,10 +159,13 @@ func _draw() -> void:
 		for side in [-1, 1]:
 			draw_rect(Rect2(notice + Vector2(side * span, -7), Vector2(2, 14)), ink)
 		_text(notice + Vector2(0, 5), message.to_upper(), ink if alert else PALE, 14, true)
-	if not sim.gauntlet.is_empty():
+	if not sim.gauntlet.is_empty() and (warning.is_empty() or tall or not touch):
 		_waves(sim, viewport)
 	_glass(Rect2(radar - Vector2(58, 57), Vector2(230, 114)), CYAN)
 	_radar(sim)
+	if not warning.is_empty():
+		var bearing: float = sim.player.pos.angle_to_point(warning.origin)
+		draw_arc(radar, 50., bearing - .26, bearing + .26, 16, Color("ff7959"), 4., true)
 	var readout := radar + Vector2(61, -4)
 	var velocity: float = sim.player.vel.length() * (-1.0 if sim.player.vel.dot(Vector2.from_angle(sim.player.rot)) < 0 else 1.0)
 	_text(readout + Vector2(0, -26), str(sim.player.name).to_upper().left(12), CYAN, 15)
@@ -183,13 +189,39 @@ func _draw() -> void:
 			if director.charge > 0. and sim.salvo.remaining.arc <= 0.:
 				info = "RELEASE TO FIRE" if director.charge >= Salvo.ION_CHARGE else "CHARGING   %d%%" % int(director.charge * 100.)
 		"seeker": info = "4 SEEKERS  /  NEEDS A LOCK"
-		"flak": info = "CLEARS MISSILES AND DRONES"
+		"flak":
+			info = "AIM TO FIRE"
+			if sim.salvo.remaining.flak <= 0. and not sim.salvo.counter_direction(sim.player).is_zero_approx():
+				info = "TAP FLAK AGAIN TO COUNTER" if touch else "PRESS 6 AGAIN TO COUNTER"
 		_: info = "6 MISSILES  /  RELEASE TO PLACE"
 	var ink: Color = director.COLORS[director.WEAPONS.find(director.weapon)]
 	var mid: float = (slots.pivot.position.x + slots.flak.end.x) * .5
 	if not touch and not tall:
 		mid = (slots.lock.position.x + 472. + slots.flak.end.x) * .5
 	_text(Vector2(mid, slots.pivot.position.y - 11), info, ink, 13, true)
+
+
+func _warning(warning: Dictionary, viewport: Vector2, solo: bool) -> void:
+	# Use the wave banner slot above the orders on a landscape phone.
+	var y := 139. if tall else (39. if touch else 83.)
+	if tall and not solo:
+		y = 280. if touch else 182.
+	var p := Vector2(viewport.x * .5, y)
+	var count := int(warning.count)
+	var eta := float(warning.eta)
+	var hot := Color("ff734f") if eta > .25 else Color("ffc061")
+	var box := Rect2(p - Vector2(143, 25), Vector2(286, 50))
+	_glass(box, hot)
+	var left := box.position + Vector2(23, 23)
+	draw_colored_polygon(PackedVector2Array([left + Vector2(0,-14),left + Vector2(14,11),left + Vector2(-14,11)]),hot)
+	draw_line(left + Vector2(0,-6),left + Vector2(0,2),Color("051121"),3.)
+	draw_circle(left + Vector2(0,6),1.6,Color("051121"))
+	var label := "%d INCOMING" % count
+	_text(p + Vector2(-96, -3), label, PALE, 16)
+	_text(p + Vector2(93, 2), "%.2f s" % eta, hot, 20, true)
+	var a := p + Vector2(-96, 9)
+	draw_line(a, a + Vector2(136,0), Color(hot,.24),5.)
+	draw_line(a, a + Vector2(136 * clampf(eta / warning.duration, 0., 1.),0), hot,5.)
 
 
 func _waves(sim, viewport: Vector2) -> void:
@@ -278,6 +310,9 @@ func _key(action: String, key: String, gun: bool) -> void:
 		ink = Color("94f4c4")
 	if action == "aegis" and active >= Salvo.SHIELD_TIME - Salvo.PERFECT_WINDOW:
 		ink = WARN
+	if action == "flak" and left <= 0. and not sim.salvo.counter_direction(sim.player).is_zero_approx():
+		ink = Color("7effd3")
+		selected = true
 	var hot := not touch and box.has_point(get_local_mouse_position() / unit)
 	var cooling := left > 0. and active <= 0. and action != "pivot"
 	var face := box.grow(-1.)

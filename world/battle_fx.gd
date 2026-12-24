@@ -80,7 +80,7 @@ func _draw() -> void:
 		if blast.life >= 1.0:
 			_hull_break(Eye.world(blast.pos, 3.0), blast.age / blast.life, blast.power)
 		elif blast.style in ["broadside", "starfall", "arc", "aegis", "flak", "seeker", "torpedo"]:
-			_burst(Eye.world(blast.pos, 3.0), blast.age, blast.style == "aegis")
+			_burst(Eye.world(blast.pos, maxf(3., blast.get("altitude", 0.))), blast.age, blast.style == "aegis")
 	if not _indices.is_empty():
 		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), _indices, _points, _colors, _uv)
 
@@ -173,33 +173,13 @@ func _volley(v: Dictionary, stagger: float) -> void:
 		return
 
 	var starfall: bool = v.kind == "starfall"
-	var tint := Color("ff9d4b") if v.enemy else (Color("94c4ff") if starfall else WHITE_HOT)
-	var direction: Vector2 = v.origin.direction_to(v.target)
-	if direction.is_zero_approx():
-		direction = Vector2.RIGHT
-	var side := Eye.world(direction.orthogonal())
-	if starfall and side.z > 0:
-		side = -side
-	var reach := clampf(origin.distance_to(target), 100.0, 360.0)
-	for i in range(v.points.size()):
-		var age := t - i * stagger
+	var tint := Color("ff662c") if v.enemy else (Color("94c4ff") if starfall else WHITE_HOT)
+	for i in v.points.size():
+		var age: float = t - i * stagger
 		if age < 0.0:
 			continue
-		var hit := Eye.world(v.points[i], 3.0)
-		var lane := float(i) / maxf(1, v.points.size() - 1) - 0.5
-		# Open broadside tubes out to one side, with enough loft to hook
-		# back down. Starfall climbs steeply and fans above the target.
-		var spread := (hit - target).dot(side)
-		var bank := reach * (0.24 if starfall else 0.48) + spread * 0.6
-		var height := reach * (0.42 if starfall else 0.25)
-		if starfall:
-			bank += reach * lane * 0.32
-			height *= 1.0 - absf(lane) * 0.45
-		var launch := origin + side * (spread * 0.22) + Eye.world(direction) * lane * 15.0
-		var climb := launch + side * bank + Vector3.UP * height
-		var dive := hit + Vector3.UP * height * 1.15
-		dive += side * bank * (0.35 if starfall else 0.12)
-		_trail(launch, climb, dive, hit, age, duration, tint, scale_px, i)
+		var curve := Salvo.missile_curve(v, i)
+		_trail(curve[0], curve[1], curve[2], curve[3], age, duration, tint, scale_px, i)
 
 
 func _trail(a: Vector3, b: Vector3, c: Vector3, d: Vector3, age: float,
@@ -230,9 +210,9 @@ func _trail(a: Vector3, b: Vector3, c: Vector3, d: Vector3, age: float,
 			axis = last.direction_to(tip)
 		else:
 			axis = Vector2.UP
-		var radius := width * (1.65 + smoke * (1.3 + 0.45 * swirl))
-		var color := tint.lerp(Color("a1b7cd"), smoke * 0.86)
-		color.a = lerpf(0.88, 0.26 + 0.06 * swirl, smoke) * fade * (0.4 + 0.6 * smoothstep(0, 0.15, u))
+		var radius := width * (1.95 + smoke * (2.9 + 1.2 * swirl))
+		var color := tint.lerp(Color("9bb1cb"), smoke * .92)
+		color.a = lerpf(.96, .17 + .07 * swirl, smoke) * fade * (.38 + .62 * smoothstep(0., .15, u))
 		_edge(tip, axis.orthogonal() * radius, color, last.is_finite())
 		last = tip
 	# Reuse the projected edges for billows in the cooling wake. Draw these
@@ -240,12 +220,22 @@ func _trail(a: Vector3, b: Vector3, c: Vector3, d: Vector3, age: float,
 	for j in range(first, _points.size(), 4):
 		var puff := (_points[j] + _points[j + 1]) * 0.5
 		var diameter := _points[j].distance_to(_points[j + 1])
-		_glow(puff, diameter * 1.4, Color("abc3d5", fade * 0.06))
+		var billow := Vector2.from_angle(lane + j * 1.91) * diameter * .33
+		_glow(puff + billow, diameter * .94, Color("aabdd3", fade * .1))
 	if age < duration and tip.is_finite():
-		_streak(tip - axis * width * 22.0, tip, width * 4.5, Color(tint, 0.25))
-		_streak(tip - axis * width * 10.0, tip, width * 1.1, Color.WHITE)
-		_glow(tip, width * 9.0, Color(tint, 0.46))
-		_glow(tip, width * 2.5, Color.WHITE)
+		# Keep the casing ahead of its exhaust. The narrow white jet sits
+		# inside the longer, colored plume, with two sparks peeling away.
+		var jet := width * (16. + 2. * sin(age * 63. + lane))
+		var nozzle := tip - axis * width * 3.
+		_streak(nozzle - axis * jet * 1.7, nozzle, width * 5., Color(tint, .42))
+		_streak(nozzle - axis * jet, nozzle, width * 2., Color(WHITE_HOT,.95))
+		_streak(nozzle, tip, width * 1.8, Color("fff4d3"), .42)
+		_glow(nozzle, width * 11., Color(tint,.56))
+		_glow(nozzle, width * 2.8, Color.WHITE)
+		for side in [-1., 1.]:
+			var t := fposmod(age * 4.7 + lane * .61 + side * .23, 1.)
+			var spark: Vector2 = nozzle - axis * jet * t + axis.orthogonal() * side * width * 5. * t
+			_streak(spark - axis * 4. * width, spark, width * .68, Color(WHITE_HOT,1. - t))
 
 
 # Deterministic, tapered discharge ribbons. All vertices use the existing
@@ -328,13 +318,16 @@ func _flak(v: Dictionary, px: float) -> void:
 		if age >= 1.0:
 			continue
 		var fade := (1.0 - age) * (1.0 - age)
-		_glow(at, (6.0 + 15.0 * sqrt(age)) * px, Color("ff9a4a", fade * 0.6))
+		# Bright fragments radiate from each shell, then cool to copper.
+		var heat := HEAT.lerp(WHITE_HOT, fade)
+		_glow(at, (6. + 15. * sqrt(age)) * px, Color(HEAT, fade * .52))
+		_streak(muzzle.lerp(at, .78), at, px * .74, Color(heat, .44 * fade))
 		_glow(at, 6.0 * px * (1.0 - age), Color(WHITE_HOT, fade))
 		_glow(at, 13.0 * px * sqrt(age), Color("8d97a6", (1.0 - age) * 0.16))
-		for j in 4:
-			var ray := Vector2.from_angle(i + j * 1.7)
-			var tip := at + ray * px * (4.0 + 17.0 * sqrt(age))
-			_streak(tip - ray * 6.0 * px * fade, tip, 0.9 * px, Color(WHITE_HOT, fade))
+		for j in 7:
+			var ray := Vector2.from_angle(i + j * 2.4)
+			var tip := at + ray * px * (3. + (13. + 8. * sin(j * 6.9 + i)) * sqrt(age))
+			_streak(tip - ray * 7. * px * fade, tip, .9 * px, Color(heat, fade))
 
 
 func _seeker(item: Dictionary) -> void:

@@ -1092,6 +1092,7 @@ func _note_blast(unit: Dictionary, scale: float = 1.0, style: String = "pulse") 
 		"age": 0.0,
 		"life": (3.1 if boss else 2.55) if scale == 1.0 else 1.2 * scale,
 		"power": float(unit.get("max_hp", 40.0)) * scale,
+		"altitude": float(unit.get("altitude", 0.0)),
 		"boss": boss,
 		"team": str(unit.get("team", "")),
 		"style": style,

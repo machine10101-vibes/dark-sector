@@ -1156,7 +1156,7 @@ func _sync_fire(sim, cam: Camera3D) -> void:
 	# six-missile spread. No per-fragment lights or additional shadow maps.
 	var peak := 0.0
 	for blast in sim.blasts:
-		var pos := Eye.world(blast.pos, 18.)
+		var pos := Eye.world(blast.pos, 18. + float(blast.get("altitude", 0.)))
 		if not cam.is_position_in_frustum(pos):
 			continue
 		var intensity := 2.2 * exp(-blast.age * 10.)
@@ -1484,7 +1484,7 @@ func _place_blast(node: Dictionary, blast: Dictionary, cam: Camera3D) -> void:
 	var hull_break := life >= 1.0
 	var tint := Color("ff801e") if hull_break else _weapon_color(style)
 	var root: Node3D = node.root
-	root.position = Eye.world(blast.pos, 2.0 + k * 4.0)
+	root.position = Eye.world(blast.pos, maxf(2., blast.get("altitude", 0.)) + k * 4.)
 	var bloom := reach * (0.28 + smoothstep(0.0, 0.22, k) * 0.62)
 	var heat := pow(1.0 - k, 1.05) * (1.25 if boss else 1.0)
 	if hull_break:

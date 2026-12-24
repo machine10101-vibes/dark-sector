@@ -34,6 +34,8 @@ var perfect_block := false
 var block_flash := 0.0
 var block_angle := 0.0
 var boost := 0.0
+# Per-fight total for the practice debrief.
+var flak_kills := 0
 var notice := ""
 var notice_time := 0.0
 var _boost_dir := Vector2.ZERO
@@ -60,6 +62,32 @@ static func pattern(kind: String, origin: Vector2, target: Vector2) -> Array:
 			for i in 5:
 				points.append(target + axis.rotated(i * TAU / 5.0) * RADIUS * 0.55)
 	return points
+
+
+# One world-space path for the missile nose, exhaust and mid-air detonation.
+static func missile_curve(v: Dictionary, i: int) -> PackedVector3Array:
+	var origin := Vector3(v.origin.x, 5., v.origin.y)
+	var target := Vector3(v.target.x, 3., v.target.y)
+	var hit := Vector3(v.points[i].x, 3., v.points[i].y)
+	var direction: Vector2 = v.origin.direction_to(v.target)
+	if direction.is_zero_approx():
+		direction = Vector2.RIGHT
+	var starfall: bool = v.kind == "starfall"
+	var side := Vector3(direction.y, 0., -direction.x)
+	if starfall and side.z > 0:
+		side = -side
+	var reach := clampf(origin.distance_to(target), 100., 360.)
+	var lane := float(i) / maxf(1, v.points.size() - 1) - .5
+	var spread := (hit - target).dot(side)
+	var bank := reach * (.24 if starfall else .48) + spread * .6
+	var height := reach * (.42 if starfall else .25)
+	if starfall:
+		bank += reach * lane * .32
+		height *= 1. - absf(lane) * .45
+	var launch := origin + side * spread * .22 + Vector3(direction.x, 0., direction.y) * lane * 15.
+	var climb := launch + side * bank + Vector3.UP * height
+	var dive := hit + Vector3.UP * height * 1.15 + side * bank * (.35 if starfall else .12)
+	return PackedVector3Array([launch, climb, dive, hit])
 
 
 static func flight_time(kind: String, distance: float) -> float:
@@ -129,6 +157,8 @@ func attack(sim, cmd: Dictionary, gun: Dictionary) -> void:
 		_seek(sim, target)
 		return
 	if kind == "flak":
+		if cmd.get("counter", false):
+			offset = counter_direction(player)
 		_flak(sim, offset)
 		return
 	if kind == "arc" and offset.is_zero_approx():
@@ -241,9 +271,7 @@ func arc_path(sim, origin: Vector2, target: Vector2, team: String, charged: bool
 			target = origin.lerp(target, first)
 		if charged and not origin.is_equal_approx(target):
 			for item in seekers:
-				if item.get("dead", false) or item.team == team:
-					continue
-				if team in ["captain", "pilot"] and item.team in ["captain", "pilot"]:
+				if not _hostile_round(item, team):
 					continue
 				# Test the finite beam. A warhead just beyond the hit is occluded.
 				var p := Geometry2D.get_closest_point_to_segment_uncapped(item.pos, origin, target)
@@ -468,10 +496,84 @@ func _tracer_line(sim, from: Vector2, to: Vector2) -> void:
 	})
 
 
+# Points resolve in launch order. At the exact instant of impact the
+# corresponding warhead is already spent and cannot be intercepted.
+static func pending(volley: Dictionary) -> int:
+	var count: int = volley.points.size()
+	for i in count:
+		if volley.age < volley.duration + STAGGER * i:
+			return count - i
+	return 0
+
+
+func next_volley() -> Dictionary:
+	var first := INF
+	var warning := {}
+	for volley in active:
+		if not volley.enemy or volley.points.is_empty():
+			continue
+		var count := pending(volley)
+		if count == 0:
+			continue
+		var eta: float = volley.duration + (volley.points.size() - count) * STAGGER - volley.age
+		if eta < first:
+			first = eta
+			warning = {"eta": eta, "count": count, "duration": volley.duration, "origin": volley.origin}
+	return warning
+
+
+static func _hostile_round(item: Dictionary, team: String) -> bool:
+	if item.get("dead", false) or item.team == team:
+		return false
+	return not (team in ["captain", "pilot"] and item.team in ["captain", "pilot"])
+
+
+# Incoming salvos are area attacks. Counter them on the launch bearing.
+# Homing rounds are physical targets and must be inside the gun's reach.
+func flak_targets(shooter: Dictionary, dir: Vector2) -> Dictionary:
+	var result := {"rounds": [], "volleys": [], "count": 0}
+	if dir.is_zero_approx():
+		return result
+	var from: Vector2 = shooter.pos
+	for item in seekers:
+		if _hostile_round(item, shooter.team) and _in_cone(from, dir, item.pos, 14.):
+			result.rounds.append(item)
+			result.count += 1
+	if shooter.team == "captain":
+		for volley in active:
+			if not volley.enemy or volley.points.is_empty():
+				continue
+			var count := pending(volley)
+			if count > 0 and dir.dot(from.direction_to(volley.origin)) > cos(FLAK_ARC):
+				result.volleys.append(volley)
+				result.count += count
+	return result
+
+
+# Second press only. Prefer the next incoming salvo, then the nearest
+# hostile seeker. Never spend a cooldown on empty space.
+func counter_direction(ship: Dictionary) -> Vector2:
+	var warning := next_volley()
+	var from: Vector2 = ship.pos
+	if not warning.is_empty() and from != warning.origin:
+		return from.direction_to(warning.origin)
+	var best := Vector2.ZERO
+	var reach := FLAK_RANGE + 14.
+	for item in seekers:
+		if not _hostile_round(item, ship.team):
+			continue
+		var distance := from.distance_to(item.pos)
+		if distance > .001 and distance <= reach:
+			best = from.direction_to(item.pos)
+			reach = distance
+	return best
+
+
 func _flak(sim, offset: Vector2) -> void:
 	if offset.is_zero_approx() or not sim.captain_can_fire():
 		return
 	remaining.flak = COOLDOWN.flak
+	sim.player.fire_angle = offset.angle()
 	sim.player.flash = 1.0
 	Ownership.on_captain_shot(sim, sim.player.pos)
 	_burst_flak(sim, sim.player, offset.normalized())
@@ -489,24 +591,21 @@ func _burst_flak(sim, shooter: Dictionary, dir: Vector2) -> void:
 		"kind": "flak", "origin": from, "target": from + dir * FLAK_RANGE, "age": 0.0, "duration": 0.3,
 		"points": [], "enemy": false, "agent_id": shooter.agent_id, "team": shooter.team,
 	})
-	var swept := 0
-	for item in seekers:
-		if str(item.team) != str(shooter.team) and _in_cone(from, dir, item.pos, 14.0):
-			item.dead = true
-			swept += 1
-			sim._note_blast({"pos": item.pos, "team": item.team}, 0.3, "flak")
-	if str(shooter.team) == "captain":
-		for volley in active:
-			if bool(volley.enemy) and not volley.points.is_empty() and float(volley.age) < float(volley.duration) \
-					and dir.dot(from.direction_to(volley.origin)) > 0.72:
-				swept += volley.points.size()
-				for i in 3:
-					var at: Vector2 = from + dir.rotated((i - 1) * 0.3) * (150.0 + 40.0 * i)
-					sim._note_blast({"pos": at, "team": "red_keel"}, 0.3, "flak")
-				volley.points.clear()
-				volley.age = float(volley.duration) + FADE
-	if swept > 0:
-		_notify("%d SHOT DOWN" % swept, 1.0)
+	var hits := flak_targets(shooter, dir)
+	for item in hits.rounds:
+		item.dead = true
+		sim._note_blast({"pos": item.pos, "team": item.team}, .3, "flak")
+	for volley in hits.volleys:
+		for i in range(volley.points.size() - pending(volley), volley.points.size()):
+			var curve := missile_curve(volley, i)
+			var t := clampf((volley.age - i * STAGGER) / volley.duration, 0., 1.)
+			var p := curve[0].bezier_interpolate(curve[1], curve[2], curve[3], t)
+			sim._note_blast({"pos": Vector2(p.x, p.z), "team": volley.team, "altitude": p.y}, .22, "flak")
+		volley.points.clear()
+		volley.age = float(volley.duration) + FADE
+	if hits.count > 0 and shooter.team == "captain":
+		flak_kills += hits.count
+		_notify("%d SHOT DOWN" % hits.count, 1.0)
 	for unit in sim.actors:
 		if not bool(unit.alive) or str(unit.team) == str(shooter.team):
 			continue

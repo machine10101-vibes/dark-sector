@@ -28,6 +28,14 @@ func cancel() -> void:
 func select(action: String) -> void:
 	if blocked or not Game.combat or Game.paused:
 		return
+	if action == "flak" and weapon == "flak" and pointer == -2:
+		var sim = Game.sim
+		if sim.salvo.remaining.flak <= 0. and sim.player.alive and not sim.hail_open and sim.hail_hold <= 0.:
+			var dir: Vector2 = sim.salvo.counter_direction(sim.player)
+			if not dir.is_zero_approx():
+				orders.merge({"attack": "flak", "target": sim.player.pos + dir * Salvo.FLAK_RANGE, "counter": true}, true)
+				weapon = "pivot"
+		return
 	if action in WEAPONS:
 		pointer = -2
 		charge = 0
@@ -95,6 +103,7 @@ func _valid_point(sim, point: Vector2) -> bool:
 
 
 func _submit() -> void:
+	orders.erase("counter")
 	var point := cam.pick(aim, [])
 	orders.merge({"attack": weapon, "target": point, "charge": charge}, true)
 	if _valid_point(Game.sim, point) and Game.sim.salvo.remaining.get(weapon, 0.0) <= 0:
@@ -125,7 +134,10 @@ func _draw() -> void:
 	for strike in sim.salvo.active:
 		if strike.kind in ["broadside", "starfall"] and strike.age < strike.duration + Salvo.STAGGER * (strike.points.size() - 1):
 			var tint: Color = Color("ff805e") if strike.enemy else COLORS[WEAPONS.find(strike.kind)]
-			_footprint(strike.kind, strike.origin, strike.target, strike.points, tint, true)
+			if strike.enemy:
+				_danger(strike)
+			else:
+				_footprint(strike.kind, strike.origin, strike.target, strike.points, tint, true)
 	if Game.paused:
 		return
 	if weapon == "pivot" and sim.focus.get("kind") == "actor" and sim.player.alive:
@@ -140,7 +152,8 @@ func _draw() -> void:
 	if weapon in ["broadside", "starfall"]:
 		_footprint(weapon, start, target, Salvo.pattern(weapon, start, target), ink, false)
 	if weapon == "flak":
-		_cone(start, start.direction_to(target), ink)
+		_flak_sight(sim, start, start.direction_to(target), ink)
+		return
 	elif weapon == "seeker":
 		_lock_ring(sim, target, ink)
 	if weapon == "arc":
@@ -156,9 +169,7 @@ func _draw() -> void:
 		var caption := "%.0f m   /   %.1f s" % [dist, Salvo.flight_time(weapon, dist)]
 		if not valid:
 			caption = "OUT OF RANGE"
-		if weapon == "flak":
-			caption = "FLAK CONE   %d m" % int(Salvo.FLAK_RANGE)
-		elif weapon == "seeker":
+		if weapon == "seeker":
 			caption = "SEEKERS" if valid else "NO LOCK"
 		var at := aim + Vector2(-110, 35)
 		draw_string_outline(ThemeDB.fallback_font, at, caption, HORIZONTAL_ALIGNMENT_CENTER, 220, 14, 4, Color("051426"))
@@ -281,16 +292,82 @@ func _lock_ring(sim, near: Vector2, ink: Color) -> void:
 	draw_dashed_line(cam.unproject_position(Eye.world(sim.player.pos)), at, Color(ink, 0.4), 1.0, 7.0)
 
 
-func _cone(start: Vector2, dir: Vector2, ink: Color) -> void:
+# All threat graphics are projected on the same plane as the actual damage.
+func _danger(strike: Dictionary) -> void:
+	var count := Salvo.pending(strike)
+	if count == 0 or cam.is_position_behind(Eye.world(strike.target)):
+		return
+	var first: int = strike.points.size() - count
+	var remaining: float = strike.duration + first * Salvo.STAGGER - strike.age
+	var progress := clampf(1. - remaining / strike.duration, 0., 1.)
+	var red := Color("ff654d")
+	var radius := Salvo.SPLASH + Salvo.RADIUS * .55
+	var edge := PackedVector2Array()
+	var mid := cam.unproject_position(Eye.world(strike.target))
+	for i in 65:
+		var at := Eye.world(strike.target + Vector2.from_angle(TAU * i / 64.) * radius)
+		if cam.is_position_behind(at):
+			return
+		edge.append(cam.unproject_position(at))
+	draw_colored_polygon(edge.slice(0,64), Color(red, .035 + .075 * progress))
+	draw_polyline(edge, Color(red,.24), 6., true)
+	draw_polyline(edge, Color(red,.87), 1.5, true)
+	var scale := clampf(get_viewport_rect().size.y / 775., 1., 2.25)
+	for i in range(0,64,4):
+		var ray := mid.direction_to(edge[i])
+		draw_line(edge[i], edge[i] - ray * 6. * scale, red, scale, true)
+		if i % 16 == 0:
+			var tip := edge[i] + ray * (5. + 11. * (1. - progress)) * scale
+			var wing := ray.orthogonal() * 7. * scale
+			draw_colored_polygon(PackedVector2Array([tip,tip + ray * 9. * scale + wing,tip + ray * 9. * scale - wing]), red)
+	for i in range(first, strike.points.size()):
+		var mark := cam.unproject_position(Eye.world(strike.points[i]))
+		var t: float = progress - (i - first) * Salvo.STAGGER / strike.duration
+		var r := scale * (4. + (1. - t) * 7.)
+		draw_circle(mark, r, Color("390e1a88"))
+		draw_arc(mark, r, -PI/2, -PI/2 + TAU * maxf(.06,t), 24, Color("ffae77"), 1.6 * scale, true)
+		draw_circle(mark, scale * 1.8, Color("ffcf94"))
+
+
+func _flak_sight(sim, start: Vector2, dir: Vector2, ink: Color) -> void:
 	if dir.is_zero_approx():
 		return
-	var outline := PackedVector2Array([cam.unproject_position(Eye.world(start + dir * 26.0))])
-	for i in 17:
-		var angle := lerpf(-Salvo.FLAK_ARC, Salvo.FLAK_ARC, i / 16.0)
-		outline.append(cam.unproject_position(Eye.world(start + dir.rotated(angle) * Salvo.FLAK_RANGE)))
-	draw_colored_polygon(outline, Color(ink, 0.07))
-	outline.append(outline[0])
-	draw_polyline(outline, Color(ink, 0.7), 1.4, true)
+	var hits: Dictionary = sim.salvo.flak_targets(sim.player, dir)
+	var ready: bool = sim.salvo.remaining.flak <= 0.
+	var armed: bool = ready and hits.count > 0
+	var tint := Color("71ffd0") if armed else (ink if ready else Color("ff917a"))
+	var scale := clampf(get_viewport_rect().size.y / 760., 1., 2.4)
+	var muzzle := cam.unproject_position(Eye.world(start + dir * 26.))
+	var last := PackedVector2Array()
+	for layer in range(1, 5):
+		var row := PackedVector2Array()
+		for i in 33:
+			var angle := lerpf(-Salvo.FLAK_ARC, Salvo.FLAK_ARC, i / 32.)
+			var at := Eye.world(start + dir.rotated(angle) * Salvo.FLAK_RANGE * layer * .25)
+			if cam.is_position_behind(at):
+				return
+			row.append(cam.unproject_position(at))
+		draw_polyline(row, Color(tint, .76 if layer == 4 else .26), 1.3 * scale, true)
+		last = row
+	var area := PackedVector2Array([muzzle])
+	area.append_array(last)
+	draw_colored_polygon(area, Color(tint, .085))
+	for i in [0, 32]:
+		draw_line(muzzle, last[i], Color(tint,.82), scale * 1.6, true)
+	draw_dashed_line(muzzle, last[16], Color(tint,.4), scale, 8. * scale)
+	for round_ in hits.rounds:
+		var point := cam.unproject_position(Eye.world(round_.pos,5.))
+		draw_arc(point, 12. * scale, 0., TAU, 20, tint, 1.6 * scale, true)
+	for i in 4:
+		var phase := PI * .5 * i
+		draw_arc(aim, 20. * scale, phase - .51, phase + .51, 14, tint, 2. * scale, true)
+		draw_line(aim + Vector2.from_angle(phase) * scale * 9., aim + Vector2.from_angle(phase) * scale * 16., tint, 2. * scale)
+	var caption := "FLAK   /   %d m" % int(Salvo.FLAK_RANGE)
+	if armed:
+		caption = "INTERCEPT   /   %d" % hits.count
+	elif not ready:
+		caption = "RECHARGING"
+	_sight_label(caption, tint, maxf(scale, 1.45) if command_bounds.has_area() else scale)
 
 
 func _footprint(kind: String, origin: Vector2, target: Vector2, points: Array, ink: Color, fixed: bool) -> void:
