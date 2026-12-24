@@ -21,6 +21,18 @@ func _run() -> void:
 	for i in 6:
 		await process_frame
 	var game = root.get_node("Game")
+	var online = root.get_node("Online")
+	online._since = 8
+	for response in [[HTTPRequest.RESULT_TIMEOUT, 0, ""], [0, 200, ""], [0, 503, "Down"], [0, 200, "{"]]:
+		online._live_busy = true
+		online._live_done(response[0],response[1],PackedStringArray(),response[2].to_utf8_buffer())
+		if online._live_busy or online._since != 8:
+			_fail("A missed world poll must release the request and keep the last sequence")
+			return
+	online._live_done(0,200,PackedStringArray(),JSON.stringify({"seq":9,"pilots":[]}).to_utf8_buffer())
+	if online._since != 9:
+		_fail("A valid world snapshot after a timeout must still apply")
+		return
 	var view = main.sector
 	var hud = main.hud
 	if not is_equal_approx(float(game.zoom), 0.9) or str(game.view) != "classic":
