@@ -216,6 +216,16 @@ func _hangar() -> void:
 		for button in bay.get_children():
 			if button.visible:
 				check(hud.panel.get_global_rect().encloses(button.get_global_rect()), "button fits at %s" % size)
+	var full_height: float = hud.panel.size.y
+	sim.craft.pop_back()
+	sim.craft.pop_back()
+	await settle(4)
+	check(hud.panel.size.y < full_height and not bay.actions[3].visible, "portrait hangar shrinks for a starter fleet")
+	check(bay.build.position.y - bay.actions[2].position.y < bay.spacing, "no empty rows above the footer")
+	sim.craft.append(spare)
+	sim.craft.append(lost)
+	await settle(4)
+	check(hud.panel.size.y == full_height and bay.actions[4].visible, "delivery grows the open hangar")
 	await _tap_control(bay.actions[4])
 	check(hud.foundry.visible and hud.foundry.recipe.id == "picket", "touch layout opens the fifth ship's plan")
 	await tap_key(KEY_ESCAPE)

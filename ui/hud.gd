@@ -374,7 +374,10 @@ func _process(_delta: float) -> void:
 	elif dead_box.visible and Game.sim.player.alive:
 		dead_box.hide()
 	if panel_kind == "hangar":
-		fleet_bay.refresh()
+		if fleet_bay.tall and fleet_bay.rows.size() != Game.sim.craft.size():
+			_place_panel()
+		else:
+			fleet_bay.refresh()
 	elif panel_kind == "dossier":
 		dossier_timer -= _delta
 		if dossier_timer <= 0.0:

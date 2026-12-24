@@ -60,7 +60,10 @@ func arrange(portrait: bool) -> void:
 	page = floori(float(first) / per_page)
 	spacing = 108 if tall else 90
 	top = 132 if tall else 96
-	footer = top + per_page * spacing + 4
+	# Keep the pager stationary when switching pages. A small fleet only
+	# needs enough rows for its ships and the empty-state message.
+	var slots := clampi(Game.sim.craft.size(), 2, per_page) if tall else per_page
+	footer = top + slots * spacing + 4
 	custom_minimum_size.y = footer + (56 if tall else 40)
 	var key_h := 56 if tall else 40
 	close.set_meta("frame", Rect2(461,0,87,key_h))
