@@ -2,6 +2,7 @@ extends Control
 
 # One context-sensitive instrument, clear of the weapon rack and helm.
 signal open_bay
+signal open_city
 const FRAME := Vector2(408, 96)
 const ICE := Color("6ee5fc")
 const GOLD := Color("ffbe62")
@@ -26,6 +27,8 @@ func refresh(sim, screen: Vector2) -> void:
 		if not deposit.is_empty() and PlasmaHarvest.remaining(deposit) > 0:
 			ore = PlasmaHarvest.yield_for(sim, deposit)
 			mode = "cut" if active else "scan"
+	if mode == "" and not Game.combat and sim.in_city():
+		mode = "city"
 	visible = mode != ""
 	if not visible:
 		return
@@ -54,7 +57,13 @@ func _gui_input(event: InputEvent) -> void:
 	accept_event()
 	var sim = Game.sim
 	match mode:
-		"job", "print": open_bay.emit()
+		"city": open_city.emit()
+		"job":
+			if sim.works.get("kind") == "forge":
+				open_city.emit()
+			else:
+				open_bay.emit()
+		"print": open_bay.emit()
 		"cut":
 			sim.gather.active = false
 			sim.sourcing = {}
@@ -100,6 +109,13 @@ func _draw() -> void:
 		_label(Vector2(98,53),part + "   +   " + boat,21,Color.WHITE)
 		_label(Vector2(98,79),"Saved to shipyard     •     View plans  >",16,FAINT)
 		return
+	if mode == "city":
+		draw_texture_rect(SectorArt.texture("titanium"), Rect2(16, 16, 64, 64), false)
+		_label(Vector2(98, 25), "THE SPINDLE    /    DOCKED", 16, ink)
+		_label(Vector2(98, 54), "Market and forge", 24, Color.WHITE)
+		_label(Vector2(98, 79), "%d scrip    /    %d in hold" % [sim.player.scrip, Fit.cargo_used(sim.player)], 17, FAINT)
+		_label(Vector2(303, 54), "OPEN  >", 17, GOLD, 86, HORIZONTAL_ALIGNMENT_RIGHT)
+		return
 	var fraction := 0.
 	var heading := ""
 	var name_line := ""
@@ -116,6 +132,11 @@ func _draw() -> void:
 			name_line = PlasmaHarvest._craft_recipe(sim,job.id).get("name",name_line)
 		note = "Waiting for cargo space" if job.waiting else "%.1f s remaining" % (job.seconds - job.progress)
 		right = "BUILD  >"
+		if job.kind == "forge":
+			var recipe := PlasmaHarvest._forge_recipe(sim, job.id)
+			heading = "THE SPINDLE   /   FORGE"
+			name_line = sim.resource_name(recipe.get("out", job.id))
+			right = "FORGE  >"
 		_label(Vector2(14,54), "%d%%" % int(100*fraction),18,ink,68,HORIZONTAL_ALIGNMENT_CENTER)
 	else:
 		var dist: float = sim.player.pos.distance_to(deposit.pos)

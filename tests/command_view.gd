@@ -70,6 +70,7 @@ func _run() -> void:
 	await _helm()
 	await _hangar()
 	await _records()
+	await _spindle()
 	ScreenKit.pinned = "touch"
 	await _touch()
 	ScreenKit.pinned = ""
@@ -165,7 +166,11 @@ func _helm() -> void:
 	await tap_key(KEY_Z)
 	check(sim.helm.cruise or float(sim.helm.spool) > 0.0, "Z spools the cruise drive")
 	await tap_key(KEY_X)
-	check(not sim.helm.cruise and float(sim.helm.spool) <= 0.0, "the brake drops it")
+	check(not sim.helm.cruise, "the brake drops cruise immediately")
+	# Spool decays over 0.7 simulation seconds, independent of rendering speed.
+	if float(sim.helm.spool) > 0.:
+		await create_timer(.75).timeout
+	check(float(sim.helm.spool) <= 0., "the cruise drive has wound down")
 	await click("wing", "scramble")
 	await settle(4)
 	check(not Wing.flying(sim).is_empty(), "Scramble puts the fighter out")
@@ -310,6 +315,73 @@ func _records() -> void:
 					check(frame.encloses(control.get_global_rect()), "%s button fits at %s" % [page, viewport])
 	await _tap_control(book.close)
 	check(not hud.panel.visible, "close returns to flight")
+	Engine.time_scale = old_scale
+
+
+func _spindle() -> void:
+	game.begin_new("kestrel")
+	main._enter_sector()
+	await settle(4)
+	var hud = main.hud
+	var sim = game.sim
+	var deck = hud.spindle
+	var old_scale := Engine.time_scale
+	Engine.time_scale = 0.
+	sim.player.pos = sim.city_pos + Vector2(310, 0)
+	sim.player.scrip = 100
+	sim.player.cargo = {"iron": 1, "copper": 2}
+	await settle()
+	check(hud.industry.mode == "city", "dock shortcut")
+	await _tap_control(hud.industry)
+	check(deck.visible and deck.quote == 24, "open live iron quote")
+	await _tap_control(deck.action)
+	check(sim.player.scrip == 76 and sim.player.cargo.iron == 2, "buy one iron")
+	await _tap_control(deck.slots[1])
+	check(deck.action.disabled and deck.quote == 126, "cannot overspend")
+	await _tap_control(deck.tabs[2])
+	await _tap_control(deck.slots[4])
+	check(deck.action.disabled and deck.selected == "platinum", "short on gold")
+	await _tap_control(deck.slots[2])
+	await _tap_control(deck.action)
+	check(sim.works.active and sim.works.id == "steel" and sim.player.cargo.copper == 1, "forge one batch")
+	check(deck.action.disabled, "forge busy")
+	await _tap_control(deck.close)
+	await settle()
+	await _tap_control(hud.industry)
+	check(hud.panel_kind == "city" and deck.selected == "steel", "active forge reopens on its recipe")
+	PlasmaHarvest._step_works(sim, 7.)
+	check(sim.player.cargo.get("steel") == 1, "forge delivered steel")
+	sim.player.cargo = {"iron": 3, "aluminum": 1, "copper": 2, "gold": 1, "scrap": 1, "titanium": 1, "steel": 1}
+	await _tap_control(deck.tabs[1])
+	check(deck.items.size() == 7 and deck.next.visible and deck.quote == 24, "whole-stack sell price")
+	await _tap_control(deck.next)
+	check(deck.page == 1 and deck.slots[0].visible and not deck.slots[1].visible, "seventh stack listed")
+	check(hud.menu_wheel(hud.panel.get_global_rect().get_center(), true) and deck.page == 0, "page up on wheel")
+	await _tap_control(deck.action)
+	check(sim.player.scrip == 100 and not sim.player.cargo.has("iron") and not deck.action.visible, "sale cannot cascade to next stack")
+	await _tap_control(deck.tabs[0])
+	check(deck.quote == 15, "iron reprices after sale")
+	sim.player.cargo = {"iron": deck.capacity}
+	deck.refresh()
+	check(deck.action.disabled, "no purchase into a full hold")
+	sim.player.cargo = {"iron": 2}
+	sim.player.pos = sim.pocket_pos
+	deck.refresh()
+	check(deck.action.disabled, "no remote purchase")
+	for viewport in [Vector2i(360, 740), Vector2i(844, 390), Vector2i(412, 915), Vector2i(1280, 720)]:
+		ScreenKit.pinned = "touch" if viewport.x < 900 else "desk"
+		root.size = viewport
+		await settle(3)
+		for tab in 3:
+			deck.browse(tab)
+			await settle()
+			check(deck.action.disabled, "all trades require docking")
+			var frame: Rect2 = hud.panel.get_global_rect()
+			check(root.get_visible_rect().encloses(frame), "Spindle fits at %s" % viewport)
+			for node in deck.get_children():
+				if node.visible:
+					check(frame.encloses(node.get_global_rect()), "Spindle control fits at %s" % viewport)
+	await _tap_control(deck.close)
 	Engine.time_scale = old_scale
 
 

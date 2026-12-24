@@ -11,6 +11,7 @@ var log_label: Label
 var panel: PanelContainer
 var panel_scroll: ScrollContainer
 var panel_title: Label
+var spindle := preload("res://ui/spindle.gd").new()
 var ship_log := preload("res://ui/ship_log.gd").new()
 var fleet_bay := preload("res://ui/fleet_bay.gd").new()
 var flight_box := VBoxContainer.new()
@@ -26,11 +27,6 @@ var install_button: Button
 var bay_detail: Label
 var hold_button: Button
 var claim_box: VBoxContainer
-var city_box: VBoxContainer
-var city_note: Label
-var forge_buttons: Array = []
-var city_buy_buttons: Array = []
-var city_sell_buttons: Array = []
 var claim_status: Label
 var claim_board: Label
 var claim_buttons: Dictionary = {}
@@ -79,6 +75,7 @@ func _ready() -> void:
 	industry.hide()
 	root.add_child(industry)
 	industry.open_bay.connect(_open.bind("bay"))
+	industry.open_city.connect(_open.bind("city"))
 	_build_panel()
 	_build_pause()
 	_build_dead()
@@ -373,8 +370,6 @@ func _process(_delta: float) -> void:
 		_refresh_claim()
 	elif panel_kind == "bay":
 		_refresh_bay_text()
-	elif panel_kind == "city":
-		_refresh_city()
 
 
 func _input(event: InputEvent) -> void:
@@ -394,6 +389,9 @@ func menu_wheel(screen_pos: Vector2, up: bool) -> bool:
 		return true
 	if not _over(panel, screen_pos):
 		return false
+	if spindle.visible:
+		spindle.step(-1 if up else 1)
+		return true
 	if ship_log.visible:
 		ship_log.step(-1 if up else 1)
 		return true
@@ -544,6 +542,9 @@ func _build_panel() -> void:
 	margin.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	sheet = margin
 	panel.add_child(margin)
+	panel.add_child(spindle)
+	spindle.hide()
+	spindle.close_requested.connect(_close_panel)
 	panel.add_child(ship_log)
 	ship_log.hide()
 	ship_log.close_requested.connect(_close_panel)
@@ -587,9 +588,6 @@ func _build_panel() -> void:
 	flight_box.hide()
 	inner.add_child(flight_box)
 	_build_claim_box(inner)
-	city_box = VBoxContainer.new()
-	city_box.visible = false
-	inner.add_child(city_box)
 
 
 func _build_pause() -> void:
@@ -915,20 +913,21 @@ func _craft_line(sim) -> String:
 
 
 func _touch_sheet() -> bool:
-	return (panel_kind in ["bay", "hangar", "flight"] or panel_kind in ship_log.PAGES) and ScreenKit.wants_touch()
+	return (panel_kind in ["bay", "hangar", "flight", "city"] or panel_kind in ship_log.PAGES) and ScreenKit.wants_touch()
 
 
 func _place_panel() -> void:
 	var screen := root.size
 	var touch := _touch_sheet()
 	var floor_y: float = screen.y if touch and screen.x > screen.y else cluster.position.y
-	var wide := foundry.visible or fleet_bay.visible or ship_log.visible
+	var instrument = spindle if spindle.visible else ship_log
+	var wide: bool = foundry.visible or fleet_bay.visible or instrument.visible
 	var frame := Vector2(584, 442) if wide else Vector2(420, maxf(400., cluster.position.y - 72.))
 	var k := 1.
 	var tall := touch and screen.y > screen.x * 1.44
-	if ship_log.visible:
-		ship_log.arrange(tall)
-		frame = ship_log.custom_minimum_size + Vector2(36,32)
+	if instrument.visible:
+		instrument.arrange(tall)
+		frame = instrument.custom_minimum_size + Vector2(36, 32)
 	elif fleet_bay.visible:
 		fleet_bay.arrange(tall)
 		frame.y = fleet_bay.custom_minimum_size.y + 32
@@ -937,8 +936,8 @@ func _place_panel() -> void:
 			frame.y = 480.
 		k = minf((screen.x - 44.) / frame.x, (floor_y - 28.) / frame.y)
 	panel.scale = Vector2.ONE * k
-	if ship_log.visible:
-		ship_log.sharpen(k)
+	if instrument.visible:
+		instrument.sharpen(k)
 	elif fleet_bay.visible:
 		fleet_bay.sharpen(k)
 	elif foundry.visible:
@@ -949,10 +948,13 @@ func _place_panel() -> void:
 
 func _show_foundry(show_plans: bool) -> void:
 	fleet_bay.visible = panel_kind == "hangar"
+	spindle.visible = panel_kind == "city"
+	if spindle.visible:
+		spindle.open()
 	ship_log.visible = panel_kind in ship_log.PAGES
 	if ship_log.visible:
 		ship_log.open(panel_kind)
-	sheet.visible = not show_plans and not fleet_bay.visible and not ship_log.visible
+	sheet.visible = not show_plans and not fleet_bay.visible and not ship_log.visible and not spindle.visible
 	foundry.visible = show_plans
 	panel_scroll.scroll_vertical = 0
 	_place_panel()
@@ -974,8 +976,6 @@ func _toggle(kind: String) -> void:
 	bay_box.visible = kind == "bay"
 	flight_box.visible = kind == "flight"
 	claim_box.visible = kind == "claim"
-	if city_box != null:
-		city_box.visible = kind == "city"
 	match kind:
 		"bay":
 			panel_title.text = "Outfit"
@@ -991,9 +991,6 @@ func _toggle(kind: String) -> void:
 		"claim":
 			panel_title.text = "Homestead"
 			_refresh_claim()
-		"city":
-			panel_title.text = "The Spindle"
-			_build_city()
 
 
 func _close_panel() -> void:
@@ -1018,108 +1015,6 @@ func _goods_button(caption: String, id: String) -> Button:
 	button.add_theme_constant_override("icon_max_width", 42)
 	button.add_theme_constant_override("h_separation", 10)
 	return button
-
-
-func _build_city() -> void:
-	for child in city_box.get_children():
-		child.queue_free()
-	city_note = ThemeKit.label("", 14, Color("8ec4d4"))
-	city_box.add_child(city_note)
-	city_box.add_child(ThemeKit.label("Market", 16, Color("e7f7ff")))
-	city_box.add_child(ThemeKit.label("The deck buys what you carry and sells forge stock at three times the board.", 13, Color("8d826c")))
-	city_buy_buttons = []
-	city_sell_buttons = []
-	for mat_id in ["iron", "steel", "aluminum", "platinum", "titanium"]:
-		var buy := ThemeKit.button("Buy")
-		buy.set_meta("mat_id", mat_id)
-		buy.pressed.connect(_on_city_buy.bind(mat_id))
-		city_box.add_child(buy)
-		city_buy_buttons.append(buy)
-	var sim = Game.sim
-	if sim != null and sim.defs.has("harvest"):
-		for mat_id in sim.defs.harvest.get("prices", {}).keys():
-			var sell := ThemeKit.button("Sell")
-			sell.set_meta("mat_id", str(mat_id))
-			sell.pressed.connect(_on_city_sell.bind(str(mat_id)))
-			city_box.add_child(sell)
-			city_sell_buttons.append(sell)
-	city_box.add_child(ThemeKit.label("Forge", 16, Color("e7f7ff")))
-	city_box.add_child(ThemeKit.label("Metals from the dark go in. Iron, steel, aluminum, platinum, and titanium come out.", 13, Color("8d826c")))
-	forge_buttons = []
-	if sim != null:
-		for recipe in sim.defs.harvest.get("forge", []):
-			var button := ThemeKit.button("Forge")
-			button.set_meta("recipe_id", str(recipe.id))
-			button.pressed.connect(_on_forge.bind(str(recipe.id)))
-			city_box.add_child(button)
-			forge_buttons.append(button)
-	_refresh_city()
-
-
-func _refresh_city() -> void:
-	var sim = Game.sim
-	if sim == null or city_note == null or not is_instance_valid(city_note):
-		return
-	var here := sim.in_city()
-	var where := "Keel is on the Spindle deck." if here else "Fly into the city, sunward of Cinder, and right-click the Spindle."
-	city_note.text = "%s  Purse %d scrip. Hold %d/%d." % [
-		where, int(sim.player.get("scrip", 0)), Fit.cargo_used(sim.player), int(Fit.stats(sim.defs, sim.player).cargo_cap)
-	]
-	for button in city_buy_buttons:
-		if not is_instance_valid(button):
-			continue
-		var mat_id := str(button.get_meta("mat_id"))
-		var price := PlasmaHarvest.price_of(sim, mat_id) * 3
-		button.text = "Buy %s  (%d scrip)" % [sim.resource_name(mat_id), price]
-		button.disabled = not here or price <= 0 or int(sim.player.get("scrip", 0)) < price
-	for button in city_sell_buttons:
-		if not is_instance_valid(button):
-			continue
-		var mat_id := str(button.get_meta("mat_id"))
-		var have := int(sim.player.cargo.get(mat_id, 0))
-		var price := PlasmaHarvest.price_of(sim, mat_id)
-		button.visible = have > 0
-		button.text = "Sell %s ×%d  (+%d scrip)" % [sim.resource_name(mat_id), have, price * have]
-		button.disabled = not here or have <= 0
-	for button in forge_buttons:
-		if not is_instance_valid(button):
-			continue
-		var recipe_id := str(button.get_meta("recipe_id"))
-		var recipe := PlasmaHarvest._forge_recipe(sim, recipe_id)
-		if recipe.is_empty():
-			continue
-		var out_id := str(recipe.get("out", recipe_id))
-		var making := _job_is("forge", recipe_id)
-		if making:
-			button.text = "Forging %s  %d%%" % [sim.resource_name(out_id), _job_percent()]
-		else:
-			var count := int(recipe.get("yield", 1))
-			var noun := sim.resource_name(out_id)
-			if count > 1:
-				noun = "%d %s" % [count, noun]
-			button.text = "Forge %s  (%s)" % [noun, ", ".join(_cost_bits(sim, recipe.get("cost", {})))]
-		button.disabled = not here or making or _bay_busy() or not _can_pay(sim, recipe.get("cost", {}))
-
-
-func _on_city_buy(mat_id: String) -> void:
-	if Game.sim == null:
-		return
-	PlasmaHarvest.city_buy(Game.sim, mat_id)
-	_refresh_city()
-
-
-func _on_city_sell(mat_id: String) -> void:
-	if Game.sim == null:
-		return
-	PlasmaHarvest.city_sell(Game.sim, mat_id)
-	_refresh_city()
-
-
-func _on_forge(recipe_id: String) -> void:
-	if Game.sim == null:
-		return
-	PlasmaHarvest.start_forge(Game.sim, recipe_id)
-	_refresh_city()
 
 
 func _build_bay() -> void:
@@ -1223,35 +1118,6 @@ func _refresh_market() -> void:
 		button.visible = have > 0
 		button.text = "Sell %s ×%d  (+%d scrip)" % [sim.resource_name(mat_id), have, price * have]
 		button.disabled = not in_pocket or have <= 0
-
-
-func _cost_bits(sim, cost: Dictionary) -> Array:
-	var bits: Array = []
-	for id in cost.keys():
-		bits.append("%d/%d %s" % [int(sim.player.cargo.get(str(id), 0)), int(cost[id]), sim.resource_name(str(id))])
-	return bits
-
-
-func _can_pay(sim, cost: Dictionary) -> bool:
-	for id in cost.keys():
-		if int(sim.player.cargo.get(str(id), 0)) < int(cost[id]):
-			return false
-	return true
-
-
-func _bay_busy() -> bool:
-	return Game.sim != null and bool(Game.sim.works.get("active", false))
-
-
-func _job_is(kind: String, id: String) -> bool:
-	if Game.sim == null or not bool(Game.sim.works.get("active", false)):
-		return false
-	return str(Game.sim.works.get("kind", "")) == kind and str(Game.sim.works.get("id", "")) == id
-
-
-func _job_percent() -> int:
-	var seconds := maxf(float(Game.sim.works.get("seconds", 1.0)), 0.1)
-	return int(clampf(float(Game.sim.works.get("progress", 0.0)) / seconds, 0.0, 1.0) * 100.0)
 
 
 func _on_sell(mat_id: String) -> void:
