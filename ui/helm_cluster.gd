@@ -15,6 +15,7 @@ const COMMANDS := [
 ]
 const TOUCH_COMMANDS := COMMANDS + [["Options", "options"], ["Cycle", "cycle"]]
 
+var active := ""
 var hull_frac := 1.0
 var power_frac := 1.0
 var speed := 0.0
@@ -258,10 +259,63 @@ func _controls(x: float, width: float) -> void:
 
 func _chip(rect: Rect2, text: String, action: String, pixels := 14) -> void:
 	var hot := not touch and rect.has_point(get_local_mouse_position())
-	draw_rect(rect, Color("144059") if hot else Color("0c2132"))
-	draw_rect(rect, CYAN if hot else Color("2c5369"), false, 1)
-	_text(rect.position.x, rect.get_center().y + pixels * 0.35, text, CYAN if hot else PALE, pixels, rect.size.x, HORIZONTAL_ALIGNMENT_CENTER)
+	var lit := action == active
+	var accent := AMBER if action in ["bay", "hangar"] else CYAN
+	draw_rect(rect, Color("102639"))
+	if hot or lit:
+		draw_rect(rect, Color(accent, .18))
+	draw_rect(rect, accent if hot or lit else Color(accent,.32), false, 1)
+	var center := rect.get_center()
+	var ink := accent if lit or hot else PALE
+	var icon := center + Vector2(0,-15) if compact else Vector2(rect.position.x+13, center.y)
+	var k := 1.8 if compact else .9
+	draw_set_transform(icon.round(), 0., Vector2.ONE * k)
+	_symbol(action, accent)
+	draw_set_transform(Vector2.ZERO)
+	var label := text.trim_suffix("   [Tab]") if compact else text
+	var start := 0 if compact else 21
+	var px := 31 if compact else pixels + 2
+	draw_string(ThemeKit.CONSOLE, Vector2(rect.position.x + start, center.y + (30 if compact else 6)).round(),
+		label, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x - start - 2, px, ink)
 	slots.append({"rect": rect, "action": action, "id": ""})
+
+
+func _symbol(action: String, ink: Color) -> void:
+	match action:
+		"bay":
+			draw_polyline([Vector2(-7,-4),Vector2(0,-8),Vector2(7,-4),Vector2(7,4),Vector2(0,8),Vector2(-7,4),Vector2(-7,-4),Vector2(0,0),Vector2(7,-4)],ink,1.6,true)
+			draw_line(Vector2.ZERO,Vector2(0,8),ink,1.6,true)
+		"hangar":
+			for pos in [Vector2(0,-5),Vector2(-5,2),Vector2(5,2)]:
+				draw_polyline([pos+Vector2(-3,3),pos+Vector2(0,-2),pos+Vector2(3,3)],ink,2.,true)
+		"zoom_in","zoom_out":
+			draw_circle(Vector2(-1,-1),6.,ink,false,1.6,true)
+			draw_line(Vector2(3,3),Vector2(8,8),ink,2.,true)
+			draw_line(Vector2(-4,-1),Vector2(2,-1),ink,1.6)
+			if action == "zoom_in":
+				draw_line(Vector2(-1,-4),Vector2(-1,2),ink,1.6)
+		"claim":
+			draw_circle(Vector2.ZERO,6.,ink,false,1.6,true)
+			draw_line(Vector2(-9,4),Vector2(9,-4),ink,1.8,true)
+		"dossier":
+			draw_rect(Rect2(-6,-7,12,14),ink,false,1.5)
+			for y in [-3,0,3]:
+				draw_line(Vector2(-3,y),Vector2(3,y),ink,1.3)
+		"options":
+			for y in [-5,0,5]:
+				draw_line(Vector2(-7,y),Vector2(7,y),ink,1.4)
+				draw_circle(Vector2(3 if y == 0 else -3,y),2,ink)
+		"heat":
+			draw_polyline([Vector2(-7,6),Vector2(0,-7),Vector2(7,6),Vector2(-7,6)],ink,1.6,true)
+			draw_line(Vector2(0,-2),Vector2(0,2),ink,2.)
+			draw_circle(Vector2(0,4),.9,ink)
+		"quest":
+			draw_polyline([Vector2(0,-8),Vector2(7,0),Vector2(0,8),Vector2(-7,0),Vector2(0,-8)],ink,1.5,true)
+			draw_circle(Vector2.ZERO,2,ink)
+		"cycle":
+			draw_circle(Vector2.ZERO,6.,ink,false,1.5,true)
+			for dir in [Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT, Vector2.UP]:
+				draw_line(dir*4,dir*9,ink,1.6)
 
 
 func _touch_deck(x: float, width: float) -> void:

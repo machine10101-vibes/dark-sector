@@ -220,8 +220,8 @@ func _draw() -> void:
 	draw_circle(stick_center, stick_radius, Color(0.02, 0.08, 0.12, 0.35))
 	draw_arc(stick_center, stick_radius, 0, TAU, 48, Color("79edff99"), 2.0, true)
 	draw_circle(stick_center + knob, stick_radius * 0.38, Color(0.23, 0.78, 0.9, 0.55))
-	var font := ThemeDB.fallback_font
-	var font_size := int(clampf(stick_radius * 0.28, 12.0, 28.0))
+	var font := ThemeKit.CONSOLE
+	var font_size := int(clampf(stick_radius * 0.31, 14.0, 43.0))
 	for button in buttons:
 		var rect: Rect2 = button.rect
 		var on := bool(held.get(str(button.id), false))

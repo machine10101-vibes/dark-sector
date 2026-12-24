@@ -68,6 +68,7 @@ func _run() -> void:
 	await settle(4)
 	await _gauntlet()
 	await _helm()
+	await _hangar()
 	ScreenKit.pinned = "touch"
 	await _touch()
 	ScreenKit.pinned = ""
@@ -174,6 +175,52 @@ func _helm() -> void:
 	for row in hud.strip.chips:
 		var rect := Rect2(row.rect.position * hud.strip.unit, row.rect.size * hud.strip.unit)
 		check(not rect.intersects(hud.panel.get_rect()) and not rect.intersects(hud.cluster.get_rect()), "%s %s clear of the sheet" % [row.kind, row.value])
+
+
+func _tap_control(button: Control) -> void:
+	var point := button.get_global_rect().get_center()
+	await press(point, true)
+	await press(point, false)
+
+
+func _hangar() -> void:
+	var hud = main.hud
+	var bay = hud.fleet_bay
+	var sim = game.sim
+	await tap_key(KEY_H)
+	await _tap_control(hud.helm_readout)
+	check(hud.panel_kind == "flight" and hud.helm_cargo.is_visible_in_tree(), "flight badge opens the full log")
+	await tap_key(KEY_ESCAPE)
+	var spare: Dictionary = sim._make_craft("fighter",2)
+	sim.craft.append(spare)
+	var lost: Dictionary = sim._make_craft("picket",1)
+	lost.state = "lost"
+	sim.craft.append(lost)
+	await tap_key(KEY_H)
+	await _tap_control(bay.next)
+	check(bay.page == 1 and bay.actions[0].get_meta("uid") == spare.uid, "second page selects the right hull")
+	await _tap_control(bay.actions[0])
+	check(spare.state != "docked" and bay.actions[0].text == "Recall", "launch by UID on the second page")
+	await _tap_control(bay.actions[0])
+	check(spare.state in ["returning","docked"], "recall by UID")
+	check(bay.actions[1].text == "Rebuild", "a lost picket can be rebuilt")
+	await _tap_control(bay.actions[1])
+	check(hud.foundry.visible and hud.foundry.recipe.id == "picket" and not sim.works.active, "rebuild previews the plan without spending")
+	await tap_key(KEY_H)
+	ScreenKit.pinned = "touch"
+	for size in [Vector2i(412,915), Vector2i(844,390), Vector2i(360,800)]:
+		root.size = size
+		await settle(4)
+		check(root.get_visible_rect().encloses(hud.panel.get_global_rect()), "hangar fits at %s" % size)
+		check(bay.per_page == (5 if size.y > size.x else 3), "page length at %s" % size)
+		for button in bay.get_children():
+			if button.visible:
+				check(hud.panel.get_global_rect().encloses(button.get_global_rect()), "button fits at %s" % size)
+	await _tap_control(bay.actions[4])
+	check(hud.foundry.visible and hud.foundry.recipe.id == "picket", "touch layout opens the fifth ship's plan")
+	await tap_key(KEY_ESCAPE)
+	root.size = Vector2i(1280,720)
+	await settle(4)
 
 
 func _touch() -> void:

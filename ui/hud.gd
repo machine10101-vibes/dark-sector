@@ -12,13 +12,16 @@ var panel: PanelContainer
 var panel_scroll: ScrollContainer
 var panel_title: Label
 var panel_body: Label
-var hangar_box: VBoxContainer
+var fleet_bay := preload("res://ui/fleet_bay.gd").new()
+var flight_box := VBoxContainer.new()
+var flight_log := ThemeKit.label("", 15, Color("ffcd94"))
 var bay_box: VBoxContainer
 var dossier_box: VBoxContainer
 var pause_box: PanelContainer
 var dead_box: PanelContainer
 var panel_kind := ""
-var hangar_rows: Dictionary = {}
+var hangar_rows: Dictionary:
+	get: return fleet_bay.rows
 var bay_preview: BayPreview
 var install_button: Button
 var bay_detail: Label
@@ -53,7 +56,7 @@ var view_extra: Label
 var view_group := ButtonGroup.new()
 var zoom_out_button: Button
 var zoom_in_button: Button
-var helm_readout: Control
+var helm_readout := preload("res://ui/flight_badge.gd").new()
 var cluster
 var strip := CommandStrip.new()
 var hint: Label
@@ -61,7 +64,6 @@ var hail_box: PanelContainer
 var hail_note: Label
 var hail_pay: Button
 var reseat_button: Button
-var helm_rows: Array = []
 var touch_pad: TouchPad
 var full_button: Button
 var combat_button: Button
@@ -131,14 +133,10 @@ func _ready() -> void:
 
 
 func _place_log() -> void:
-	if log_label == null:
-		return
-	var top := 168.0
-	if helm_readout != null:
-		var tall := maxf(helm_readout.size.y, helm_readout.get_combined_minimum_size().y)
-		if tall > 1.0:
-			top = helm_readout.position.y + tall + 8.0
-	log_label.position = Vector2(12, top)
+	var top := helm_readout.get_rect().end.y
+	if root.size.y > root.size.x:
+		top = maxf(top, combat_button.get_rect().end.y)
+	log_label.position = Vector2(12, top + 6)
 
 
 func _fit() -> void:
@@ -201,7 +199,13 @@ func _fit() -> void:
 		hint.offset_top = -222
 		hint.offset_bottom = -200
 	if log_label != null:
-		log_label.size = Vector2(422, 0)
+		var phone := ScreenKit.wants_touch()
+		var tall := phone and screen.y > screen.x
+		var k := minf(1.72, (full_button.position.x - 28) / helm_readout.FRAME.x) if tall else 1.
+		helm_readout.fit(k)
+		log_label.add_theme_font_size_override("font_size", 32 if tall else (19 if phone else 16))
+		log_label.max_lines_visible = 1 if phone else 3
+		log_label.size = Vector2(screen.x - 32 if tall else helm_readout.size.x, 0)
 		_place_log()
 	if hint != null:
 		hint.visible = false
@@ -234,6 +238,8 @@ func _place_strip() -> void:
 		strip.fit(screen, battle.unit, true, roof, low, Vector2(keys.position.x, battle.slots.pivot.position.y - 33.0) * battle.unit)
 		return
 	var scale := clampf(ScreenKit.view_per_window(), 1.0, 2.4) if ScreenKit.wants_touch() else 1.0
+	if ScreenKit.wants_touch() and screen.y > screen.x:
+		scale = minf(2.98, screen.x / 420.)
 	var top := log_label.position.y + (log_label.size.y + 10.0 if log_label.visible else 0.0)
 	var bottom: float = cluster.position.y
 	var room := panel.position.x - 8. if panel.visible else screen.x
@@ -317,9 +323,14 @@ func _process(_delta: float) -> void:
 		return
 	var ended := _duel_ended()
 	if not Game.duel:
-		var clear := panel_kind != "bay" or not ScreenKit.wants_touch()
+		var clear := not _touch_sheet()
 		for control in [hold_button, full_button, combat_button]:
 			control.visible = clear
+	# On a short screen the sheet spans both instruments. Avoid partial keys
+	# at its edges, and restore the live readings as soon as it closes.
+	var covered := _touch_sheet() and root.size.x > root.size.y
+	helm_readout.visible = not Game.combat and not covered
+	cluster.visible = not Game.combat and not covered
 	var blocked: bool = ended or Game.paused or Game.sim.hail_open or options_box.visible or panel.visible
 	if battle.director.blocked != blocked:
 		battle.director.blocked = blocked
@@ -331,9 +342,10 @@ func _process(_delta: float) -> void:
 	if full_button != null:
 		full_button.text = ScreenKit.fullscreen_label()
 	touch_pad.visible = ScreenKit.wants_touch() and not blocked
-	strip.visible = not ended and not options_box.visible and not pause_box.visible and not (panel_kind == "bay" and ScreenKit.wants_touch())
+	strip.visible = not ended and not options_box.visible and not pause_box.visible and not _touch_sheet()
 	_place_strip()
 	if cluster.visible:
+		cluster.active = "options" if options_box.visible else panel_kind
 		cluster.read(Game.sim)
 	if ended:
 		return
@@ -362,7 +374,7 @@ func _process(_delta: float) -> void:
 	elif dead_box.visible and Game.sim.player.alive:
 		dead_box.hide()
 	if panel_kind == "hangar":
-		_refresh_hangar()
+		fleet_bay.refresh()
 	elif panel_kind == "dossier":
 		dossier_timer -= _delta
 		if dossier_timer <= 0.0:
@@ -398,6 +410,9 @@ func menu_wheel(screen_pos: Vector2, up: bool) -> bool:
 		return true
 	if not _over(panel, screen_pos):
 		return false
+	if fleet_bay.visible:
+		fleet_bay.step(-1 if up else 1)
+		return true
 	if foundry.visible:
 		foundry._step(-1 if up else 1)
 		return true
@@ -498,36 +513,18 @@ func _scrim(accent := Color("58cced")) -> StyleBoxFlat:
 
 
 func _build_helm() -> void:
-	var readout := PanelContainer.new()
-	helm_readout = readout
-	readout.visible = true
-	readout.position = Vector2(12, 10)
-	readout.add_theme_stylebox_override("panel", _scrim())
-	readout.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(readout)
-	var box := VBoxContainer.new()
-	box.custom_minimum_size = Vector2(400, 0)
-	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	readout.add_child(box)
+	helm_readout.position = Vector2(12,10)
+	helm_readout.pressed.connect(_flight_detail)
+	root.add_child(helm_readout)
 	helm_name = ThemeKit.label("DARK SECTOR", 18, Color("74e7ff"))
 	helm_name.add_theme_font_override("font", ThemeKit.CONSOLE)
 	helm_flight = ThemeKit.label("", 15, Color("e7f7ff"))
 	helm_zone = ThemeKit.label("", 14, Color("8ec4d4"))
 	helm_cargo = ThemeKit.label("", 14, Color("b7e7f2"))
 	helm_craft = ThemeKit.label("", 14, Color("7ed4e6"))
-	helm_craft.custom_minimum_size = Vector2(400, 0)
-	box.add_child(helm_name)
-	box.add_child(helm_flight)
-	box.add_child(helm_zone)
-	box.add_child(helm_cargo)
-	box.add_child(helm_craft)
-	var row_a := _action_row([["Build", "bay"], ["Hangar", "hangar"], ["Dossier", "dossier"], ["Home", "claim"]])
-	var row_b := _action_row([["Heat", "heat"], ["Quests", "quest"], ["Options", "options"]])
-	row_a.visible = false
-	row_b.visible = false
-	helm_rows = [row_a, row_b]
-	box.add_child(row_a)
-	box.add_child(row_b)
+	flight_box.add_theme_constant_override("separation", 10)
+	for label in [helm_name, helm_flight, helm_zone, helm_cargo, helm_craft, flight_log]:
+		flight_box.add_child(label)
 	zoom_out_button = ThemeKit.button("Zoom out")
 	zoom_out_button.pressed.connect(_press_zoom.bind(-1.0))
 	zoom_in_button = ThemeKit.button("Zoom in")
@@ -538,7 +535,12 @@ func _build_helm() -> void:
 	banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(banner)
 	log_label = ThemeKit.label("", 14, Color("d9d5cd"))
-	log_label.add_theme_stylebox_override("normal", _scrim(Color("ffbd72")))
+	var style := _scrim(Color("ffbd72"))
+	style.content_margin_top = 5
+	style.content_margin_bottom = 5
+	log_label.add_theme_stylebox_override("normal", style)
+	log_label.add_theme_font_override("font", ThemeKit.CONSOLE)
+	log_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	log_label.grow_vertical = Control.GROW_DIRECTION_END
 	log_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(log_label)
@@ -555,6 +557,11 @@ func _build_panel() -> void:
 	margin.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	sheet = margin
 	panel.add_child(margin)
+	panel.add_child(fleet_bay)
+	fleet_bay.hide()
+	fleet_bay.close_requested.connect(_close_panel)
+	fleet_bay.ordered.connect(_order)
+	fleet_bay.plan_requested.connect(_show_plan)
 	panel.add_child(foundry)
 	foundry.hide()
 	foundry.close_requested.connect(_close_panel)
@@ -632,9 +639,8 @@ func _build_panel() -> void:
 	bay_box = VBoxContainer.new()
 	bay_box.visible = false
 	inner.add_child(bay_box)
-	hangar_box = VBoxContainer.new()
-	hangar_box.visible = false
-	inner.add_child(hangar_box)
+	flight_box.hide()
+	inner.add_child(flight_box)
 	dossier_box = VBoxContainer.new()
 	dossier_box.visible = false
 	inner.add_child(dossier_box)
@@ -681,20 +687,13 @@ func _build_dead() -> void:
 	box.add_child(menu)
 
 
-func _action_row(items: Array) -> HBoxContainer:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 4)
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for item in items:
-		var button := ThemeKit.button(str(item[0]))
-		button.custom_minimum_size = Vector2(0, 32)
-		var kind := str(item[1])
-		if kind == "options":
-			button.pressed.connect(_toggle_options)
-		else:
-			button.pressed.connect(_toggle.bind(kind))
-		row.add_child(button)
-	return row
+func _flight_detail() -> void:
+	_toggle("flight")
+
+
+func _show_plan(id: String) -> void:
+	_open("bay")
+	foundry.choose("craft", id)
 
 
 func _on_cluster(action: String, id: String) -> void:
@@ -860,16 +859,29 @@ func _refresh_helm() -> void:
 	helm_zone.text = "%s\nCompact heat %s (%.0f)" % [sim.zone_label(zone), HeatWords.word(heat), heat]
 	helm_cargo.text = _cargo_line(sim, stats)
 	var job := Contracts.helm_line(sim)
-	helm_craft.text = _craft_line(sim) + ("" if sim.gather.active else _gather_line(sim)) + (("    " + job) if job != "" else "")
-	_place_log()
+	var hover := "" if sim.gather.active else _gather_line(sim).strip_edges()
+	helm_craft.text = _craft_line(sim) + ("\n" + hover if hover != "" else "") + ("\n" + job if job != "" else "")
+	var alert := shear.strip_edges() if shear != "" else ("Keel strain" if stats.keel_warn else "")
+	if alert == "" and heat > 0:
+		alert = "Heat " + HeatWords.word(heat)
+	helm_readout.read(sim, stats, zone, alert, panel_kind == "flight")
+	if panel_kind == "flight":
+		var events := PackedStringArray()
+		for line in sim.lines.slice(0, 8):
+			events.append(line.text)
+		flight_log.text = "RECENT EVENTS\n" + "\n".join(events)
 	var bits: Array = []
+	if hover != "" and sim.hover.get("kind","") != "keel" and not ScreenKit.wants_touch():
+		bits.append(hover.trim_prefix("Cursor: "))
+	elif job != "" and (sim.lines.is_empty() or sim.lines[0].age >= 5.):
+		bits.append(job)
 	for line in sim.lines:
 		# One line is news. The one before it stays only while it is still fresh.
 		if float(line.age) < (18.0 if bits.is_empty() else 5.0):
 			bits.append(str(line.text))
 			if bits.size() == 2:
 				break
-	log_label.visible = not bits.is_empty()
+	log_label.visible = helm_readout.visible and not bits.is_empty()
 	var recent := "\n".join(bits)
 	if log_label.text != recent:
 		log_label.text = recent
@@ -960,24 +972,37 @@ func _craft_line(sim) -> String:
 	return "Out: " + "   ".join(bits)
 
 
+func _touch_sheet() -> bool:
+	return panel_kind in ["bay", "hangar", "flight"] and ScreenKit.wants_touch()
+
+
 func _place_panel() -> void:
 	var screen := root.size
-	var touch := ScreenKit.wants_touch() and panel_kind == "bay"
+	var touch := _touch_sheet()
 	var floor_y: float = screen.y if touch and screen.x > screen.y else cluster.position.y
-	var frame := Vector2(584, 442) if foundry.visible else Vector2(420, maxf(400., cluster.position.y - 72.))
+	var wide := foundry.visible or fleet_bay.visible
+	var frame := Vector2(584, 442) if wide else Vector2(420, maxf(400., cluster.position.y - 72.))
 	var k := 1.
+	if fleet_bay.visible:
+		var tall := touch and screen.y > screen.x * 1.44
+		fleet_bay.arrange(tall)
+		frame.y = fleet_bay.custom_minimum_size.y + 32
 	if touch:
-		if not foundry.visible:
+		if not wide:
 			frame.y = 480.
 		k = minf((screen.x - 44.) / frame.x, (floor_y - 28.) / frame.y)
 	panel.scale = Vector2.ONE * k
-	foundry.sharpen(k)
+	if fleet_bay.visible:
+		fleet_bay.sharpen(k)
+	elif foundry.visible:
+		foundry.sharpen(k)
 	panel.size = frame
 	panel.position = ((Vector2(screen.x, floor_y) - frame * k) * .5).round() if touch else Vector2(screen.x - frame.x - 16., 64.)
 
 
 func _show_foundry(show_plans: bool) -> void:
-	sheet.visible = not show_plans
+	fleet_bay.visible = panel_kind == "hangar"
+	sheet.visible = not show_plans and not fleet_bay.visible
 	foundry.visible = show_plans
 	panel_scroll.scroll_vertical = 0
 	_place_panel()
@@ -1002,7 +1027,7 @@ func _toggle(kind: String) -> void:
 	if contract_box != null:
 		contract_box.visible = kind == "quest"
 	bay_box.visible = kind == "bay"
-	hangar_box.visible = kind == "hangar"
+	flight_box.visible = kind == "flight"
 	dossier_box.visible = kind == "dossier"
 	claim_box.visible = kind == "claim"
 	if city_box != null:
@@ -1014,7 +1039,11 @@ func _toggle(kind: String) -> void:
 			foundry.open()
 		"hangar":
 			panel_title.text = "Hangar"
-			_build_hangar()
+			fleet_bay.page = 0
+			fleet_bay.refresh()
+		"flight":
+			panel_title.text = "Flight details"
+			_refresh_helm()
 		"dossier":
 			panel_title.text = "Scan dossier"
 			_fill_dossier()
@@ -1362,47 +1391,6 @@ func _refresh_hail() -> void:
 		hail_pay.text = "Pay %d scrip  (5)" % fine
 
 
-func _build_hangar() -> void:
-	for child in hangar_box.get_children():
-		child.queue_free()
-	hangar_rows = {}
-	hangar_box.add_theme_constant_override("separation", 6)
-	var sim = Game.sim
-	if Wing.boats(sim).is_empty():
-		hangar_box.add_child(ThemeKit.label("No armed boats aboard. The yard at Hollow Latch lays fighters, pickets, mauls and menders.", 13, Color("8ec4d4")))
-	else:
-		hangar_box.add_child(ThemeKit.label("Wing orders hold until you change them. A boat that runs short rearms and goes back out.", 13, Color("8ec4d4")))
-		var orders := GridContainer.new()
-		orders.columns = 3
-		orders.add_theme_constant_override("h_separation", 5)
-		orders.add_theme_constant_override("v_separation", 5)
-		for row in CommandStrip.ORDERS:
-			var button := ThemeKit.button("%s  [%s]" % [row[0], row[2]])
-			button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			button.add_theme_font_size_override("font_size", 13)
-			button.custom_minimum_size.y = 32
-			button.pressed.connect(_order.bind("wing", str(row[1])))
-			orders.add_child(button)
-		hangar_box.add_child(orders)
-	for item in sim.craft:
-		var card := BoatCard.new(item, str(sim.defs.craft[item.def_id].job))
-		card.action.pressed.connect(_order.bind("boat", str(item.uid)))
-		hangar_box.add_child(card)
-		hangar_rows[str(item.uid)] = card
-	_refresh_hangar()
-
-
-func _refresh_hangar() -> void:
-	var sim = Game.sim
-	if hangar_rows.size() != sim.craft.size():
-		_build_hangar()
-		return
-	for item in sim.craft:
-		var card: BoatCard = hangar_rows.get(item.uid)
-		if card != null:
-			card.read(sim, item)
-
-
 func _fill_dossier() -> void:
 	for child in dossier_box.get_children():
 		child.queue_free()
@@ -1681,70 +1669,6 @@ func _menu() -> void:
 	var main := get_parent()
 	if main.has_method("show_menu"):
 		main.show_menu()
-
-
-class BoatCard extends PanelContainer:
-	var action := ThemeKit.button("Launch")
-	var state := ThemeKit.label("", 12, Silhouette.CYAN)
-	var gauges := Control.new()
-	var hull := 1.0
-	var charge := 1.0
-
-	func _init(item: Dictionary, job: String) -> void:
-		var shell := ThemeKit.card(Color("2b5367"))
-		shell.bg_color = Color("081725")
-		shell.set_content_margin_all(8)
-		add_theme_stylebox_override("panel", shell)
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 10)
-		add_child(row)
-		var art := TextureRect.new()
-		art.texture = Silhouette.texture(str(item.def_id))
-		art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-		art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		art.custom_minimum_size = Vector2(72, 44)
-		row.add_child(art)
-		var column := VBoxContainer.new()
-		column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		column.add_theme_constant_override("separation", 2)
-		row.add_child(column)
-		var head := HBoxContainer.new()
-		column.add_child(head)
-		var title := ThemeKit.label(str(item.name), 15)
-		title.autowrap_mode = TextServer.AUTOWRAP_OFF
-		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		head.add_child(title)
-		state.autowrap_mode = TextServer.AUTOWRAP_OFF
-		state.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		head.add_child(state)
-		gauges.custom_minimum_size = Vector2(0, 7)
-		gauges.draw.connect(_meters)
-		column.add_child(gauges)
-		column.add_child(ThemeKit.label(job, 12, Silhouette.STEEL))
-		action.custom_minimum_size = Vector2(78, 34)
-		action.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		action.size_flags_horizontal = Control.SIZE_SHRINK_END
-		action.add_theme_font_size_override("font_size", 13)
-		row.add_child(action)
-
-	func read(sim, item: Dictionary) -> void:
-		var word := CommandStrip.state_word(sim, item)
-		if state.text != word:
-			state.text = word
-		action.text = "Launch" if str(item.state) in ["docked", "lost"] else "Recall"
-		action.disabled = str(item.state) == "lost" or float(item.get("rearm", 0.0)) > 0.0
-		hull = float(item.hp) / maxf(1.0, float(item.max_hp))
-		charge = float(item.battery) / maxf(1.0, float(item.max_battery))
-		gauges.queue_redraw()
-
-	func _meters() -> void:
-		var half := gauges.size.x * 0.5 - 3.0
-		for i in 2:
-			var box := Rect2(i * (half + 6.0), 1, half, 4)
-			gauges.draw_rect(box, Color("183447"))
-			box.size.x *= clampf(hull if i == 0 else charge, 0, 1)
-			gauges.draw_rect(box, Silhouette.CYAN if i == 0 else Silhouette.AMBER)
 
 
 class BayPreview extends Control:
