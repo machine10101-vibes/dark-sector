@@ -166,7 +166,7 @@ func refresh() -> void:
 				parts.append("%s +%s" % [str(key).replace("gun_damage","damage").capitalize(), str(int(effects[key])) if float(effects[key]) == int(effects[key]) else str(effects[key])])
 			if recipe.id == "rust_relic":
 				parts.append("Mining +50%")
-			detail = "    ".join(parts) + "    Power %d → %d" % [stats.power_spare, after.power_spare]
+			detail = "    ".join(parts) + "    Power %d to %d" % [stats.power_spare, after.power_spare]
 		"craft":
 			var spec: Dictionary = sim.defs.craft[recipe.craft]
 			var elite := recipe.has("print")
