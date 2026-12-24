@@ -33,17 +33,26 @@ void fragment() {
 	vec2 cell = fract(deck);
 	vec2 d = min(cell, 1.0 - cell) * vec2(2.0, 1.0);
 	float edge = min(d.x, d.y);
-	float seam = 1.0 - smoothstep(.006, .043, edge);
-	float lip = smoothstep(.022, .042, edge) * (1.0 - smoothstep(.042, .065, edge));
+	// Filter narrow grooves before they collapse to subpixel black lines.
+	float blur = min(.12, footprint * .45);
+	float seam = (1.0 - smoothstep(.006 - blur, .043 + blur, edge)) * close;
+	float lip = (1. - smoothstep(.006, .027 + blur, abs(edge - .057))) * close;
 	float grazing = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
-	float vents = step(.84, noise) * step(.24, cell.x) * step(cell.x, .76)
-			* step(.24, cell.y) * step(cell.y, .68) * smoothstep(.33, .64, fract(cell.x * 12.));
-	float panel = mix(.77, (.61 + .30 * noise) * (1. - seam * .72 - vents * .56 * fine - vents * .2 * (1. - fine)) + lip * .13, close);
-	vec3 alloy = paint * panel;
+	// At distance the grille reads as a recess instead of a noisy stripe.
+	float recess = step(.84, noise) * step(.24, cell.x) * step(cell.x, .76)
+			* step(.24, cell.y) * step(cell.y, .68);
+	float vents = recess * smoothstep(.33, .64, fract(cell.x * 12.));
+	float panel = mix(.70, .51 + .36 * noise, close);
+	panel *= 1. - seam * .64 - mix(.27 * recess, .62 * vents, fine) * close;
+	vec3 alloy = paint * panel + vec3(.13, .16, .19) * lip;
+	// Fasteners inset at the corners fade before their heads alias.
+	vec2 stud = d - vec2(.135, .127);
+	float rivet = (1. - smoothstep(.012, .043, length(stud))) * fine;
+	alloy = mix(alloy, vec3(.22, .24, .26), rivet);
 	float light_strip = step(.7, noise) * step(.10, cell.x) * step(cell.x, .31)
 			* (1.0 - smoothstep(.016, .067, abs(cell.y - .84)));
 	ALBEDO = glass ? paint * .25 : alloy;
-	ROUGHNESS = glass ? .13 : .31 + noise * .24 + .13 * seam;
+	ROUGHNESS = glass ? .12 : mix(.48, .34 + noise * .23, close) + .18 * seam - .14 * lip;
 	METALLIC = glass ? .64 : metal;
-	EMISSION = trim * (glass ? .25 + .45 * grazing : light_strip * close * 1.25 + grazing * .24);
+	EMISSION = trim * (glass ? .16 + .52 * grazing : light_strip * close * 1.15 + grazing * .18);
 }

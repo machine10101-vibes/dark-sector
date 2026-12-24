@@ -47,7 +47,8 @@ var screen_mesh := SphereMesh.new()
 var nav_seats := {}
 var plate_mat: StandardMaterial3D
 var space := WorldEnvironment.new()
-var battle_sky := ShaderMaterial.new()
+var arena_globe: MeshInstance3D
+var arena_origin := Vector3.ZERO
 var chart_sky: Sky
 var void_sky := Sky.new()
 var rocks: Array[MeshInstance3D] = []
@@ -78,6 +79,7 @@ func _ready() -> void:
 	env.glow_bloom = 0.03
 	env.glow_hdr_threshold = 0.82
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
+	var battle_sky := ShaderMaterial.new()
 	battle_sky.shader = preload("res://world/umbra.gdshader")
 	battle_sky.set_shader_parameter("nebula", SectorArt.texture("reach"))
 	void_sky.sky_material = battle_sky
@@ -159,6 +161,17 @@ func _target(pos: Vector2, center: Vector3, radius: float, height: float) -> voi
 
 func build(sim) -> void:
 	if Game.duel:
+		# A distant world below the arena. Keep it separate from the flight
+		# plane, campaign bodies and the camera's list of pickable targets.
+		var gauntlet: bool = not sim.gauntlet.is_empty()
+		arena_globe = SectorArt.globe(3450.)
+		SectorArt.light_globe(arena_globe, "cinder" if gauntlet else "vellum", Vector3(-.95, .28, -.56))
+		arena_origin = Eye.world(sim.player.pos)
+		_frame_globe()
+		get_viewport().size_changed.connect(_frame_globe)
+		arena_globe.rotation.z = -.31
+		arena_globe.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(arena_globe)
 		# Sparse silhouettes below the flight plane; they are scenery, not ore.
 		var stones := [_rock("rock_0", 48), _rock("rock_2", 44), _rock("rock_4", 36)]
 		var rng := RandomNumberGenerator.new()
@@ -247,6 +260,34 @@ func build(sim) -> void:
 	dots.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	dots.multimesh = distant
 	add_child(dots)
+	if Game.duel:
+		_arena_belt(sim.player.pos)
+
+
+# Keep the lit limb high and clear of the opening lock on narrow displays.
+func _frame_globe() -> void:
+	var aspect := get_viewport().get_visible_rect().size.aspect()
+	var wide := smoothstep(.65, 1.68, aspect)
+	var offset := Vector3(1680, -4620, -11400).lerp(Vector3(8040, -4010, -11500), wide)
+	arena_globe.position = arena_origin + offset
+	arena_globe.scale = Vector3.ONE * lerpf(.65, 1., wide)
+
+
+# The campaign ore batch is idle in practice. Reuse it for two distant
+# streams of shards below the arena, without adding simulation objects.
+func _arena_belt(origin: Vector2) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7703
+	distant.instance_count = 144
+	for i in distant.instance_count:
+		var side := -1.0 if i % 2 == 0 else 1.0
+		var along := rng.randf_range(-610., 610.)
+		var offset := Vector2(side * 360. + along * .58 + rng.randfn(0., 48.), along - 430.)
+		var pos := Eye.world(origin + offset, -rng.randf_range(205., 340.))
+		var radius := 1.2 + pow(rng.randf(), 3.) * 8.
+		var basis := Basis(Vector3.UP, rng.randf_range(0., TAU)).scaled(Vector3(1.55, .8, 1.) * radius)
+		distant.set_instance_transform(i, Transform3D(basis, pos))
+		distant.set_instance_color(i, Color("7386aa").lerp(Color("b29e9b"), rng.randf()))
 
 
 func _raise_city(sim) -> void:
@@ -448,11 +489,13 @@ func _ship(key: String, hull: String, unit: Dictionary, shapes: Array, wreck := 
 			# Pulse around the nozzle, not the ship pivot.
 			var seat := Node3D.new()
 			seat.position = Vector3(jet[0], 0, jet[1])
+			seat.set_meta("bell_radius", float(jet[2]))
 			jets.add_child(seat)
 			var tail := _instance(seat, plume, Vector3(-jet[2] * 3.0, 0, 0))
 			tail.rotation.z = PI / 2
 			tail.scale = Vector3(1, 3, 1) * float(jet[2])
 			tail.material_override = flames[Silhouette.warm_jet(hull, jet)]
+			tail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			tail.set_meta("rest", tail.scale)
 			var glow := _instance(seat, muzzle, Vector3.ZERO, 0.35)
 			glow.material_override = _bolt_mat(Color("ffb15a") if Silhouette.warm_jet(hull, jet) else Color("7ee7ff"))
@@ -481,13 +524,18 @@ func _ship(key: String, hull: String, unit: Dictionary, shapes: Array, wreck := 
 	obj.position = Eye.world(unit.pos - Vector2.from_angle(bearing) * kick)
 	obj.rotation.y = -facing
 	var spool := float(unit.get("spool", 1.0 if unit.get("thrusting", false) else 0.0))
-	entry.jets.visible = spool > 0.05
+	entry.jets.visible = not wreck and spool > 0.05
 	if entry.jets.visible:
 		for seat in entry.jets.get_children():
 			seat.scale.x = 1.0 + 0.045 * sin(Game.sim.time * 32)
 			var tail := seat.get_child(0) as MeshInstance3D
 			if tail != null and tail.has_meta("rest"):
-				tail.scale = tail.get_meta("rest") * clampf(spool, 0.2, 1.0)
+				# Scale around the bell. Shrinking about the mesh centre leaves
+				# a gap between the engine and its exhaust at partial throttle.
+				var throttle := clampf(spool, 0., 1.)
+				var width := lerpf(.48, 1., throttle)
+				tail.scale = tail.get_meta("rest") * Vector3(width, .16 + 1.32 * throttle, width)
+				tail.position.x = -tail.scale.y
 	var flash: MeshInstance3D = entry.flash
 	var flare := float(unit.get("flash", 0.0))
 	var phase := float(absi(str(unit.get("agent_id", key)).hash()) % 628) * 0.01
@@ -581,18 +629,18 @@ func sync(sim, cam: Eye) -> void:
 		fighting = Game.combat
 		space.environment.sky = void_sky if fighting else chart_sky
 		space.environment.ambient_light_energy = 0.23 if fighting else 0.32
-		var lamps := [0.72, 1.28] if fighting else [1.18, 0.74]
+		var lamps := [1.07, 0.91] if fighting else [1.18, 0.74]
 		for child in get_children():
 			if child is DirectionalLight3D:
 				var key := lamps.size() == 2
 				child.light_energy = lamps.pop_front()
 				if key:
-					child.light_color = Color("b9e2ed") if fighting else Color("ffdfbd")
-					child.rotation_degrees = Vector3(-28,-46,0) if fighting else Vector3(-37,-38,0)
+					child.light_color = Color("ffdfba") if fighting else Color("ffdfbd")
+					child.rotation_degrees = Vector3(-34,-46,0) if fighting else Vector3(-37,-38,0)
 				else:
-					child.light_color = Color("83dcff") if fighting else Color("77bdff")
-	if fighting:
-		battle_sky.set_shader_parameter("drift", sim.player.pos)
+					child.light_color = Color("66bcff") if fighting else Color("77bdff")
+	if arena_globe != null:
+		arena_globe.rotation.y = sim.time * .0035
 	for i in rocks.size():
 		var rock := rocks[i]
 		rock.rotation.y = i * 3.5 + sim.time * 0.08

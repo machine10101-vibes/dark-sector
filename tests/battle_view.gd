@@ -54,6 +54,8 @@ func _run() -> void:
 		check(screen_bounds.grow(-40).has_point(projected), "Both duel ships start inside the camera frame")
 		check(view.cam.pick(projected, []).distance_to(hull.pos) < .1, "Targeting round-trips through the tilted camera")
 	check(game.duel and bar.visible and not hud.cluster.visible, "Clean duel HUD")
+	check(view.stage.arena_globe != null and view.stage.arena_globe.position.y < -3500., "Arena globe stays below the flight plane")
+	check(view.stage.distant.instance_count > 0 and sim.nodes.is_empty(), "Backdrop rocks do not create mineable deposits")
 	check(sim.focus.hp == sim.focus.max_hp, "Lock uses the duelist's actual armor")
 	check(game.write_save().begins_with("Duels"), "Practice cannot replace a save")
 	for action in bar.slots:
@@ -104,6 +106,7 @@ func _run() -> void:
 	main.menu._choose("vesper")
 	await process_frame
 	check(not game.duel and not game.combat and hud.cluster.visible, "Normal campaign unaffected")
+	check(view.stage.arena_globe == null, "Practice scenery stays out of the campaign")
 	hud.combat_button.pressed.emit()
 	await process_frame
 	check(game.combat and bar.visible, "Campaign combat switch")

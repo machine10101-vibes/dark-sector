@@ -96,7 +96,7 @@ func _process(delta: float) -> void:
 		cam.follow(Game.sim.player, Game.zoom, delta)
 	stage.sync(Game.sim, cam)
 	director.queue_redraw()
-	effects.sync(Game.sim, cam)
+	effects.sync(Game.sim, cam, stage.fleet)
 	queue_redraw()
 
 

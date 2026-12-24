@@ -11,6 +11,7 @@ const STEPS := 32
 
 var _sim
 var _cam: Camera3D
+var _fleet: Dictionary = {}
 var _clock: float
 var _screen: Rect2
 var _points := PackedVector2Array()
@@ -36,13 +37,15 @@ func _ready() -> void:
 	material = light
 
 
-func sync(sim, cam: Camera3D) -> void:
+func sync(sim, cam: Camera3D, fleet: Dictionary) -> void:
+	_fleet = fleet
 	_sim = sim
 	_cam = cam
 	queue_redraw()
 
 
 func reset() -> void:
+	_fleet = {}
 	_sim = null
 	_cam = null
 	queue_redraw()
@@ -504,7 +507,7 @@ func _ship(ship: Dictionary, boost: float, shield: float) -> void:
 			var heat := minf(1., absf(yaw)) * (.78 + .13 * sin(36. * _clock))
 			_streak(_project(seat + Eye.world(jet * 10.)), _project(seat), px * 1.6, Color(ICE, heat))
 			_glow(_project(seat), px * 4., Color(ICE, heat))
-	var thrust := 0.45 + 0.55 * spool
+	var thrust := 0.15 + 0.85 * spool
 	var run := 0.0
 	if is_same(ship, _sim.player) and bool(_sim.helm.cruise):
 		run = 90.0 + 12.0 * sin(_clock * 23.0)
@@ -522,18 +525,27 @@ func _ship(ship: Dictionary, boost: float, shield: float) -> void:
 				var ray := Vector2.from_angle(i * 2.4)
 				var out := eye + ray * (1.0 - u) * 44.0 * px
 				_streak(out + ray * 7.0 * px, out, 0.9 * px, Color(HEAT, u * charge))
-	var shapes := Silhouette.shapes_of(_sim.defs, ship.modules)
-	for seat in Silhouette.exhaust_seats(hull, shapes):
-		var nozzle := pos + Eye.world(Vector2(seat[0], seat[1]).rotated(ship.rot))
-		var bell := clampf(float(seat[2]) / 2.4, 0.4, 1.5)
-		var back := Eye.world(forward) * (12.0 + 30.0 * spool + 46.0 * minf(boost, 1.0) + run) * bell
-		var plume := _project(nozzle)
-		var tail := _project(nozzle - back)
-		_streak(tail, plume, 6.4 * bell * px, Color(tint, thrust * 0.32))
-		_streak(tail, plume, 2.6 * bell * px, Color(tint, thrust * 0.7))
-		_streak(tail.lerp(plume, 0.4), plume, 1.3 * bell * px, Color(tint.lerp(Color.WHITE, 0.75), thrust))
-		_glow(plume, 11.0 * bell * px, Color(tint, thrust * 0.5))
-		_glow(plume, 4.0 * bell * px, Color(tint.lerp(Color.WHITE, 0.7), thrust * 0.8))
+	# Follow the actual nozzle through bank, pitch and recoil. Rebuilding
+	# from the planar heading detached the light ribbon during turns.
+	if _fleet.has(ship.id):
+		var jets: Node3D = _fleet[ship.id].jets
+		var axis := jets.global_basis.x.normalized()
+		for seat in jets.get_children():
+			var nozzle: Vector3 = seat.global_position
+			var bell := clampf(float(seat.get_meta("bell_radius")) / 2.4, 0.4, 1.5)
+			var back := axis * (8.0 + 31.0 * spool + 46.0 * minf(boost, 1.0) + run) * bell
+			var plume := _project(nozzle)
+			var tail := _project(nozzle - back)
+			if not plume.is_finite() or not tail.is_finite():
+				continue
+			_streak(tail, plume, 6.4 * bell * px, Color(tint, thrust * 0.26))
+			_streak(tail, plume, 2.4 * bell * px, Color(tint, thrust * 0.52))
+			_streak(tail.lerp(plume, 0.52), plume, 1.2 * bell * px, Color(tint.lerp(Color.WHITE, 0.75), thrust * .78))
+			_glow(plume, 10.0 * bell * px, Color(tint, thrust * .38))
+			if spool > .35 and px > .65:
+				for i in 3:
+					var tip := plume.lerp(tail, .23 + i * .17)
+					_glow(tip, bell * px * (2.4 - i * .38), Color(tint, thrust * (.66 - i * .15)))
 	if shield > 0.0:
 		_shield(pos, ship.rot, bow + 9.0, px, shield)
 	var damage := 1.0 - smoothstep(0.14, 0.77, float(ship.hp) / maxf(1, ship.max_hp))

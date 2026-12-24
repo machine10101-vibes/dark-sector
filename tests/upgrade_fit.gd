@@ -94,9 +94,11 @@ func _run() -> void:
 			count += 1
 		_check_clearance(hull, parts)
 		ship.thrusting = true
+		ship.spool = 0.38
 		game.sim.time = 0.05
 		stage._ship(hull, hull, ship, ["booster", "plate"])
 		var jets: Node3D = stage.fleet[hull].jets
+		_check(jets.visible, hull + " lost its partial throttle plume")
 		_check(jets.get_child_count() == Silhouette.catalog[hull].jets.size(), hull + " lost a drive")
 		for seat in jets.get_children():
 			var plume: MeshInstance3D = seat.get_child(0)
