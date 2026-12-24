@@ -199,13 +199,19 @@ func _fit() -> void:
 	var portrait := screen.aspect() < 1.15
 	stage_host.stretch_shrink = 2 if touch and screen.y > 1300 else 1
 	var mark_y := 18.0
+	var compact := touch and not portrait and ScreenKit.view_per_window() > 1.25
 	var menu_w := screen.x * .86 if portrait else 374.0
-	mast.text = "DARK SECTOR" if portrait else "DARK\nSECTOR"
-	mast.add_theme_font_size_override("font_size", int(menu_w * (.116 if portrait else .201)))
+	if compact:
+		menu_w = minf(screen.x * .36, 249. * ScreenKit.view_per_window())
+	mast.text = "DARK SECTOR" if portrait or compact else "DARK\nSECTOR"
+	mast.add_theme_font_size_override("font_size", int(menu_w * (.116 if portrait or compact else .201)))
 	mast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if portrait else HORIZONTAL_ALIGNMENT_LEFT
 	var menu_h := root_box.get_combined_minimum_size().y
-	root_box.position = Vector2(screen.x * .07, screen.y * .92 - menu_h if portrait else (screen.y - menu_h) * .5)
+	var fit := minf(1., screen.y * .95 / maxf(menu_h, 1.))
+	root_box.scale = Vector2.ONE * fit
+	root_box.position = Vector2(screen.x * .07, screen.y * .92 - menu_h * fit if portrait else (screen.y - menu_h * fit) * .5)
 	root_box.size = Vector2(menu_w, menu_h)
+	backdrop.show_region = root_box.position.y > 61. * minf(2.5, ScreenKit.view_per_window())
 	var scale := _slot_scale()
 	preview_stats.visible = (root_box.position.y > screen.y * .43 if portrait else screen.y > 550.)
 	preview.size = Vector2(minf(screen.x * .91, 434 * scale), (72 if preview_stats.visible else 48) * scale)
@@ -296,6 +302,20 @@ func _scale_marks() -> void:
 
 func _touch_menu() -> void:
 	if not ScreenKit.wants_touch():
+		# Restore the title controls when a browser widens past the touch breakpoint.
+		for button in root_box.get_children():
+			if button is Button and button.has_meta("base_font"):
+				var primary: bool = button.get_meta("base_font") == 22
+				button.custom_minimum_size.y = 58 if primary else 48
+				button.add_theme_font_size_override("font_size", int(button.get_meta("base_font")))
+				for state in ["normal", "hover", "pressed"]:
+					var plate: StyleBox = button.get_theme_stylebox(state)
+					var inset := 70. if primary else 62.
+					if plate.content_margin_left != inset:
+						plate.content_margin_left = inset
+		for label in [preview_label, preview_stats]:
+			if label.has_meta("base_font"):
+				label.add_theme_font_size_override("font_size", int(label.get_meta("base_font")))
 		return
 	var finger := ScreenKit.finger()
 	for box in [root_box, preview, select_box, login_box, ships_box, worlds_box]:
@@ -569,7 +589,7 @@ func _cycle_preview(step: int) -> void:
 	var ship: Dictionary = Game.defs.ships[id]
 	stage.feature(id)
 	var stats := Fit.stats(Game.defs, {"class_id": id, "modules": []})
-	preview_stats.text = "HULL  %d     /     YAW  %.0f°/s     /     GUN  %d" % [stats.hp_max, stats.yaw_deg, stats.gun.damage]
+	preview_stats.text = "HULL  %d   /   YAW %.0f°/s   /   GUN %d" % [stats.hp_max, stats.yaw_deg, stats.gun.damage]
 	preview_label.text = "%s   /   %s" % [str(ship.callsign).to_upper(), str(ship.class_name).to_upper()]
 
 
@@ -999,6 +1019,7 @@ class NavGlyph extends Control:
 
 class Backdrop extends Control:
 	var wash := "left"
+	var show_region := true
 	var fade := GradientTexture2D.new()
 
 	func _init() -> void:
@@ -1023,6 +1044,8 @@ class Backdrop extends Control:
 		draw_set_transform(Vector2.ZERO)
 		if not portrait:
 			draw_texture_rect(fade, Rect2(0, 0, size.x * .56, size.y), false)
+		if not show_region:
+			return
 		var k := minf(2.5, ScreenKit.view_per_window())
 		draw_set_transform(Vector2(size.x * .07, 42 * k), 0, Vector2.ONE * k)
 		var amber := Color("ffc076")

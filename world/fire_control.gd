@@ -14,6 +14,7 @@ var charge := 0.0
 var orders := {}
 var blocked := false
 var lead_visible := false
+var command_bounds := Rect2()
 
 
 func cancel() -> void:
@@ -214,7 +215,7 @@ func _arc_sight(sim, start: Vector2, target: Vector2, valid: bool) -> void:
 	for i in 4:
 		var ray := Vector2.from_angle(i * PI * .5)
 		draw_line(aim + ray * 4. * scale, aim + ray * 11. * scale, ink, 1.5 * scale, true)
-	_sight_label(caption, ink, scale)
+	_sight_label(caption, ink, maxf(scale, 1.5) if command_bounds.has_area() else scale)
 
 
 func _sight_label(caption: String, ink: Color, scale: float) -> void:
@@ -224,9 +225,11 @@ func _sight_label(caption: String, ink: Color, scale: float) -> void:
 	var viewport := get_viewport_rect().size
 	var x := clampf(aim.x - size.x * .5, 4., viewport.x - size.x - 4.)
 	var y := aim.y - size.y - 46. * scale
-	if y < 70. * scale:
-		y = aim.y + 46. * scale
 	var box := Rect2(Vector2(x, y).round(), size)
+	if y < 70. * scale or box.intersects(command_bounds):
+		box.position.y = roundf(aim.y + 46. * scale)
+		if box.intersects(command_bounds):
+			box.position.y = command_bounds.end.y + 4. * scale
 	draw_rect(box, Color("031325ed"))
 	draw_rect(box, Color(ink, .62), false, scale)
 	draw_string(font, box.position + Vector2(0., font.get_ascent(pixels) + 3. * scale), caption, HORIZONTAL_ALIGNMENT_CENTER, size.x, pixels, ink)

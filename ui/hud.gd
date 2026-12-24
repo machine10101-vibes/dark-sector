@@ -209,6 +209,7 @@ func _fit() -> void:
 
 
 func _place_strip() -> void:
+	battle.director.command_bounds = Rect2()
 	var screen := root.size
 	strip.left = 12.0
 	if ScreenKit.wants_touch() and screen.x > screen.y:
@@ -218,6 +219,11 @@ func _place_strip() -> void:
 		var edge := 16.0 if Game.combat else ScreenKit.finger() * 1.6
 		strip.left = maxf(12.0, (screen.x - edge) / unit - 5 * 77.0 - 26.0)
 		strip.fit(screen, unit, Game.combat, hold_button.get_rect().end.y + (44.0 * unit if Game.combat else 10.0), screen.y, Vector2.ZERO)
+		if Game.combat and not strip.chips.is_empty():
+			var bounds: Rect2 = strip.chips.front().rect
+			for chip in strip.chips:
+				bounds = bounds.merge(chip.rect)
+			battle.director.command_bounds = Rect2(bounds.position * unit, bounds.size * unit).grow(4.)
 		return
 	if Game.combat:
 		var keys: Rect2 = battle.slots.get("lock", Rect2())
