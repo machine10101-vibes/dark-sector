@@ -1,0 +1,410 @@
+extends RefCounted
+## Surface coordinates are metres in the XZ plane. The renderer and navigation
+## share the same container footprints. A sortie never owns campaign state.
+
+const TILE := 32
+const LAYERS := {"ridge":"crust","relay":"orbit","garden":"biosign","ruin":"ruins","vent":"atmosphere"}
+const CLIPS := [30, 8]
+const REACH := 2100.
+const SITES := {"cinder":"Kiln Nine", "mire":"Floodworks", "vellum":"Pale Relay"}
+
+var site: String
+var blocks: Array[Rect2] = []
+var pos := Vector2(0, 5)
+var face := Vector2.UP
+var velocity := Vector2.ZERO
+var hp := 100.
+var shield := 60.
+var hurt := 0.
+var dash := 0.
+var drift := Vector2.ZERO
+var dash_cd := 0.
+var grenade_cd := 0.
+var meds := 2
+var magazine := [30, 8]
+var weapon := 0
+var cooldown := 0.
+var loading := 0.
+var elapsed := 0.
+var radius: float
+var landing: Vector2
+var origin := Vector2i.ZERO
+var base := Vector2.ZERO
+var noise := FastNoiseLite.new()
+var regions := {}
+var surveyed := {}
+var mapped := {}
+var cleared := {}
+var samples := 0
+var stock := 0
+var traveled := 0.
+var nearby := {}
+var message := ""
+var message_time := 0.
+var last_tile := Vector2i(99999,99999)
+var pad := true
+var units := []
+var events := []
+var result := ""
+var settled := false
+var serial := 0
+
+
+static func in_range(sim, body: Dictionary) -> bool:
+	return sim.player.pos.distance_to(body.pos) <= float(body.radius) + REACH
+
+
+func _init(body: Dictionary, pin := Vector2.ZERO) -> void:
+	site = body.id
+	radius = float(body.radius_km)*1000.
+	landing = pin
+	stock = int(body.resource.amount)
+	noise.seed = hash([site,landing])
+	noise.frequency = .024
+	noise.fractal_octaves = 3
+	pad = pin == Vector2.ZERO
+	_stream()
+	if not pad:
+		return
+	for side in [-1, 1]:
+		for pair in [[4.6, 5.], [7.9, -2.5], [4.8, -9.3]]:
+			var center := Vector2(pair[0]*side, pair[1])
+			if site == "mire":
+				center.y += side*1.4
+			if site == "vellum":
+				center.x *= .81
+			blocks.append(Rect2(center-Vector2(1.25, 1.7), Vector2(2.5, 3.4)))
+
+
+func settle(sim) -> String:
+	if settled or result != "orbit" or sim.planet(site) == null:
+		return ""
+	settled = true
+	sim.reveal_layer(site, "surface")
+	for layer in surveyed:
+		sim.reveal_layer(site,layer)
+	var status := "survey"
+	var left := samples
+	while left > 0:
+		var before := int(sim.deposits.get(site,0))
+		status = sim.try_extract(site,left)
+		if status != "ok":
+			break
+		left -= before-int(sim.deposits[site])
+	return status
+
+
+# Destination on a sphere from distance and bearing out of the drop site.
+func coordinates() -> Vector2:
+	var p := pos-base
+	var angle := p.length()/radius
+	var bearing := atan2(p.x,-p.y)
+	var lat := deg_to_rad(landing.y)
+	var y := asin(clampf(sin(lat)*cos(angle)+cos(lat)*sin(angle)*cos(bearing),-1,1))
+	var x := atan2(sin(bearing)*sin(angle)*cos(lat),cos(angle)-sin(lat)*sin(y))
+	return Vector2(wrapf(landing.x+rad_to_deg(x),-180.,180.),rad_to_deg(y))
+
+
+func height(p: Vector2) -> float:
+	var d := p-base
+	var hills := noise.get_noise_2d(d.x,d.y)*4.6+noise.get_noise_2d(d.x*.26,d.y*.26)*8.
+	return hills * smoothstep(14.,32.,d.length()) if pad else hills
+
+
+func _stream() -> void:
+	# Work in small local coordinates. Rebase all active actors together.
+	var shift := Vector2i((pos/TILE).round())
+	if shift != Vector2i.ZERO:
+		var offset := Vector2(shift*TILE)
+		pos -= offset
+		origin += shift
+		base -= offset
+		for rect in blocks.size():
+			blocks[rect].position -= offset
+		for u in units:
+			u.pos -= offset
+			u.home -= offset
+		for entry in regions.values():
+			entry.pos -= offset
+	if last_tile == origin:
+		return
+	last_tile = origin
+	for key in regions.keys():
+		if (key-origin).length_squared() > 2:
+			regions.erase(key)
+	for u in units.duplicate():
+		if not regions.has(u.tile):
+			units.erase(u)
+	for z in range(-1,2):
+		for x in range(-1,2):
+			var key := origin + Vector2i(x,z)
+			if regions.has(key):
+				continue
+			var rng := RandomNumberGenerator.new()
+			rng.seed = hash([noise.seed,key])
+			var kind: String = LAYERS.keys()[rng.randi_range(0,4)]
+			var center := Vector2(x,z)*TILE+Vector2(rng.randf_range(-8.,8.),rng.randf_range(-8.,8.))
+			if key == Vector2i.ZERO:
+				center = base+Vector2(0,-5)
+				kind = "ridge"
+			elif key == Vector2i.UP:
+				kind = "relay"
+			var guarded := kind == "ruin"
+			regions[key] = {"kind":kind,"pos":center,"seed":rng.seed,"done":mapped.has(key),"tile":key,"guarded":guarded}
+			if guarded:
+				for i in 2:
+					if cleared.has([key,i]):
+						continue
+					serial += 1
+					var home := center + Vector2(-2+i*4,1)
+					var health := 105 if i == 0 else 57
+					units.append({"id":serial,"slot":i,"tile":key,"pos":home,"home":home,"hp":health,
+						"max":health,"heavy":i == 0,"speed":1.68+i*.75,"wind":0.,"wait":.4,
+						"flash":0.,"stride":0.,"face":Vector2.DOWN})
+
+
+func scan() -> void:
+	if nearby.is_empty():
+		notify("Move within 3 m of a signal")
+		return
+	if nearby.done:
+		notify("Already mapped")
+		return
+	nearby.done = true
+	mapped[nearby.tile] = true
+	var layer: String = LAYERS[nearby.kind]
+	surveyed[layer] = true
+	events.append(["scan",nearby.pos])
+	if layer == "crust" and samples < stock:
+		samples += 1
+		notify("Sample secured   /   %d in pack" % samples)
+	else:
+		notify("%s mapped   /   %s" % [nearby.kind.capitalize(),layer.capitalize()])
+
+
+func notify(text: String) -> void:
+	message = text
+	message_time = 2.3
+
+
+func _move(p: Vector2, d: Vector2) -> Vector2:
+	for axis in 2:
+		var dest := p
+		dest[axis] += d[axis]
+		var blocked := false
+		for box in blocks:
+			if box.grow(.38).has_point(dest):
+				blocked = true
+				break
+		if not blocked:
+			p = dest
+	return p
+
+
+func _distance(p: Vector2, dir: Vector2, length: float, margin := 0.) -> float:
+	for box in blocks:
+		var hit = _hit(box.grow(margin),p, p+dir*length)
+		if hit != null:
+			length = p.distance_to(hit)
+	return length
+
+
+func nearest() -> Vector2:
+	var best := 32.
+	var aim := Vector2.ZERO
+	for u in units:
+		var line: Vector2 = u.pos-pos
+		var dist := line.length()
+		if dist < best and _distance(pos, line.normalized(), dist) >= dist-.01:
+			best = dist
+			aim = line.normalized()
+	return aim
+
+
+func swap(slot: int) -> void:
+	if slot != weapon:
+		weapon = slot
+		loading = 0.
+		cooldown = maxf(.18, cooldown)
+
+
+func reload_clip() -> void:
+	if loading <= 0 and magazine[weapon] < CLIPS[weapon]:
+		loading = 1.12 if weapon == 0 else 1.55
+
+
+func evade(move: Vector2) -> void:
+	if dash_cd <= 0:
+		drift = move.normalized() if move.length() > .1 else face
+		dash = .21
+		dash_cd = 2.7
+		events.append(["boost",pos])
+
+
+func medkit() -> void:
+	if meds > 0 and hp < 100:
+		hp = minf(100., hp+60.)
+		meds -= 1
+		events.append(["heal",pos])
+
+
+func _damage(u: Dictionary, amount: int) -> void:
+	u.hp -= amount
+	u.flash = .1
+	events.append(["hit",u.pos,amount])
+	if u.hp <= 0:
+		units.erase(u)
+		cleared[[u.tile,u.slot]] = true
+		events.append(["kill",u.pos])
+
+
+func grenade() -> void:
+	if grenade_cd > 0:
+		return
+	var dir := nearest()
+	if dir == Vector2.ZERO:
+		dir = face
+	var reach := _distance(pos,dir,7.)
+	for u in units:
+		if dir.dot(pos.direction_to(u.pos)) > .99:
+			reach = minf(reach,pos.distance_to(u.pos)+.8)
+	var center := pos+dir*reach
+	grenade_cd = 7.
+	events.append(["blast",center])
+	for u in units.duplicate():
+		if center.distance_to(u.pos) < 3.75:
+			_damage(u,110)
+
+
+func _shoot() -> void:
+	if magazine[weapon] <= 0:
+		reload_clip()
+		return
+	magazine[weapon] -= 1
+	cooldown = .105 if weapon == 0 else .56
+	var end := _distance(pos,face,26. if weapon == 0 else 10.)
+	var victims := []
+	for u in units:
+		var line: Vector2 = u.pos-pos
+		var along := face.dot(line)
+		var spread := .58 + (.18 if u.heavy else 0.) + (along*.22 if weapon == 1 else 0.)
+		if along >= 0 and along <= end and absf(face.cross(line)) < spread:
+			if weapon == 0:
+				victims.clear()
+				end = along
+			victims.append(u)
+	events.append(["gun" if weapon == 0 else "flak",pos,pos+face*end])
+	for u in victims:
+		_damage(u,19 if weapon == 0 else 62)
+	if magazine[weapon] <= 0:
+		reload_clip()
+
+
+# Follow the shortest visible corner path around cover. Re-evaluate as the
+# pilot moves, including when they double back around a container.
+func _pursue(p: Vector2) -> Vector2:
+	var dir := p.direction_to(pos)
+	var distance := p.distance_to(pos)
+	var first: Rect2
+	for box in blocks:
+		var hit = _hit(box.grow(.38),p,pos)
+		if hit != null and p.distance_to(hit) < distance:
+			distance = p.distance_to(hit)
+			first = box
+	if not first.has_area():
+		return dir
+	var best := INF
+	var b := first.grow(.49)
+	for goal in [b.position,b.end,Vector2(b.position.x,b.end.y),Vector2(b.end.x,b.position.y)]:
+		var route := p.distance_to(goal)
+		if route < .09 or _hit(first.grow(.38),p,goal) != null:
+			continue
+		var cost := route + pos.distance_to(goal)
+		if _hit(first.grow(.38),goal,pos) != null:
+			cost += 3.
+		if cost < best:
+			best = cost
+			dir = p.direction_to(goal)
+	return dir
+
+
+func _enemy(u: Dictionary, dt: float) -> void:
+	u.flash = maxf(0,u.flash-dt)
+	u.wait -= dt
+	var dist := pos.distance_to(u.pos)
+	if dist > 10. and u.hp == u.max:
+		var goal: Vector2 = u.home+Vector2.from_angle(elapsed*.38+u.id)*1.95
+		u.face = u.pos.direction_to(goal)
+		u.pos = u.pos.move_toward(goal,.83*dt)
+		u.stride += dt*3.
+		return
+	var reach := 2.3 if u.heavy else 1.55
+	if u.wind > 0:
+		u.wind -= dt
+		if u.wind <= 0:
+			if dist < reach and dash <= 0 and _distance(pos,pos.direction_to(u.pos),dist) >= dist-.01:
+				var damage := 36. if u.heavy else 14.
+				hp = maxf(0,hp-maxf(0,damage-shield))
+				shield = maxf(0,shield-damage)
+				hurt = 2.8
+				events.append(["hurt",pos])
+			u.wait = 1.1
+		return
+	u.face = u.pos.direction_to(pos)
+	if dist < reach-.35 and u.wait <= 0:
+		u.wind = .85 if u.heavy else .45
+		return
+	var step := _pursue(u.pos)*float(u.speed) if dist > 1. else Vector2.ZERO
+	for other in units:
+		if other.id != u.id:
+			var gap: Vector2 = u.pos-other.pos
+			step += gap.normalized()*maxf(0.,1.05-gap.length())*4.
+	var next := _move(u.pos,step*dt)
+	u.stride += next.distance_to(u.pos)*4.
+	u.pos = next
+
+
+func tick(dt: float, move: Vector2, aim: Vector2, fire: bool) -> void:
+	if result != "":
+		return
+	elapsed += dt
+	cooldown -= dt
+	dash_cd = maxf(0,dash_cd-dt)
+	grenade_cd = maxf(0,grenade_cd-dt)
+	dash = maxf(0,dash-dt)
+	hurt = maxf(0,hurt-dt)
+	if hurt <= 0:
+		shield = minf(60,shield+dt*9.)
+	if loading > 0:
+		loading = maxf(0,loading-dt)
+		if loading <= 0:
+			magazine[weapon] = CLIPS[weapon]
+	message_time -= dt
+	velocity = drift*15. if dash > 0 else move.limit_length()*4.6
+	var next := _move(pos,velocity*dt)
+	traveled += next.distance_to(pos)
+	pos = next
+	_stream()
+	nearby = {}
+	for entry in regions.values():
+		if pos.distance_to(entry.pos) < 3.:
+			nearby = entry
+			break
+	if aim == Vector2.ZERO and fire:
+		aim = nearest()
+	if aim != Vector2.ZERO:
+		face = aim.normalized()
+	elif move.length() > .1:
+		face = move.normalized()
+	if fire and cooldown <= 0 and loading <= 0:
+		_shoot()
+	for unit in units:
+		_enemy(unit,dt)
+	if hp <= 0:
+		result = "down"
+
+
+func _hit(rect: Rect2, from: Vector2, to: Vector2):
+	var hull := AABB(Vector3(rect.position.x,rect.position.y,-1),Vector3(rect.size.x,rect.size.y,2))
+	var point = hull.intersects_segment(Vector3(from.x,from.y,0),Vector3(to.x,to.y,0))
+	return Vector2(point.x,point.y) if point != null else null

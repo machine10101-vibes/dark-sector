@@ -15,6 +15,7 @@ func _ready() -> void:
 	menu.preview_sound.connect(func(kind: String): tones.play(kind,0.,-5.))
 	menu.start_game.connect(_on_start)
 	menu.start_duel.connect(start_duel)
+	menu.planetfall.connect(func(): approach_planet(""))
 	menu.trial.connect(start_trial)
 	menu.start_gauntlet.connect(start_gauntlet)
 	menu.continue_game.connect(_on_continue)
@@ -164,3 +165,65 @@ func show_menu() -> void:
 	else:
 		menu.show_root()
 	menu.show()
+
+
+var expedition: CanvasLayer
+
+
+func approach_planet(id: String) -> void:
+	if is_instance_valid(expedition):
+		return
+	var sim := Game.sim
+	var practice := id.is_empty()
+	if practice:
+		if Game.mode != "menu":
+			return
+		menu.hide()
+	else:
+		if Game.mode != "sector" or Game.duel or Game.paused or sim == null or not sim.player.alive:
+			return
+		var body = sim.planet(id)
+		if body == null or not body.has("radius_km"):
+			return
+		if Game.combat or sim.hail_open or sim.gather.active or sim.player.get("hurt_cd",0.) > 0:
+			sim.say("Leave combat, hails or mining before deploying your shuttle.")
+			return
+		if not preload("res://surface/sortie.gd").in_range(sim,body):
+			sim.focus = {"kind":"planet","id":id,"name":body.name,"pos":body.pos,"radius":body.radius}
+			HelmAssist.set_course(sim)
+			sim.say("Reopen Dossier on approach to land on %s." % body.name)
+			return
+		sim.helm.course = {}
+		sim.helm.cruise = false
+		sim.player.vel = Vector2.ZERO
+		Game.orders.clear()
+		for key in Game.helm:
+			Game.helm[key] = false if key == "fire" else 0.
+		sector.hide()
+		hud.hide()
+	Game.mode = "surface"
+	expedition = preload("res://surface/expedition.gd").new()
+	add_child(expedition)
+	expedition.finished.connect(_leave_surface)
+	expedition.open(id,tones)
+
+
+func _leave_surface() -> void:
+	var mission = expedition
+	expedition = null
+	mission.queue_free()
+	if mission.practice:
+		Game.mode = "menu"
+		menu.show_root()
+		menu.show()
+		return
+	Game.mode = "sector"
+	sector.show()
+	hud.show()
+	if mission.run != null and mission.run.result == "orbit":
+		var result: String = mission.run.settle(Game.sim)
+		if result in ["full","empty"]:
+			Game.sim.say("Survey logged. No room or no seam left for the remaining samples.")
+		var saved := Game.write_save()
+		if saved != "Log written.":
+			Game.sim.say(saved)

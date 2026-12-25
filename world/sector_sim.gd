@@ -615,7 +615,7 @@ func _inspect_line(hit: Dictionary) -> String:
 			return "%s. %s.%s Right-click to cut." % [node.name, PlasmaHarvest.load_line(self, node), grade]
 		"planet":
 			var sealed := "dossier sealed" if dossier_complete(str(hit.id)) else "dossier open"
-			return "%s. %s. Right-click to send a craft." % [hit.name, sealed]
+			return "%s. %s. Open Dossier to land." % [hit.name, sealed]
 		"wreck":
 			var rights := "spent" if bool(hit.get("stripped", false)) else "open"
 			return "%s. Wreck rights %s. Right-click to send a tender." % [hit.name, rights]
@@ -700,7 +700,7 @@ func _pay_stipend(planet_id: String) -> void:
 	say("%s dossier sealed. The Latch posts 15 scrip." % name)
 
 
-func try_extract(planet_id: String) -> String:
+func try_extract(planet_id: String, limit := 2) -> String:
 	var body = planet(planet_id)
 	if body == null:
 		return "missing"
@@ -713,7 +713,7 @@ func try_extract(planet_id: String) -> String:
 	var res: Dictionary = body.resource
 	_add_cargo(str(res.id), 1)
 	var took := 1
-	if int(deposits[planet_id]) >= 4 and Fit.cargo_used(player) < int(stats.cargo_cap):
+	if limit > 1 and int(deposits[planet_id]) >= 4 and Fit.cargo_used(player) < int(stats.cargo_cap):
 		deposits[planet_id] = int(deposits[planet_id]) - 1
 		_add_cargo(str(res.id), 1)
 		took = 2

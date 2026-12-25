@@ -602,6 +602,10 @@ func _build_panel() -> void:
 	panel.add_child(ship_log)
 	ship_log.hide()
 	ship_log.close_requested.connect(_close_panel)
+	ship_log.land_requested.connect(func(id: String):
+		_close_panel()
+		get_parent().approach_planet(id)
+	)
 	panel.add_child(fleet_bay)
 	fleet_bay.hide()
 	fleet_bay.close_requested.connect(_close_panel)
@@ -979,7 +983,7 @@ func _cursor_line(sim, hit: Dictionary) -> String:
 				return "Cursor: %s" % hit.name
 			return "Cursor: %s ×%d — right-click to cut" % [node.name, PlasmaHarvest.remaining(node)]
 		"planet":
-			return "Cursor: %s — right-click to send a craft" % hit.name
+			return "Cursor: %s — Dossier [I] to land" % hit.name
 		"wreck":
 			return "Cursor: %s — right-click to strip" % hit.name
 		"actor":
