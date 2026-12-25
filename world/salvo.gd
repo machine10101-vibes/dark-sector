@@ -235,6 +235,14 @@ func incoming(sim, actor: Dictionary) -> void:
 	if _enemy_cd > 0.0:
 		return
 	_enemy_cd = 9.0
+	if actor.has("plating"):
+		# Paired torpedoes fly separate curves. Blind the launcher or
+		# time a flak cone after the pair converges.
+		for side in [-1.,1.]:
+			launch_seeker(sim,actor,"keel",{"kind":"torpedo","fan":side*.59,"speed":182.,"damage":10.})
+		_notify("TWIN TORPEDOES   /   FLAK",1.05)
+		sim.sfx("incoming")
+		return
 	var volley := _launch("starfall", actor, sim.player.pos, true)
 	_notify("INCOMING MISSILES", volley.duration + 5 * STAGGER)
 	sim.sfx("incoming")

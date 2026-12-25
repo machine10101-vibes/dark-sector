@@ -2,6 +2,17 @@
 
 Third-person 3D spaceflight in Ashen Reach. The online game opens on the landing page, then email and password, then the motherships saved on that account, then **World 1**. Open **Fleet register** from the landing page for annotated three-quarter portraits and overhead views of all eighteen vessel types. Use **Next hull** under Local Traffic to inspect both Vellum cutters and all three Red Keel skiffs.
 
+## Proving range
+
+Choose **Proving range** on the title screen. Select a target, then drag the ship to orbit and the outer dial to change the firing bearing. Zoom with the wheel or the plus and minus buttons. Use **P** to toggle the probe. The preview uses a four-face armor model with three internal hit zones. The first system in the shot path takes the hit. A stopped shot transfers 30% hull damage in a trial.
+
+* **Loadout** cycles the Kestrel's loaner guns. **Armor** and **Livery** change the opposing ship. Bulwark trades thrust for armor. Runner makes the opposite trade.
+* **Test shot** predicts one direct hit on an intact target. Arc assumes full charge. **Launch trial** carries the setup into a moving fight. Range, splash, changing bearings, ion discharge and breaches can change the result.
+* Destroy sensors to interrupt new missile locks. Hit the drive to cut maneuver thrust or hit the core to slow battery fire. A pair of torpedoes already in flight still needs a counter. Aim flak across their approach or press **6** twice as the tracks converge.
+* The five diamonds reward penetrating the armor, disabling your chosen system, shooting down two missiles with flak, winning, and winning with at least half your hull. Use **Refit** after the fight to adjust the same setup. Trial equipment and damage never enter the campaign log.
+
+In flight, **P** or **Hold → Deck camera** follows the ship up close. Press **P** again or use **Instruments** to return. The forward battery deploys in combat and retracts between engagements.
+
 ## Online
 
 The account server is `server/index.js`. It needs `DATABASE_URL` and listens on `0.0.0.0:$PORT`. The live database is the Dark Sector Supabase project. On an IPv4 host, use the session pooler URL and keep the password out of the repo.

@@ -25,6 +25,7 @@ var hangar_rows: Dictionary:
 var bay_preview: BayPreview
 var install_button: Button
 var bay_detail: Label
+var return_view := ThemeKit.button("Instruments   [P]")
 var hold_button: Button
 var claim_box: VBoxContainer
 var claim_status: Label
@@ -96,6 +97,9 @@ func _ready() -> void:
 	hold_button = ThemeKit.button("Hold")
 	hold_button.pressed.connect(_toggle_pause)
 	root.add_child(hold_button)
+	add_child(return_view)
+	return_view.hide()
+	return_view.pressed.connect(_toggle_deck)
 	full_button = ThemeKit.button("Full screen")
 	full_button.pressed.connect(_toggle_fullscreen)
 	root.add_child(full_button)
@@ -150,6 +154,8 @@ func _fit() -> void:
 	combat_button.visible = not Game.duel
 	combat_button.text = "Helm  [C]" if Game.combat else "Combat  [C]"
 	var scale := minf(2.45, ScreenKit.view_per_window()) if ScreenKit.wants_touch() else 1.0
+	return_view.size = Vector2(154,42) * scale
+	return_view.position = Vector2(screen.x-return_view.size.x-12.,12.)
 	var right := screen.x - 16.0
 	for button in [hold_button, full_button, combat_button]:
 		button.add_theme_font_size_override("font_size", roundi(14 * scale))
@@ -169,7 +175,10 @@ func _fit() -> void:
 		touch_pad.visible = show_touch
 		if show_touch and cluster != null:
 			var floor_y := (battle.radar.y + (63 if battle.tall else -60)) * battle.unit
-			touch_pad.fit(screen, floor_y if Game.combat else cluster.position.y, Game.combat)
+			if return_view.visible:
+				touch_pad.fit(screen,screen.y,true)
+			else:
+				touch_pad.fit(screen, floor_y if Game.combat else cluster.position.y, Game.combat)
 		elif not show_touch:
 			touch_pad.clear_helm()
 	if options_box != null:
@@ -251,7 +260,12 @@ func _build_results() -> void:
 	results.retry.pressed.connect(get_parent().restart_fight)
 	results.leave.pressed.connect(_menu)
 	results.switch_mode.pressed.connect(func():
-		if Game.sim.gauntlet.is_empty():
+		if not Game.sim.trial.is_empty():
+			var settings: Dictionary = Game.sim.trial
+			_menu()
+			get_parent().menu.open_lab()
+			get_parent().menu.lab.restore(settings)
+		elif Game.sim.gauntlet.is_empty():
 			get_parent().start_gauntlet(str(Game.sim.player.class_id))
 		else:
 			get_parent().start_duel()
@@ -310,6 +324,8 @@ func _process(_delta: float) -> void:
 	if Game.mode != "sector" or Game.sim == null:
 		return
 	var ended := _duel_ended()
+	if return_view.visible and (ended or Game.paused or not Game.sim.player.alive or Game.sim.hail_open or panel.visible or options_box.visible):
+		_toggle_deck()
 	if not Game.duel:
 		var clear := not _touch_sheet()
 		for control in [hold_button, full_button, combat_button]:
@@ -418,6 +434,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	var key: Key = (event as InputEventKey).keycode
 	if results.visible or finish_at >= 0:
+		get_viewport().set_input_as_handled()
+		return
+	if key == KEY_P or (key == KEY_ESCAPE and return_view.visible):
+		if not Game.paused and not Game.sim.hail_open and not panel.visible and not options_box.visible:
+			_toggle_deck()
 		get_viewport().set_input_as_handled()
 		return
 	if key == KEY_ESCAPE:
@@ -590,6 +611,21 @@ func _build_panel() -> void:
 	_build_claim_box(inner)
 
 
+func _toggle_deck() -> void:
+	var world = get_parent().sector
+	world.cam.deck = not world.cam.deck
+	world.cam.battle_span = 0.
+	world.cam.follow(Game.sim.player,Game.zoom,0.)
+	return_view.visible = world.cam.deck
+	root.visible = not world.cam.deck
+	if world.cam.deck:
+		touch_pad.reparent(self,false)
+	else:
+		touch_pad.reparent(root,false)
+	touch_pad.clear_helm()
+	_fit()
+
+
 func _build_pause() -> void:
 	pause_box = _center_card("Paused")
 	pause_box.visible = false
@@ -606,6 +642,12 @@ func _build_pause() -> void:
 	menu.pressed.connect(_menu)
 	var box := pause_box.get_child(0)
 	box.add_child(resume)
+	var deck := ThemeKit.button("Deck camera   [P]")
+	deck.pressed.connect(func():
+		_toggle_pause()
+		_toggle_deck()
+	)
+	box.add_child(deck)
 	box.add_child(save)
 	box.add_child(load)
 	box.add_child(full)
@@ -1262,6 +1304,11 @@ func _claim_act(action: String) -> void:
 
 
 func reset_overlays() -> void:
+	if touch_pad.get_parent() != root:
+		touch_pad.reparent(root,false)
+	root.show()
+	return_view.hide()
+	battle.director.blocked = false
 	results.hide()
 	hold_button.show()
 	finish_at = -1

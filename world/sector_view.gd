@@ -94,7 +94,17 @@ func _process(delta: float) -> void:
 		Game.sim.tick(delta, cmd)
 	if not finished:
 		cam.follow(Game.sim.player, Game.zoom, delta)
+	stage.battery_active = Game.combat and director.weapon in ["arc","pivot","flak"]
+	stage.battery_charge = director.charge
+	stage.battery_aim = INF
+	if Game.combat and director.aim.is_finite() and not director.blocked:
+		var point := cam.pick(director.aim,[])
+		if point.length() < cam.far:
+			stage.battery_aim = Game.sim.player.pos.angle_to_point(point)
+	elif Game.sim.focus.get("kind") == "actor":
+		stage.battery_aim = Game.sim.player.pos.angle_to_point(Game.sim.focus.pos)
 	stage.sync(Game.sim, cam)
+	director.visible = not cam.deck
 	director.queue_redraw()
 	effects.sync(Game.sim, cam, stage.fleet, stage.fields)
 	queue_redraw()
@@ -211,7 +221,7 @@ func _cmd() -> Dictionary:
 
 
 func _draw() -> void:
-	if Game.sim == null or stage == null or Game.mode != "sector":
+	if Game.sim == null or stage == null or Game.mode != "sector" or cam.deck:
 		return
 	var sim = Game.sim
 	if Game.combat:

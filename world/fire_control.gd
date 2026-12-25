@@ -4,6 +4,8 @@ extends Node2D
 ## to a mesh's bounding sphere: it must be possible to lead a moving target.
 const Eye := preload("res://world/flight_camera.gd")
 const WEAPONS := ["pivot", "broadside", "starfall", "arc", "seeker", "flak"]
+const GROUPS := {"pivot":"Main battery","broadside":"Broadside","starfall":"Starfall","arc":"Arc lance","seeker":"Seeker","flak":"Point defense"}
+var group_time := 0.
 const COLORS := [Color("81eaff"), Color("65f3f8"), Color("d2a4ff"), Color("ffb678"), Color("ff8fb0"), Color("ffe08a")]
 const CHARGE_TIME := 1.15
 var cam: Eye
@@ -18,6 +20,7 @@ var command_bounds := Rect2()
 
 
 func cancel() -> void:
+	group_time = 0.
 	orders.clear()
 	pointer = -2
 	charge = 0
@@ -40,6 +43,7 @@ func select(action: String) -> void:
 		pointer = -2
 		charge = 0
 		weapon = action
+		group_time = 1.
 		aim = Vector2.INF
 	elif action == "lock":
 		Game.sim.cycle_target()
@@ -111,6 +115,7 @@ func _submit() -> void:
 
 
 func take_orders(delta: float) -> Dictionary:
+	group_time = maxf(0.,group_time-delta)
 	if not blocked and pointer != -2:
 		if weapon == "pivot":
 			_submit()

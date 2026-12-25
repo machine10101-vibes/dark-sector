@@ -7,6 +7,7 @@ const CRUISE_HEIGHT := 920.0
 const BACK := 0.62
 const PITCH := 0.74
 const CHASE_PITCH := 0.36
+var deck := false
 var mode := "orbit"
 var yaw := 0.0
 var pitch := PITCH
@@ -30,6 +31,7 @@ static func world(pos: Vector2, height := 0.0) -> Vector3:
 
 
 func reset(ship: Dictionary) -> void:
+	deck = false
 	battle_span = 0.0
 	mode = "orbit"
 	yaw = 0
@@ -80,6 +82,14 @@ func follow(ship: Dictionary, zoom: float, delta: float) -> void:
 
 
 func _aim(ship: Dictionary, zoom: float, delta: float) -> void:
+	if deck:
+		var aspect := get_viewport().get_visible_rect().size.aspect()
+		var angle := -float(ship.rot) - 2.21
+		var at := world(ship.pos,4.) + world(Vector2.from_angle(ship.rot) * 10.)
+		var distance := 111. / (minf(aspect,1.) * clampf(zoom,.72,1.15))
+		var offset := Vector3(sin(angle),.97,cos(angle)).normalized()
+		look_at_from_position(at+offset*distance,at,Vector3.UP)
+		return
 	if Game.combat:
 		_frame_battle(ship, zoom, delta)
 		return

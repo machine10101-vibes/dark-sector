@@ -2,6 +2,8 @@ extends CanvasLayer
 
 signal start_game(class_id: String)
 signal start_duel
+signal trial(settings: Dictionary)
+var lab: Control
 signal start_gauntlet(class_id: String)
 signal continue_game
 signal enter_world(payload: Dictionary)
@@ -111,6 +113,9 @@ func _ready() -> void:
 	var duel := ThemeKit.button("Quick duel")
 	duel.pressed.connect(func(): start_duel.emit())
 	_navigation(duel, "duel")
+	var proving := ThemeKit.button("Proving range")
+	proving.pressed.connect(open_lab)
+	_navigation(proving, "range")
 	var gauntlet := ThemeKit.button("Gauntlet")
 	gauntlet.tooltip_text = "Five Red Keel waves with a full wing. Flies the keel shown on the right."
 	gauntlet.pressed.connect(func(): start_gauntlet.emit(stage.featured))
@@ -320,6 +325,26 @@ func _hide_pages() -> void:
 	worlds_box.hide()
 	register.hide()
 	chart.hide()
+
+
+func open_lab() -> void:
+	_hide_pages()
+	_stage_live(false)
+	full_button.hide()
+	lab = preload("res://ui/proving_range.gd").new()
+	lab.back.connect(close_lab)
+	lab.sortie.connect(func(settings):
+		close_lab()
+		trial.emit(settings)
+	)
+	root.add_child(lab)
+
+
+func close_lab() -> void:
+	lab.queue_free()
+	lab = null
+	full_button.show()
+	_show_root()
 
 
 func _show_root() -> void:
@@ -868,6 +893,7 @@ class NavGlyph extends Control:
 		var tag := ""
 		match symbol:
 			"launch": tag = "ONLINE"
+			"range": tag = "LAB"
 			"duel": tag = "1 VS 1"
 			"wing": tag = "%d WAVES" % Gauntlet.WAVES.size()
 		if not tag.is_empty():
@@ -888,6 +914,9 @@ class NavGlyph extends Control:
 		match symbol:
 			"launch","depart":
 				draw_polyline(PackedVector2Array([Vector2(-10, 9), Vector2(0, -10), Vector2(10, 9), Vector2(0, 4), Vector2(-10, 9)]), col, 2, true)
+			"range":
+				for i in 3:
+					draw_polyline(PackedVector2Array([Vector2(-10,i*6-9),Vector2(0,i*6-3),Vector2(10,i*6-9)]),col,1.7,true)
 			"duel":
 				draw_arc(Vector2.ZERO, 8, 0, TAU, 32, col, 1.7, true)
 				for axis in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:

@@ -144,6 +144,27 @@ func _draw() -> void:
 			_text(Vector2(28, target_box.end.y - 10), note, WARN if exposed else MUTED, 13)
 	else:
 		_text(Vector2(24, 32), "NO LOCK", MUTED)
+	if mark.has("trauma") and not mark.trauma.is_empty():
+		var y := 124. if mark.get("breach","") != "" else 102.
+		var x := 14.
+		for key in SectorSim.Penetration.LIMIT:
+			if not mark.trauma.has(key):
+				continue
+			var fraction: float = 1. - float(mark.trauma[key]) / SectorSim.Penetration.LIMIT[key]
+			var ink := WARN if fraction > 0. else Color("ff8268")
+			if tall:
+				var label := str(key).to_upper() + ("  %d%%" % ceili(fraction*100.) if fraction > 0. else "  OFFLINE")
+				_glass(Rect2(x,105,147,22),ink)
+				_text(Vector2(x+8,121),label,ink,13)
+				x += 155.
+				continue
+			_glass(Rect2(14,y-10,234,26),ink)
+			_text(Vector2(26,y+8),str(key).to_upper(),ink,14)
+			if fraction > 0.:
+				_gauge(Vector2(114,y),120,fraction,ink)
+			else:
+				_text(Vector2(161,y+8),"OFFLINE",ink,14)
+			y += 30
 	var warning: Dictionary = sim.salvo.next_volley()
 	var message := ""
 	if not warning.is_empty():
@@ -152,8 +173,21 @@ func _draw() -> void:
 		message = sim.salvo.notice
 	elif hull < 0.25:
 		message = "Warning  /  hull critical"
+	elif director.group_time > 0.:
+		message = "Group %d   /   %s" % [director.WEAPONS.find(director.weapon)+1, director.GROUPS[director.weapon]]
 	elif Game.duel and sim.gauntlet.is_empty() and sim.time < 1.8 and sim.salvo.active.is_empty():
 		message = "Select a weapon, then tap to fire" if touch else "Select a weapon, then click to fire"
+	if not sim.trial.is_empty():
+		var marks: Array = sim.trial_marks()
+		var mid := Vector2(viewport.x-82. if tall else viewport.x*.5,86 if tall else 29)
+		if not tall and viewport.x < 1060:
+			mid.x -= 60.
+		for i in marks.size():
+			var c := mid + Vector2((i-2)*20,0)
+			var gem := PackedVector2Array([c+Vector2.UP*6,c+Vector2.RIGHT*6,c+Vector2.DOWN*6,c+Vector2.LEFT*6])
+			draw_colored_polygon(gem, WARN if marks[i] else Color("102638"))
+			gem.append(gem[0])
+			draw_polyline(gem, WARN if marks[i] else MUTED,1.,true)
 	if message != "":
 		var notice := Vector2(viewport.x * 0.5, 144 if tall else 78)
 		if tall and not sim.gauntlet.is_empty():

@@ -1,7 +1,9 @@
 class_name SectorSim
 extends RefCounted
 
-const ARMOR_FACES := ["FRONT", "STARBOARD", "AFT", "PORT"]
+const Penetration := preload("res://world/penetration.gd")
+const ARMOR_FACES := Penetration.FACE
+var trial := {}
 const BREACH_MULTIPLIER := 1.2
 const DISCHARGE_DAMAGE := 10.
 const LATCH_RADIUS := 110.0
@@ -563,6 +565,7 @@ func _live_mark(mark: Dictionary) -> Dictionary:
 				next.max_screen = float(actor.get("max_screen", 0.0))
 				next.ion = float(actor.get("ion", 0.0))
 				next.primed = primed(actor)
+				next.trauma = actor.get("trauma",{})
 				next.exposed = exposed(actor, player.pos - actor.pos) and next.screen <= 0.
 				next.breach = actor.get("breach", "") if actor.hp <= actor.max_hp * .7 else ""
 				next.vel = actor.vel
@@ -1049,6 +1052,14 @@ func damage_unit(unit: Dictionary, amount: float, attacker: String, style: Strin
 	var face := armor_face(unit, incoming)
 	var report := ""
 	if attacker == player.agent_id and style != "scrape" and unit.get("controller") == "npc":
+		# Armor mitigation is confined to trials. Quick Duel ships still
+		# take their established hull damage, with vulnerable subsystems.
+		if not incoming.is_zero_approx() and unit.get("team") == "red_keel" and unit.get("ai", {}).get("duel",false):
+			var shot := Penetration.hit(unit, incoming.angle()-unit.rot, style, amount)
+			if unit.has("plating"):
+				amount = shot.hull
+			if shot.module > 0. or unit.has("plating"):
+				report = shot.report
 		if exposed(unit, incoming):
 			amount *= BREACH_MULTIPLIER
 			report = face + " CRITICAL"
@@ -1602,7 +1613,8 @@ func play_world_event(row: Dictionary) -> void:
 
 
 func _step_npc(actor: Dictionary, dt: float) -> void:
-	actor.fire_cd = maxf(0.0, float(actor.fire_cd) - dt)
+	var rate := .5 if Penetration.disabled(actor,"Core") else 1.
+	actor.fire_cd = maxf(0.0, float(actor.fire_cd) - dt * rate)
 	actor.hurt_cd = maxf(0.0, float(actor.hurt_cd) - dt)
 	if not bool(actor.alive):
 		return
@@ -1655,7 +1667,7 @@ func _step_npc(actor: Dictionary, dt: float) -> void:
 			try_fire(actor, gun)
 		# Like the captain's launchers, missiles can fire across the beam
 		# while the bow gun is turning away to open distance.
-		if dist < Salvo.RANGE and not holding:
+		if dist < Salvo.RANGE and not holding and not Penetration.disabled(actor,"Sensors"):
 			salvo.incoming(self, actor)
 		if duel:
 			_fly_duel(actor, stats, dt)
@@ -1668,17 +1680,30 @@ func _step_npc(actor: Dictionary, dt: float) -> void:
 	_fly_ship(actor, dest, dt, target != null)
 
 
+# Five independent range objectives. The final two require a win.
+func trial_marks() -> Array:
+	if trial.is_empty():
+		return []
+	var rival: Dictionary = actors[0]
+	var won: bool = player.alive and not rival.alive
+	return [not rival.get("trauma",{}).is_empty(), Penetration.disabled(rival,trial.aim),
+		salvo.flak_kills >= 2, won, won and player.hp >= player.max_hp * .5]
+
+
 func _fly_duel(ship: Dictionary, stats: Dictionary, dt: float) -> void:
 	# Decouple the bow from the drive: weave through a broadside, then slow
 	# at each reversal, giving the captain a window to place a volley.
 	var offset: Vector2 = player.pos - ship.pos
 	var dist := offset.length()
 	var radial := offset.normalized()
+	var drive := Penetration.speed(ship.get("plating","Stock"))
+	if Penetration.disabled(ship,"Drive"):
+		drive *= .5
 	var weave := 42.0 * cos(time * 0.68)
 	var close := clampf((dist - 210.0) * 0.96, -68.0, 160.0)
 	var wanted: Vector2 = player.vel + radial * close + radial.orthogonal() * weave
 	var speed_limit := float(stats.vmax) + 80.0 * smoothstep(260.0, 500.0, dist)
-	ship.vel = ship.vel.move_toward(wanted.limit_length(speed_limit), float(stats.accel) * dt)
+	ship.vel = ship.vel.move_toward(wanted.limit_length(speed_limit) * drive, float(stats.accel) * dt * drive)
 	var lead: Vector2 = offset + (player.vel - ship.vel) * minf(dist / float(stats.gun.speed), 0.5)
 	var angle := wrapf(lead.angle() - float(ship.rot), -PI, PI)
 	var yaw := _helm(ship, stats, angle / (stats.turn * 0.24), dt)

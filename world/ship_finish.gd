@@ -8,16 +8,19 @@ var finishes := {}
 var flares := {}
 
 
-func plate(obj: MeshInstance3D, tint := ICE, density := 1.0) -> void:
+func plate(obj: MeshInstance3D, tint := ICE, density := 1.0, livery := false) -> void:
 	for i in obj.mesh.get_surface_count():
 		var coat := obj.mesh.surface_get_material(i) as StandardMaterial3D
 		if coat == null or coat.emission_enabled or coat.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
 			continue
-		var key := [coat, tint, density]
+		var key := [coat, tint, density, livery]
 		if not finishes.has(key):
 			var mat := ShaderMaterial.new()
 			mat.shader = preload("res://world/armor.gdshader")
-			mat.set_shader_parameter("paint", coat.albedo_color)
+			var paint := coat.albedo_color
+			if livery and coat.resource_name != "Polarised glass" and paint.v > .29:
+				paint = paint.lerp(tint * paint.v, .68)
+			mat.set_shader_parameter("paint", paint)
 			mat.set_shader_parameter("metal", coat.metallic)
 			mat.set_shader_parameter("glass", coat.resource_name == "Polarised glass")
 			mat.set_shader_parameter("trim", tint)

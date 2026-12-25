@@ -57,7 +57,11 @@ func present(sim, elapsed: float) -> void:
 	title.text = "VICTORY" if won else "HULL LOST"
 	switch_mode.text = "Gauntlet" if duel else "Quick duel"
 	if duel:
-		note.text = "Violet Fang destroyed" if won else "Defeated by Violet Fang"
+		var rival := str(sim.actors[0].name)
+		if not sim.trial.is_empty():
+			switch_mode.text = "Refit"
+			mode = "PROVING RANGE    /    %d OF 5 MARKS" % sim.trial_marks().count(true)
+		note.text = rival + " destroyed" if won else "Defeated by " + rival
 	else:
 		var home := 0
 		for item in sim.craft:

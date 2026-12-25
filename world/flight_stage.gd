@@ -1,6 +1,10 @@
 extends Node3D
 
 ## Real geometry in metres. The simulation still owns motion, inventory and damage.
+const DeckGun := preload("res://world/deck_gun.gd")
+var battery_active := false
+var battery_aim := INF
+var battery_charge := 0.
 const Eye := preload("res://world/flight_camera.gd")
 const LATCH_SCALE := 3.25
 const LATCH_Y := -36.0
@@ -506,8 +510,15 @@ func _ship(key: String, hull: String, unit: Dictionary, shapes: Array, wreck := 
 			fleet[key].obj.queue_free()
 		var ship := _instance(self, model(hull))
 		var trim := Color("ff6650") if unit.get("team") == "red_keel" else finish.ICE
+		var battery: DeckGun
 		if not wreck:
-			finish.plate(ship, trim, 1.0 if Silhouette.SPINES.has(hull) else 1.75)
+			if unit.has("paint"):
+				trim = SectorSim.Penetration.LIVERY[unit.paint]
+			finish.plate(ship, trim, 1.0 if Silhouette.SPINES.has(hull) else 1.75, unit.has("paint"))
+			if DeckGun.MOUNTS.has(hull) and (is_same(unit,Game.sim.player) or unit.get("ai",{}).get("duel",false)):
+				battery = DeckGun.new()
+				ship.add_child(battery)
+				battery.build(hull,trim)
 		for shape in shapes:
 			var part := _instance(ship, model(Silhouette.fitting_id(hull, shape)))
 			finish.plate(part, finish.AMBER if shape in ["coil", "lance", "sponson"] else trim, 1.6)
@@ -543,7 +554,7 @@ func _ship(key: String, hull: String, unit: Dictionary, shapes: Array, wreck := 
 		var sparks := _spark_points(ship)
 		var halo := _boss_halo(ship)
 		fleet[key] = {
-			"obj": ship, "hull": hull, "shapes": shapes, "jets": jets, "flash": flash,
+			"battery": battery, "obj": ship, "hull": hull, "shapes": shapes, "jets": jets, "flash": flash,
 			"wear": wear, "lights": lights, "sparks": sparks, "halo": halo, "glows": glows,
 			"flash_mat": flash_mat, "screen": null, "breaches": [],
 		}
@@ -572,6 +583,10 @@ func _ship(key: String, hull: String, unit: Dictionary, shapes: Array, wreck := 
 	var flare := float(unit.get("flash", 0.0))
 	var phase := float(absi(str(unit.get("agent_id", key)).hash()) % 628) * 0.01
 	var clock := float(Game.sim.time)
+	if entry.battery != null:
+		var captain: bool = is_same(unit,Game.sim.player)
+		var aiming := battery_aim if captain and is_finite(battery_aim) else facing
+		entry.battery.sync(unit,clock,battery_active if captain else true,aiming,battery_charge if captain else 0.)
 	flash.visible = flare > 0.05 and not wreck
 	if flash.visible:
 		var aim := Vector2.from_angle(bearing - facing) * float(unit.get("muzzle", 28.0))
