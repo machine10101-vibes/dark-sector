@@ -446,8 +446,9 @@ func _radar(center: Vector2, radius: float) -> void:
 
 
 func _tracking(x: float, width: float) -> void:
-	_section(x, width, "COMPASS   [M]", "%d m" % int(sensor))
-	slots.append({"rect": Rect2(x, 6, width, 27), "action": "compass", "id": ""})
+	draw_rect(Rect2(x - 12, 12, 1, size.y - 24), RULE)
+	_chip(Rect2(x, 5, width - 154, 27), "Compass" if touch else "Compass   [M]", "compass")
+	_text(x + width - 144, 24, "%d m" % int(sensor), MUTED, 13, 144, HORIZONTAL_ALIGNMENT_CENTER)
 	_radar(Vector2(x + width - 72, 106), 64)
 	width -= 154
 	if solution.is_empty():
