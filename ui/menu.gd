@@ -3,6 +3,7 @@ extends CanvasLayer
 signal start_game(class_id: String)
 signal preview_sound(kind: String)
 signal start_duel
+signal planetfall
 signal trial(settings: Dictionary)
 var lab: Control
 signal start_gauntlet(class_id: String)
@@ -114,6 +115,10 @@ func _ready() -> void:
 	continue_button.visible = false
 	continue_button.pressed.connect(func(): continue_game.emit())
 	_navigation(continue_button, "log")
+	var surface := ThemeKit.button("Planetfall")
+	surface.tooltip_text = "Free exploration on foot. Practice without changing your campaign."
+	surface.pressed.connect(func(): planetfall.emit())
+	_navigation(surface, "planet")
 	var duel := ThemeKit.button("Quick duel")
 	duel.pressed.connect(func(): start_duel.emit())
 	_navigation(duel, "duel")
@@ -952,6 +957,7 @@ class NavGlyph extends Control:
 		match symbol:
 			"launch": tag = "ONLINE"
 			"range": tag = "LAB"
+			"planet": tag = "EXPLORE"
 			"duel": tag = "1 VS 1"
 			"wing": tag = "%d WAVES" % Gauntlet.WAVES.size()
 		if not tag.is_empty():
@@ -972,6 +978,9 @@ class NavGlyph extends Control:
 		match symbol:
 			"launch","depart":
 				draw_polyline(PackedVector2Array([Vector2(-10, 9), Vector2(0, -10), Vector2(10, 9), Vector2(0, 4), Vector2(-10, 9)]), col, 2, true)
+			"planet":
+				draw_circle(Vector2.ZERO,9,col,false,1.6,true)
+				draw_line(Vector2(-14,5),Vector2(14,-5),col,2,true)
 			"range":
 				for i in 3:
 					draw_polyline(PackedVector2Array([Vector2(-10,i*6-9),Vector2(0,i*6-3),Vector2(10,i*6-9)]),col,1.7,true)

@@ -1,0 +1,267 @@
+extends Node3D
+const Parts := preload("res://surface/parts.gd")
+const Suit := preload("res://surface/suit.gd")
+const IRON := "383748"
+const DARK := "17172a"
+const SEAM := "706475"
+const AMBER := "ff863200"
+const COLD := "62dcff00"
+const PALETTE := {
+	"cinder":["844f41","ff4826","ed7542","80caff","ce542a"],
+	"mire":["40584c","5affe3","95e684","ffd385","2d7e73"],
+	"vellum":["b6ccdb","499afa","bdfaff","cf87ff","d79c4c"]
+}
+var rng := RandomNumberGenerator.new()
+var pilot := Suit.new()
+var actors := {}
+var palette: Array
+var plumes := []
+var flash := OmniLight3D.new()
+var blast := OmniLight3D.new()
+var effects := []
+var terrain := preload("res://surface/biosphere.gd").new()
+var pad := Node3D.new()
+var crates := []
+var yaw := 0.
+var distance := 1.
+var stride := 0.
+var shake := 0.
+var env := Environment.new()
+
+
+func _lamp(p: Vector3, ink: String, power: float, radius: float) -> void:
+	var lamp := OmniLight3D.new()
+	pad.add_child(lamp)
+	lamp.position = p
+	lamp.light_color = Color(ink)
+	lamp.omni_range = radius
+	lamp.light_energy = power
+	lamp.omni_attenuation = 1.23
+
+
+func _vapor(p: Vector3, size: Vector2, ink: String, glow: bool) -> void:
+	var card := MeshInstance3D.new()
+	var plane := QuadMesh.new()
+	plane.size = size
+	card.mesh = plane
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://surface/plume.gdshader")
+	mat.set_shader_parameter("grain",SectorArt.vapor())
+	mat.set_shader_parameter("tint",Color(ink))
+	mat.set_shader_parameter("flare",glow)
+	if not glow:
+		plumes.append(mat)
+	card.material_override = mat
+	card.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	pad.add_child(card)
+	card.position = p
+	card.rotation.x = -.61 if glow else -.18
+
+
+func _container(m, rect: Rect2, color: String) -> void:
+	var center := rect.get_center()
+	var p := Vector3(center.x,0,center.y)
+	m.box(p+Vector3.UP*.98,Vector3(2.45,1.96,3.34),color)
+	for i in 11:
+		var d := p+Vector3(0,0,-1.5+i*.3)
+		m.box(d+Vector3.UP*1.963,Vector3(2.33,.057,.11),color)
+		for side in [-1,1]:
+			m.box(d+Vector3(1.221*side,1.,0),Vector3(.057,1.84,.098),color)
+	for side in [-1,1]:
+		for y in [.11,1.91]:
+			m.box(p+Vector3(side*1.19,y,0),Vector3(.12,.14,3.43),IRON)
+			m.box(p+Vector3(0,y,1.67*side),Vector3(2.55,.15,.12),IRON)
+		for x in [-1.18,-.89,-.19,.19,.89,1.18]:
+			m.pipe(p+Vector3(x,.08,1.697*side),p+Vector3(x,1.85,1.697*side),.075,SEAM)
+			m.box(p+Vector3(x,1.97,1.64*side),Vector3(.14,.085,.11),IRON)
+		m.box(p+Vector3(side*.59,.61,1.72),Vector3(.43,.13,.058),DARK)
+		m.box(p+Vector3(side*.59,.65,1.76),Vector3(.25,.038,.02),AMBER)
+	m.box(p+Vector3(-.56,1.39,1.68),Vector3(.38,.23,.02),"c2bdaa")
+
+
+func build(run) -> void:
+	rng.seed = run.site.hash()
+	palette = PALETTE[run.site]
+	var space := WorldEnvironment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color("100d20")
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color("a1a1d9")
+	env.ambient_light_energy = .48
+	env.fog_enabled = true
+	env.fog_light_color = Color("47406d") if run.site == "cinder" else Color(palette[1])*.49
+	env.fog_density = .014
+	space.environment = env
+	add_child(space)
+	var sun := DirectionalLight3D.new()
+	add_child(sun)
+	sun.rotation_degrees = Vector3(-51,-145,0)
+	sun.light_color = Color("c6dcff")
+	sun.light_energy = 1.35
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 37.
+	sun.shadow_blur = 1.25
+	add_child(terrain)
+	terrain.setup(run,palette)
+	add_child(pad)
+	if run.pad:
+		_platform(run)
+	for light in [flash,blast]:
+		add_child(light)
+		light.light_color = Color("ffad5a")
+		light.light_energy = 0.
+		light.omni_range = 6.5
+	add_child(pilot)
+	pilot.assemble("pilot")
+
+
+func _platform(run) -> void:
+	var floor_mesh := MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(19,22)
+	floor_mesh.position.z = -1.
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://surface/deck.gdshader")
+	mat.set_shader_parameter("grain",SectorArt.vapor())
+	mat.set_shader_parameter("dust",Color(palette[0]))
+	mat.set_shader_parameter("wet",1. if run.site == "mire" else .42)
+	plane.material = mat
+	floor_mesh.mesh = plane
+	pad.add_child(floor_mesh)
+	var m := Parts.new()
+	for i in run.blocks.size():
+		var shell := Parts.new()
+		_container(shell,run.blocks[i],palette[4] if i%2 == 0 else "4d5261")
+		crates.append(shell.build(pad))
+	# Open approaches on all four sides of the landing apron.
+	for side in [-1,1]:
+		for z in [-11.,-4.,3.,7.]:
+			var x: float = (3.61 if z != -4. else 7.3)*side
+			var base := Vector3(x,0,z)
+			m.pipe(base,base+Vector3.UP*.24,.43,IRON)
+			m.pipe(base+Vector3.UP*.24,base+Vector3.UP*.29,.33,AMBER)
+			_vapor(base+Vector3.UP*.34,Vector2(1.6,1.6),palette[1],true)
+			if side == 1 or z < -5:
+				_vapor(base+Vector3.UP*1.87,Vector2(2.03,3.96),palette[2],false)
+		for j in 4:
+			var prev := Vector3(3.32*side,.05,8.)
+			for i in 44:
+				var a := i*.25
+				var p := Vector3(side*(3.18-.19*j+sin(a+j)*.54),.042+j*.016,8-i*.163+cos(a)*.64)
+				m.pipe(prev,p,.059+j*.011,DARK)
+				prev = p
+		for i in 95:
+			var p := Vector3(side*rng.randf_range(2.7,9.),.03,rng.randf_range(-13,8.))
+			var size := rng.randf_range(.036,.195)
+			m.box(p,Vector3(size,size*.66,size*1.6),IRON if i%2 else SEAM,Vector3(i*.7,i*.49,0))
+			if i%6 == 0:
+				_detail(m,p,run.site)
+		_lamp(Vector3(4.15*side,3.05,4.),palette[1],9.,9.)
+		_lamp(Vector3(5.44*side,2.8,-8.),palette[1],6.,8.)
+		m.box(Vector3(3.63*side,1.74,-11.),Vector3(.095,3.46,.13),COLD)
+		m.box(Vector3(1.77*side,.08,8.16),Vector3(3.45,.16,.34),IRON)
+		m.box(Vector3(1.77*side,.167,8.16),Vector3(3.21,.026,.045),COLD)
+	m.box(Vector3(0,3.49,-11.),Vector3(7.21,.12,.11),COLD)
+	_lamp(Vector3(0,3.8,-9.),palette[3],12.,13.)
+	_lamp(Vector3(.4,3.5,1.4),palette[3],4.,8.)
+	m.build(pad)
+
+
+func _detail(m, at: Vector3, site: String) -> void:
+	if site == "cinder":
+		m.box(at,Vector3(.39,.05,.09),"ff501566",Vector3(0,at.x,0))
+		return
+	for i in 7:
+		var s := rng.randf_range(.22,.85)
+		var rot := Vector3(rng.randf_range(-.76,.76),i,rng.randf_range(-.94,.94))
+		if site == "mire":
+			m.oval(at+Vector3.UP*s*.23,Vector3(.12,s,.25),"598739" if i%2 else "45c59ea5",rot)
+		else:
+			m.box(at+Vector3.UP*s*.26,Vector3(.147,s,.134),"8edbffb0",rot)
+
+
+func _effect(e: Array, terrain_height: float) -> void:
+	var p := Vector3(e[1].x,1.22+terrain_height,e[1].y)
+	var m := Parts.new()
+	var duration := .095
+	match e[0]:
+		"gun","flak":
+			var target := Vector3(e[2].x,1.1+terrain_height,e[2].y)
+			flash.position = p + p.direction_to(target)*1.13 + pilot.basis.x*.225
+			flash.light_energy = 8.
+			shake = .04 if e[0] == "gun" else .092
+			m.pipe(flash.position,target,.022,"ffca6c00")
+			m.oval(flash.position,Vector3(.2,.18,.22),"fffbd800")
+			for i in 6:
+				m.pipe(flash.position,flash.position+Vector3(rng.randf_range(-.24,.24),rng.randf_range(-.23,.23),-.33),.03,AMBER)
+		"blast","kill","hit":
+			duration = .21 if e[0] != "hit" else .11
+			if e[0] == "blast":
+				blast.position = p
+				blast.light_energy = 27.
+				shake = .23
+				duration = .36
+				m.oval(p,Vector3(2.3,1.6,2.3),AMBER)
+			for i in (7 if e[0] == "hit" else 23):
+				var dir := Vector3(rng.randf_range(-1,1),rng.randf_range(-.7,1.),rng.randf_range(-1,1))
+				dir *= duration*6.
+				m.pipe(p+dir*.48,p+dir,.029,AMBER if i%2 else "ffdf9700")
+		"hurt":
+			shake = .16
+			return
+		_:
+			return
+	var node := m.build(self)
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	effects.append([node,duration])
+
+
+func update(run, cam: Camera3D, dt: float, aspect: float) -> void:
+	if terrain.last != run.origin:
+		pad.position = Vector3(run.base.x,0,run.base.y)
+		pad.visible = run.base.length() < 56.
+		terrain.sync(run)
+		for item in effects:
+			item[1] = 0.
+	for item in effects.duplicate():
+		item[1] -= dt
+		if item[1] <= 0:
+			item[0].queue_free()
+			effects.erase(item)
+	for i in plumes.size():
+		plumes[i].set_shader_parameter("clock",run.elapsed+i*3.)
+	flash.light_energy = maxf(0,flash.light_energy-86*dt)
+	blast.light_energy = maxf(0,blast.light_energy-78*dt)
+	stride += run.velocity.length()*dt*3.6
+	pilot.pose(run.pos,run.face,stride,run.velocity.length()>.1,maxf(0.,flash.light_energy-1.32)*.12,0.)
+	pilot.position.y = run.height(run.pos)
+	var alive := {}
+	for u in run.units:
+		if not actors.has(u.id):
+			var model := Suit.new()
+			add_child(model)
+			model.assemble("guard" if u.heavy else "scout")
+			actors[u.id] = model
+		alive[u.id] = true
+		var unit = actors[u.id]
+		unit.pose(u.pos,u.face,u.stride,u.wind <= 0,u.flash*4.,u.wind)
+		unit.position.y = run.height(u.pos)
+	for key in actors.keys():
+		if not alive.has(key):
+			actors[key].queue_free()
+			actors.erase(key)
+	for e in run.events:
+		_effect(e,run.height(e[1]))
+	shake = move_toward(shake,0.,dt*.55)
+	var anchor := pilot.position
+	if not run.pad or run.base.length() > 17.:
+		flash.position = anchor+Vector3(.6,2.13,1.12) if flash.light_energy < 1.4 else flash.position
+		flash.light_energy = maxf(1.32,flash.light_energy)
+	var zoom := minf(1.66,clampf(.92/aspect,1.,1.32)*distance)
+	var arm := Vector3(0,7.25,5.5).rotated(Vector3.UP,yaw)
+	cam.position = anchor + arm*zoom + Vector3(sin(run.elapsed*97.),cos(run.elapsed*81.),0)*shake
+	var toward := Vector2(arm.x,arm.z).normalized()
+	for i in crates.size():
+		var blocked = run._hit(run.blocks[i].grow(.22),run.pos,run.pos+toward*1.61)
+		crates[i].visible = blocked == null
+	cam.look_at(anchor+Vector3(0,0,-3.66).rotated(Vector3.UP,yaw)*zoom)

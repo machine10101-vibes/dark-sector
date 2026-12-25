@@ -3,6 +3,8 @@ extends "res://ui/instrument.gd"
 ## Survey, mission and faction records share the same instrument frame.
 ## The buttons persist while the readings change so a refresh can't eat a tap.
 
+signal land_requested(id: String)
+const Sortie := preload("res://surface/sortie.gd")
 const PAGES := ["dossier", "quest", "heat"]
 const TITLES := ["Scan dossier", "Quest log", "Faction heat"]
 var kind := ""
@@ -11,6 +13,7 @@ var count := 0
 var prev: Button
 var next: Button
 var action: Button
+var land: Button
 var leave: Button
 var pardons: Array[Button] = []
 var portraits := {}
@@ -30,6 +33,7 @@ func _ready() -> void:
 	prev = _button("Prev", step.bind(-1))
 	next = _button("Next", step.bind(1))
 	action = _button("", _act, true)
+	land = _button("Land",func(): land_requested.emit(planet.id))
 	leave = _button("Leave", _abandon)
 	for i in 2:
 		pardons.append(_button("", _pardon.bind(i)))
@@ -65,7 +69,8 @@ func sharpen(k: float) -> void:
 	_place(prev, Rect2(x_nav, y_nav, 78, height))
 	_place(next, Rect2(x_nav+147, y_nav, 81, height))
 	if kind == "dossier":
-		_place(action, Rect2(234, 245, 330, 64) if tall else Rect2(0, 373, 198, 43))
+		_place(action, Rect2(12, 252, 269, 64) if tall else Rect2(0, 373, 198, 43))
+		_place(land, Rect2(289, 252, 275, 64) if tall else Rect2(0, 325, 198, 43))
 	elif kind == "quest":
 		var y := 307 if tall else 160
 		_place(action, Rect2(12, y, 416 if leave.visible else 552, height))
@@ -89,6 +94,7 @@ func refresh() -> void:
 	var was_open := leave.visible
 	leave.visible = kind == "quest" and sim.contract.get("state") == "open"
 	action.visible = kind != "heat"
+	land.hide()
 	for button in pardons:
 		button.visible = kind == "heat"
 	count = 0
@@ -114,6 +120,8 @@ func _survey(sim) -> void:
 		return
 	index = clampi(index, 0, count - 1)
 	planet = sim.planets[index]
+	land.visible = planet.has("radius_km") and planet.id in Sortie.SITES and not Game.duel
+	land.text = "Land on " + str(planet.name) if Sortie.in_range(sim,planet) else "Set course"
 	layers = sim.scans.get(planet.id, {}).get("layers", {})
 	known = 0
 	for key in CraftOrders.LAYERS:
@@ -223,7 +231,7 @@ func _draw_survey() -> void:
 		return
 	var complete: bool = Game.sim.dossier_complete(planet.id)
 	var color := MINT if complete else ICE
-	var disc := Rect2(4, 56, 190, 190) if not tall else Rect2(5, 85, 218, 218)
+	var disc := Rect2(17, 48, 161, 161) if not tall else Rect2(31, 74, 163, 163)
 	var center := disc.get_center()
 	var radius := disc.size.x*.49
 	var art_id := str(planet.id)
@@ -235,15 +243,15 @@ func _draw_survey() -> void:
 		var dir := Vector2.from_angle(TAU*i/48.)
 		draw_line(center+dir*(radius-3), center+dir*(radius + (4 if i%6==0 else 0)), color if i%6==0 else RULE, 1.5, true)
 	var x := 234 if tall else 0
-	var y := 107 if tall else 270
+	var y := 107 if tall else 229
 	var w := 330 if tall else 198
 	_text(x, y, planet.name, 29 if tall else 24, PALE, w, HORIZONTAL_ALIGNMENT_LEFT, true)
 	var total := CraftOrders.LAYERS.size()
-	_text(x, y+(36 if tall else 26), "%d m   /   %d of %d layers" % [Game.sim.player.pos.distance_to(planet.pos), known, total], 24 if tall else 17, color, w)
+	_text(x, y+(36 if tall else 26), "%d km radius   /   %d of %d" % [planet.radius_km, known, total] if planet.has("radius_km") else "%d m   /   %d of %d layers" % [Game.sim.player.pos.distance_to(planet.pos), known, total], 24 if tall else 17, color, w)
 	_meter(Rect2(x, y+(49 if tall else 36), w, 7), float(known)/total, color, total)
 	_text(x, y+(88 if tall else 68), seam, 23 if tall else 17, AMBER, w)
 	var note := str(planet.legal).capitalize() if complete else "Probe survey required"
-	_text(x, y+(116 if tall else 91), note, 22 if tall else 16, DIM, w)
+	_text(x, y+(116 if tall else 87), note, 22 if tall else 16, DIM, w)
 	for i in CraftOrders.LAYERS.size():
 		var key: String = CraftOrders.LAYERS[i]
 		var line: Dictionary = layers.get(key, {})

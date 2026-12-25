@@ -1,0 +1,121 @@
+extends Node3D
+## Articulated pressure suit. Local forward is -Z.
+const Parts := preload("res://surface/parts.gd")
+const RUBBER := "242336"
+const STEEL := "596074"
+const EDGE := "a8adb5"
+const BLUE := "36faff00"
+static var models := {}
+var body: MeshInstance3D
+var thighs := []
+var shins := []
+var rifle: MeshInstance3D
+var soldier := false
+var step := 0.
+
+
+func assemble(role: String) -> void:
+	soldier = role == "pilot"
+	var heavy := role == "guard"
+	if heavy:
+		scale = Vector3(1.22,1.18,1.22)
+	var plate := "bbb5a6" if soldier else ("c58b4c" if heavy else "ac3434")
+	var light := BLUE if soldier else "ff452000"
+	if models.has(role):
+		body = _copy(models[role][0],self,Vector3.ZERO)
+		if soldier:
+			rifle = _copy(models[role][3],body,Vector3(.25,.33,-.44))
+	else:
+		var m := Parts.new()
+		m.oval(Vector3(0,.2,0),Vector3(.53,.68,.38),RUBBER)
+		m.oval(Vector3(0,.42,-.04),Vector3(.66,.49,.47),STEEL)
+		m.box(Vector3(0,.43,-.225),Vector3(.38,.26,.14),plate,Vector3(-.22,0,0))
+		m.box(Vector3(0,.46,-.304),Vector3(.14,.036,.024),light)
+		for side in [-1,1]:
+			var x: float = side*.31
+			m.oval(Vector3(x,.4,-.08),Vector3(.27,.35,.35),RUBBER)
+			m.oval(Vector3(x*1.04,.48,-.08),Vector3(.302,.275,.38),plate)
+			m.box(Vector3(x*1.39,.46,-.08),Vector3(.044,.122,.204),STEEL,Vector3(0,0,-side*.2))
+			m.box(Vector3(x*1.47,.475,-.08),Vector3(.02,.034,.16),light)
+			var elbow := Vector3(x*1.25,.13,-.22)
+			var hand := Vector3(.21,.32,-.46 if side > 0 else -.76) if soldier else Vector3(x,.26,-.53)
+			m.pipe(Vector3(x,.37,-.09),elbow,.18,STEEL)
+			m.oval(elbow,Vector3.ONE*.19,RUBBER)
+			m.pipe(elbow,hand,.153,plate)
+			m.oval(hand,Vector3(.16,.17,.22),RUBBER)
+			m.box(Vector3(side*.244,.015,.07),Vector3(.13,.2,.24),STEEL)
+			for i in 3:
+				m.box(Vector3(side*.15,.085+i*.05,.174),Vector3(.125,.033,.072),RUBBER)
+		# Collar, ceramic helmet, visor, comms and life support.
+		m.oval(Vector3(0,.602,-.07),Vector3(.49,.17,.41),RUBBER)
+		m.oval(Vector3(0,.769,-.122),Vector3(.354,.39,.386),STEEL)
+		m.oval(Vector3(0,.827,-.114),Vector3(.37,.29,.396),plate)
+		m.oval(Vector3(0,.774,-.223),Vector3(.34,.155,.25),"151628")
+		m.oval(Vector3(0,.774,-.25),Vector3(.332,.06,.217),light)
+		for sign_x in [-1,1]:
+			m.box(Vector3(.172*sign_x,.75,-.093),Vector3(.058,.146,.123),RUBBER)
+			m.pipe(Vector3(.127*sign_x,.24,.24),Vector3(.127*sign_x,.56,.24),.126,STEEL)
+		m.box(Vector3(0,.387,.21),Vector3(.375,.38,.224),RUBBER)
+		m.box(Vector3(0,.411,.315),Vector3(.284,.305,.062),plate)
+		m.box(Vector3(0,.47,.352),Vector3(.309,.135,.035),RUBBER)
+		m.box(Vector3(0,.474,.377),Vector3(.235,.059,.025),light)
+		for i in 4:
+			m.box(Vector3(0,.28+.032*i,.351),Vector3(.18,.017,.027),STEEL)
+		body = m.build(self)
+		if soldier:
+			m = Parts.new()
+			m.box(Vector3(0,.066,-.18),Vector3(.15,.185,.82),RUBBER)
+			m.box(Vector3(0,.151,-.236),Vector3(.144,.09,.57),plate)
+			m.box(Vector3(0,.23,-.16),Vector3(.1,.119,.18),STEEL)
+			m.box(Vector3(0,.23,-.065),Vector3(.071,.065,.02),BLUE)
+			m.pipe(Vector3(0,.09,-.52),Vector3(0,.09,-.99),.085,EDGE)
+			for j in 6:
+				m.box(Vector3(0,.093,-.48-j*.052),Vector3(.146,.152,.031),STEEL)
+			rifle = m.build(body,Vector3(.25,.33,-.44))
+	for side in [-1,1]:
+		var hip := Vector3(.153*side,.91,0)
+		var knee := Vector3(0,-.42,0)
+		if models.has(role):
+			thighs.append(_copy(models[role][1],self,hip))
+			shins.append(_copy(models[role][2],thighs[-1],knee))
+			continue
+		var leg := Parts.new()
+		leg.oval(Vector3(0,-.18,0),Vector3(.242,.57,.27),RUBBER)
+		leg.box(Vector3(0,-.192,-.06),Vector3(.238,.229,.207),STEEL)
+		leg.box(Vector3(0,-.23,.049),Vector3(.252,.08,.15),plate)
+		thighs.append(leg.build(self,hip))
+		leg = Parts.new()
+		leg.oval(Vector3(0,-.175,.025),Vector3(.19,.438,.232),RUBBER)
+		leg.box(Vector3(0,-.204,-.056),Vector3(.184,.255,.144),STEEL)
+		leg.oval(Vector3(0,-.041,-.086),Vector3(.21,.22,.166),plate)
+		leg.box(Vector3(0,-.377,-.048),Vector3(.203,.166,.343),RUBBER)
+		leg.box(Vector3(0,-.448,-.048),Vector3(.22,.067,.371),"191926")
+		shins.append(leg.build(thighs[-1],knee))
+	if not models.has(role):
+		models[role] = [body.mesh,thighs[0].mesh,shins[0].mesh,rifle.mesh if soldier else null]
+
+
+func _copy(mesh: Mesh, parent: Node3D, origin: Vector3) -> MeshInstance3D:
+	var part := MeshInstance3D.new()
+	part.mesh = mesh
+	parent.add_child(part)
+	part.position = origin
+	return part
+
+
+func pose(at: Vector2, face: Vector2, stride: float, running: bool, recoil: float, wind: float) -> void:
+	position = Vector3(at.x,0,at.y)
+	rotation.y = atan2(-face.x,-face.y)
+	var swing := sin(stride) if running else .13
+	var rise := absf(swing)*.071
+	body.position.y = .907-rise
+	body.rotation.x = -.13 + recoil*.17 + minf(wind,.32)
+	body.rotation.y = swing*.083 + wind*.49
+	if soldier:
+		rifle.position.z = -.44+recoil*.127
+		rifle.rotation.x = recoil*.16
+	for i in 2:
+		var angle := swing*(1 if i == 1 else -1)
+		thighs[i].rotation.x = .18+angle*.59
+		thighs[i].position.y = .91-rise
+		shins[i].rotation.x = -.32-maxf(0,-angle)*.63

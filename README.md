@@ -209,3 +209,50 @@ Pick one keel at new game: Needle (Vesper), Barn (Anvil), or Beak (Kestrel). The
 ## Slice
 
 See `LOOP_STATE.md` for what is in this build and what the next pass should do. `PLAYTEST.md` is the short checklist for this slice.
+
+## Planetfall
+
+Choose **Planetfall** on the title screen for a practice trip. In a campaign,
+open **Dossier** (I), choose Cinder, Mire or Vellum, and select **Land**.
+For distant worlds, **Set course** first and reopen Dossier on approach.
+Choose the default industrial pad or tap a wilderness point on the orbital
+map. Select **Deploy shuttle**. Enter can skip the descent.
+
+The pilot can travel in any direction. Follow gold pips on the local radar
+for mineral ridges, vents, gardens and survey relays. Red marks warn of
+guarded ruins. Combat is optional. No wave, countdown, score or kill
+threshold gates travel or extraction.
+
+| Action | Desktop | Touch |
+| --- | --- | --- |
+| Walk and look | WASD, drag with right mouse or use arrow keys | Drag left half to move, right half to look |
+| Survey or collect within 3 m | E | Tap the scan prompt |
+| Camera distance | Wheel or Z | Tap Z |
+| Fire | Left mouse to aim or hold Space for assisted aim | Hold crosshair |
+| Switch guns | 1 or 2, R to reload | Tap weapon, automatic reload |
+| Dash, grenade, medkit | Shift, G, Q | Chevron, cluster, cross |
+| Field log and extraction | Escape or Tab | Pause icon |
+
+**Return to orbit** transfers observations and collected samples into the
+campaign, subject to hold capacity and seam stock. Taking protected rime
+raises Compact heat. Abort or rescue discards the field pack. Practice
+leaves the campaign untouched.
+
+### Implementation map
+
+1. Keep the Reach flight chart and existing save coordinates compressed.
+   Use radii of 3,390, 6,371 and 7,360 km for the three orbital views and
+   for converting walking distance and bearing to surface coordinates.
+2. Park the ship and suspend local flight simulation. Render the approach
+   in kilometres and the ground in metres in separate 3D space.
+3. Generate a deterministic local landscape from the planet and landing
+   pin. Recenter coordinates every 32 m. Stream nine detailed terrain
+   cells and a wider ground ring. Returning to a cell on the same trip
+   retains its survey and guard state.
+4. Settle survey layers and finite cargo through the existing sector
+   inventory and save path only when the pilot requests extraction.
+
+This version is solo. Each pin generates a local region. Adjacent pins
+do not share a continuous spherical mesh. There is no planet-wide
+multiplayer replication or mid-walk save. Relaunching starts at the
+landing point. Test with `godot --headless --script tests/planetfall.gd`.

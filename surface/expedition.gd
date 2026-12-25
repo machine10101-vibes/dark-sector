@@ -1,0 +1,305 @@
+extends CanvasLayer
+
+signal finished
+const Sortie := preload("res://surface/sortie.gd")
+const Yard := preload("res://surface/yard.gd")
+const DESCENT := 3.25
+var practice := true
+var screen := "map"
+var body: Dictionary
+var pin := Vector2.ZERO
+var run
+var yard
+var audio
+var view := SubViewport.new()
+var host := SubViewportContainer.new()
+var cam := Camera3D.new()
+var overlay := preload("res://surface/hud.gd").new()
+var planet: MeshInstance3D
+var descent := 0.
+var altitude := 0.
+var move_id := -5
+var fire_id := -5
+var orbit_id := -5
+var move_from := Vector2.ZERO
+var stick := Vector2.ZERO
+var pointer := Vector2.ZERO
+var touch := false
+var hits := []
+
+
+func open(id: String, tones: Node) -> void:
+	layer = 45
+	practice = id == ""
+	audio = tones
+	touch = ScreenKit.wants_touch()
+	var sky := TextureRect.new()
+	sky.texture = SectorArt.texture("reach")
+	sky.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	sky.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	sky.modulate = Color(.49,.58,.69)
+	sky.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(sky)
+	sky.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(host)
+	host.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	host.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	host.stretch = true
+	view.own_world_3d = true
+	view.transparent_bg = true
+	view.msaa_3d = Viewport.MSAA_DISABLED if touch else Viewport.MSAA_2X
+	host.add_child(view)
+	view.add_child(cam)
+	cam.fov = 48
+	add_child(overlay)
+	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	overlay.trip = self
+	overlay.resized.connect(_release)
+	for item in Game.defs.system.planets:
+		if practice or item.id == id:
+			select(item)
+			break
+
+
+func select(item: Dictionary) -> void:
+	body = item
+	pin = Vector2.ZERO
+	if is_instance_valid(planet):
+		planet.queue_free()
+	var r := float(body.radius_km)
+	planet = SectorArt.globe(r)
+	var sun := Vector3(-.53,.44,.62).normalized()
+	SectorArt.light_globe(planet,body.id,sun)
+	if body.ring:
+		var ring := SectorArt.orbit_band(Vector3(-.17,1.,.26),sun,false)
+		planet.add_child(ring)
+		ring.scale = Vector3.ONE*r
+		SectorArt.cast_rings(planet,ring)
+	view.add_child(planet)
+	cam.near = 1.
+	cam.far = 90000.
+	_fly(0.)
+
+
+func _fly(t: float) -> void:
+	var r := float(body.radius_km)
+	var aspect := maxf(.26,overlay.size.aspect())
+	altitude = lerpf(r*(2.24/minf(1.,aspect)),14.,1.-pow(1.-t,3.))
+	planet.rotation = Vector3(deg_to_rad(pin.y),-deg_to_rad(pin.x)+(.42-.42*t),0)
+	cam.position = Vector3(0,0,r+altitude)
+	var limb := asin(r/(r+altitude))
+	cam.rotation = Vector3(smoothstep(.1,.97,t)*(limb-.12),0,.11*sin(PI*t))
+	cam.h_offset = 0.
+	cam.v_offset = 0.
+	if aspect <= 1.24:
+		cam.v_offset = -(r+altitude)*.21*(1.-smoothstep(0,.5,t))
+	if aspect > 1.24:
+		cam.h_offset = (r+altitude)*.18*(1.-smoothstep(0,.5,t))
+
+
+func descend() -> void:
+	screen = "descent"
+	audio.play("boost")
+	descent = 0.
+
+
+func touchdown() -> void:
+	if is_instance_valid(planet):
+		planet.queue_free()
+	if is_instance_valid(yard):
+		view.remove_child(yard)
+		yard.queue_free()
+	cam.h_offset = 0.
+	cam.v_offset = 0.
+	view.transparent_bg = false
+	cam.near = .06
+	cam.far = 150.
+	run = Sortie.new(body,pin)
+	if not practice:
+		run.stock = int(Game.sim.deposits.get(body.id,0))
+	yard = Yard.new()
+	view.add_child(yard)
+	yard.build(run)
+	yard.update(run,cam,0.,overlay.size.aspect())
+	screen = "walk"
+	hits.clear()
+	_release()
+	audio.play("aegis",0.,-7.)
+
+
+func _release() -> void:
+	move_id = -5
+	orbit_id = -5
+	fire_id = -5
+	stick = Vector2.ZERO
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		_release()
+		if screen == "walk":
+			screen = "pause"
+
+
+func _move() -> Vector2:
+	var keys := Vector2(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),
+		int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W)))
+	return (keys+stick).limit_length().rotated(-yard.yaw)
+
+
+func _process(delta: float) -> void:
+	if body.is_empty():
+		return
+	var shrink := 2 if touch and maxf(overlay.size.x,overlay.size.y) > 1550. else 1
+	if host.stretch_shrink != shrink:
+		host.stretch_shrink = shrink
+	overlay.queue_redraw()
+	var dt := minf(delta,.1)
+	if screen == "map":
+		_fly(0.)
+	if screen == "descent":
+		descent = minf(1.,descent+dt/DESCENT)
+		_fly(descent)
+		if descent >= 1.:
+			touchdown()
+		return
+	if screen != "walk":
+		return
+	yard.yaw += (int(Input.is_key_pressed(KEY_LEFT))-int(Input.is_key_pressed(KEY_RIGHT)))*dt*2.1
+	var aim := Vector2.ZERO
+	if fire_id == -1:
+		var pixel := pointer*Vector2(view.size)/overlay.size
+		var ray := cam.project_ray_normal(pixel)
+		var point = Plane(Vector3.UP,yard.pilot.position.y+1.18).intersects_ray(cam.project_ray_origin(pixel),ray)
+		if point != null:
+			aim = Vector2(point.x,point.z)-run.pos
+	var fire := fire_id != -5 or Input.is_key_pressed(KEY_SPACE)
+	var steps := maxi(1,ceili(dt*60.))
+	for i in steps:
+		run.tick(dt/steps,_move(),aim,fire)
+	yard.update(run,cam,dt,overlay.size.aspect())
+	for e in run.events:
+		match e[0]:
+			"hit":
+				hits.append([e[1]-run.base,e[2],.52])
+			"heal","scan": audio.play("scan_done")
+			"kill": audio.play("destroyed",0.,-8.)
+			"hurt": audio.play("hit")
+			"blast": audio.play("broadside")
+			_: audio.play(e[0],0.,-4.)
+	run.events.clear()
+	for item in hits.duplicate():
+		item[2] -= dt
+		if item[2] <= 0:
+			hits.erase(item)
+	if run.result == "down":
+		_release()
+		screen = "down"
+
+
+func command(action: String) -> void:
+	match action:
+		"exit":
+			screen = "closed"
+			finished.emit()
+		"return":
+			run.result = "orbit"
+			screen = "closed"
+			finished.emit()
+		"land": descend()
+		"skip","retry": touchdown()
+		"reset": pin = Vector2.ZERO
+		"pause":
+			_release()
+			screen = "pause"
+		"resume": screen = "walk"
+		"scan": run.scan()
+		"dash": run.evade(_move())
+		"grenade": run.grenade()
+		"med": run.medkit()
+		"load": run.reload_clip()
+		"one","two": run.swap(0 if action == "one" else 1)
+		"zoom": yard.distance = 1.55 if yard.distance < 1.3 else 1.
+		_:
+			for item in Game.defs.system.planets:
+				if item.id == action and practice:
+					select(item)
+
+
+func _key(code: Key) -> void:
+	if code == KEY_ESCAPE:
+		if screen == "map" or screen == "down":
+			command("exit")
+		elif screen == "walk" or screen == "pause":
+			command("pause" if screen == "walk" else "resume")
+	elif code == KEY_ENTER and screen in ["map","descent"]:
+		command("land" if screen == "map" else "skip")
+	elif screen == "walk":
+		var actions := {KEY_E:"scan",KEY_SHIFT:"dash",KEY_G:"grenade",KEY_Q:"med",
+			KEY_R:"load",KEY_1:"one",KEY_2:"two",KEY_Z:"zoom",KEY_TAB:"pause"}
+		if actions.has(code):
+			command(actions[code])
+
+
+func _press(id: int, p: Vector2) -> void:
+	var action: String = overlay.pick(p)
+	if action == "pin":
+		var uv: Vector2 = (p/overlay.k-overlay.chart.position)/overlay.chart.size
+		pin = Vector2((uv.x-.5)*360,(.5-uv.y)*180).snapped(Vector2.ONE*.01)
+	elif action == "fire":
+		fire_id = id if id >= 0 else -2
+	elif action != "":
+		command(action)
+	elif screen == "walk":
+		if id < 0:
+			fire_id = id
+			pointer = p
+		elif p.x < overlay.size.x*.48 and move_id < 0:
+			move_id = id
+			move_from = p
+		else:
+			orbit_id = id
+
+
+func _input(event: InputEvent) -> void:
+	if is_queued_for_deletion() or screen == "closed" or body.is_empty() or event.device == InputEvent.DEVICE_ID_EMULATION:
+		return
+	if event is InputEventKey:
+		if event.pressed and not event.echo:
+			_key(event.keycode)
+	elif event is InputEventScreenTouch:
+		touch = true
+		if event.pressed:
+			_press(event.index,event.position)
+		else:
+			if move_id == event.index:
+				move_id = -5
+				stick = Vector2.ZERO
+			if orbit_id == event.index:
+				orbit_id = -5
+			if fire_id == event.index:
+				fire_id = -5
+	elif event is InputEventScreenDrag:
+		if event.index == move_id:
+			stick = ((event.position-move_from)/(68.*overlay.k)).limit_length()
+		if event.index == orbit_id and screen == "walk":
+			yard.yaw -= event.relative.x*.005
+	elif event is InputEventMouseButton:
+		if event.button_index == MOUSE_BUTTON_LEFT:
+			if event.pressed:
+				_press(-1,event.position)
+			elif fire_id < 0:
+				fire_id = -5
+		if screen == "walk" and event.pressed:
+			if event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+				yard.distance = minf(1.6,yard.distance+.1)
+			if event.button_index == MOUSE_BUTTON_WHEEL_UP:
+				yard.distance = maxf(.86,yard.distance-.1)
+	elif event is InputEventMouseMotion:
+		pointer = event.position
+		if screen == "walk" and event.button_mask & MOUSE_BUTTON_MASK_RIGHT:
+			yard.yaw -= event.relative.x*.005
+	else:
+		return
+	get_viewport().set_input_as_handled()
