@@ -2,6 +2,10 @@ extends Control
 
 signal sortie(settings: Dictionary)
 signal back
+signal cue(kind: String)
+
+const Art := preload("res://ui/fire_instruments.gd")
+const Fire := preload("res://world/fire_control.gd")
 
 const Model := preload("res://world/penetration.gd")
 const ICE := Color("7be8ff")
@@ -44,6 +48,7 @@ var drag := ""
 var finger := -2
 var start := Vector2.ZERO
 var pulse := 0.
+var impact_sound := ""
 var test_result := ""
 const BLOCK := Color("f47e70")
 const CLEAR := Color("57e2c1")
@@ -177,27 +182,78 @@ func _button(id: String, caption: String, rect: Rect2, action: Callable, active 
 	if button == null:
 		button = Button.new()
 		button.focus_mode = Control.FOCUS_NONE
+		button.draw.connect(_button_art.bind(button,id))
 		button.pressed.connect(_act.bind(action))
 		button.add_theme_font_override("font", ThemeKit.CONSOLE)
 		add_child(button)
 		buttons[id] = button
+	var gun := NAMES.find(id)
+	var hull := id in HULLS
+	var launch := id == "launch"
+	var decorated := hull or gun >= 0
+	if gun >= 0:
+		ink = Fire.COLORS[gun]
+	button.set_meta("accent",ink)
+	button.set_meta("selected",active)
 	button.text = caption
 	button.accessibility_name = caption
 	var box := StyleBoxFlat.new()
-	box.bg_color = Color("0a1b2b").lerp(ink, .22 if active else .015)
-	box.border_color = ink if active else Color("234456")
-	box.set_border_width_all(1)
-	box.border_width_left = 4 if active else 1
-	box.corner_radius_bottom_right = 8
+	box.bg_color = Color("0b1c2c").lerp(ink,.18 if active else .01)
+	box.border_color = Color(ink,.83 if active else .23)
+	box.set_border_width_all(maxi(1,roundi(unit)))
+	box.corner_radius_top_left = roundi(9*unit)
+	box.corner_radius_bottom_right = roundi(9*unit)
+	if decorated:
+		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		box.content_margin_left = (59. if hull else 58.)*unit
+		box.border_width_left = maxi(1,roundi((4. if active else 1.)*unit))
+	if launch:
+		box.bg_color = GOLD
+		box.border_color = Color("ffe2ac")
+		box.shadow_color = Color(GOLD,.19)
+		box.shadow_size = roundi(8.*unit)
 	button.add_theme_stylebox_override("normal",box)
 	var hot := box.duplicate()
 	hot.bg_color = box.bg_color.lightened(.15)
 	for state in ["hover","pressed"]:
 		button.add_theme_stylebox_override(state,hot)
-	button.add_theme_color_override("font_color", ink if active else WHITE)
+	var label := Color("131a20") if launch else (ink if active else WHITE)
+	for state in ["font_color","font_pressed_color","font_hover_color","font_hover_pressed_color"]:
+		button.add_theme_color_override(state,label)
 	button.add_theme_font_size_override("font_size",roundi(unit * (21 if tall else 18)))
-	button.position = rect.position * unit
-	button.size = rect.size * unit
+	button.position = (rect.position*unit).round()
+	button.size = (rect.size*unit).round()
+	button.queue_redraw()
+
+
+func _button_art(button: Button, id: String) -> void:
+	var ink: Color = button.get_meta("accent",ICE)
+	var active: bool = button.get_meta("selected",false)
+	var wh := button.size/unit
+	button.draw_set_transform(Vector2.ZERO,0,Vector2.ONE*unit)
+	var index := NAMES.find(id)
+	if index >= 0:
+		var hub := Vector2(29,wh.y*.5)
+		button.draw_circle(hub,19.,Color("06121def"))
+		button.draw_arc(hub,19.,-.76,4.82,32,Color(ink,.8 if active else .36),1.6,true)
+		Art.icon(button,Model.ROUNDS[index],hub,ink)
+		if not tall:
+			button.draw_string(ThemeKit.CONSOLE,Vector2(wh.x-27,wh.y*.5+5),"%02d"%(index+1),HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color(ink,.82))
+		if index == 3 and active:
+			for i in 4:
+				button.draw_rect(Rect2(58+i*26,wh.y-9,23,2.5),Color(ink,1. if i<charge*4 else .17))
+	elif id in HULLS:
+		Art.hull(button,id,Rect2(9,wh.y*.5-16,43,32))
+	elif id == "launch":
+		for side in [-1.,1.]:
+			var x: float = wh.x*.5+side*(104. if not tall else 129.)
+			for j in 3:
+				button.draw_line(Vector2(x+j*6-4,wh.y*.5+6),Vector2(x+j*6+2,wh.y*.5-6),Color("73451c"),2.,true)
+	elif id in Model.CENTERS:
+		var f := 1. - float(dummy.trauma.get(id,0.))/float(Model.LIMIT[id])
+		button.draw_rect(Rect2(8,wh.y-7,wh.x-16,2),Color(ink,.19))
+		button.draw_rect(Rect2(8,wh.y-7,(wh.x-16)*f,2),ink)
+	button.draw_set_transform(Vector2.ZERO)
 
 
 func _act(action: Callable) -> void:
@@ -231,14 +287,14 @@ func _layout() -> void:
 	for i in NAMES.size():
 		var pos := Vector2(24+(i%3)*240,730+padding+floori(i/3.)*(64+padding*.23)) if tall else Vector2(28,150+i*66)
 		var caption: String = NAMES[i] if i != 3 else "Arc   /   %d%%" % roundi(charge*100.)
-		_button(NAMES[i],"%02d    %s" % [i+1,caption],Rect2(origin+pos,Vector2(230 if tall else 216,55+padding*.23)),_select.bind(i),weapon == i,GOLD)
+		_button(NAMES[i],caption,Rect2(origin+pos,Vector2(230 if tall else 216,55+padding*.23)),_select.bind(i),weapon == i,GOLD)
 	var reset_at := origin + Vector2(186,926+padding*1.5) if tall else origin+Vector2(1028,18)
 	_button("reset","Reset target",Rect2(reset_at,Vector2(154 if tall else 222,49)),_reset_target)
 	for i in VIEWS.size():
-		var pos := Vector2(24+i*147,650+padding) if tall else Vector2(316+i*132,551)
+		var pos := Vector2(24+i*147,650+padding) if tall else Vector2(304+i*130,551)
 		_button(VIEWS[i],VIEWS[i],Rect2(origin+pos,Vector2(138 if tall else 124,51)),func(): layer = i,i == layer)
 	var yp: float = 650+padding if tall else 551.
-	var xp := 466 if tall else 712
+	var xp := 466 if tall else 694
 	_button("probe","Probe " + ("on" if probe else "off"),Rect2(origin+Vector2(xp,yp),Vector2(126,51)),func(): probe = not probe,probe,GOLD)
 	for i in 2:
 		_button(str(i),"−" if i == 0 else "+",Rect2(origin+Vector2(xp+134+54*i,yp),Vector2(48,51)),func(): zoom = clampf(zoom + (.12 if i else -.12),.62,1.34))
@@ -295,6 +351,8 @@ func _fire() -> void:
 	probe = true
 	pulse = .65
 	hits += 1
+	cue.emit("gun" if weapon == 0 else Model.ROUNDS[weapon])
+	impact_sound = "ricochet" if shot.module <= 0. else "hit"
 	dummy.pin = aim
 	var result := Model.hit(dummy,bearing,Model.ROUNDS[weapon],power)
 	dummy.hp = maxf(0.,dummy.hp - result.hull)
@@ -304,6 +362,7 @@ func _fire() -> void:
 		test_result = result.system+"   /   "+ ("%d HP left" % left if left else "OFFLINE")
 	if dummy.hp == 0.:
 		test_result = "Target destroyed"
+		impact_sound = "destroyed"
 
 
 func _launch() -> void:
@@ -410,7 +469,11 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 func _process(dt: float) -> void:
 	if pulse > 0.:
+		var previous := pulse
 		pulse = maxf(0.,pulse-dt)
+		if previous > .325 and pulse <= .325 and impact_sound != "":
+			cue.emit(impact_sound)
+			impact_sound = ""
 		trace.queue_redraw()
 
 
@@ -427,8 +490,40 @@ func _draw() -> void:
 		draw_line(Vector2(i,0),Vector2(i,extent.y),Color("11263655"))
 	for i in range(0, int(extent.y), 40):
 		draw_line(Vector2(0,i),Vector2(extent.x,i),Color("11263655"))
-	for i in range(50,0,-1):
-		draw_circle(center,i*8.,Color(ICE,.003))
+	var o := center - (Vector2(380,374+padding*.4) if tall else Vector2(610,309))
+	# The central dial stays uncluttered. Only the live numbers sit on glass.
+	Silhouette.light(self,Rect2(center-Vector2.ONE*radius*1.55,Vector2.ONE*radius*3.1),Color("12648b71"))
+	draw_circle(center,radius-15,Color("04111ed1"))
+	for i in 12:
+		var axis := Vector2.from_angle(i*PI/6.)
+		draw_line(center+axis*radius*.28,center+axis*(radius-21.),Color(ICE,.09),1.)
+		if i%3 == 0:
+			draw_arc(center,radius+3.,i*PI/6.-.18,i*PI/6.+.18,18,Color(ICE,.55),2.,true)
+	for i in 4:
+		draw_arc(center,radius-22.,i*PI*.5+.045,(i+1)*PI*.5-.045,42,Color(ICE,.19),1.3,true)
+	if not tall:
+		Art.plate(self,Rect2(o+Vector2(14,85),Vector2(245,526)),ICE)
+		Art.plate(self,Rect2(o+Vector2(944,85),Vector2(322,295)),ICE)
+		Art.plate(self,Rect2(o+Vector2(944,390),Vector2(322,221)),ICE)
+		draw_line(o+Vector2(28,78),o+Vector2(1250,78),Color(ICE,.23))
+		draw_line(o+Vector2(28,136),o+Vector2(242,136),Color(ICE,.23))
+		draw_line(o+Vector2(962,133),o+Vector2(1249,133),Color(ICE,.23))
+		var plate_color := CLEAR if shot.module > 0. and shot.system == aim else (GOLD if shot.module > 0. else BLOCK)
+		_text(o+Vector2(303,113),"BEARING",15,DIM)
+		_text(o+Vector2(303,140),"%03d°"%posmod(roundi(rad_to_deg(bearing)),360),21,plate_color,true)
+		_text(o+Vector2(846,113),"ZOOM",15,DIM)
+		_text(o+Vector2(846,140),"%d%%"%roundi(zoom*100.),19,WHITE,true)
+		if probe:
+			var margin: float = shot.depth-shot.armor
+			_text(o+Vector2(292,490),"PIERCE MARGIN",15,DIM)
+			_text(o+Vector2(292,516),"%+.1f mm"%margin,19,plate_color)
+	else:
+		_text(o+Vector2(32,217+padding*.4),"BEARING",18,DIM)
+		_text(o+Vector2(32,246+padding*.4),"%03d°"%posmod(roundi(rad_to_deg(bearing)),360),24,ICE,true)
+		_text(o+Vector2(626,217+padding*.4),"ZOOM",18,DIM)
+		_text(o+Vector2(626,246+padding*.4),"%d%%"%roundi(zoom*100.),22,WHITE,true)
+		Art.plate(self,Rect2(o+Vector2(14,852+padding*1.5),Vector2(338,257)),ICE)
+		Art.plate(self,Rect2(o+Vector2(358,852+padding*1.5),Vector2(376,257)),ICE)
 	for i in 120:
 		var a := i*TAU/120.
 		var v := Vector2.from_angle(a)
@@ -437,10 +532,9 @@ func _draw() -> void:
 		for i in sectors.size():
 			var a := yaw + i*TAU/SAMPLES
 			var b := yaw + (i+1)*TAU/SAMPLES
-			draw_line(center + Vector2.from_angle(a)*(radius-14),center + Vector2.from_angle(b)*(radius-14),Color(sectors[i],.82),4.,true)
+			draw_line(center + Vector2.from_angle(a)*(radius-14),center + Vector2.from_angle(b)*(radius-14),Color(sectors[i],.98),5.,true)
 	for r in [.52,.83,1.]:
 		draw_arc(center,radius*r,0.,TAU,148,Color(ICE,.19),1.,true)
-	var o := center - (Vector2(380,374+padding*.4) if tall else Vector2(610,309))
 	if not tall:
 		_text(o+Vector2(158,48),"PROVING RANGE",16,ICE,true)
 		_text(o+Vector2(30,126),"01    /    ARMAMENT",18,ICE)
@@ -455,7 +549,9 @@ func _draw() -> void:
 		_text(o+Vector2(108,146),"Masked",20,GOLD)
 		_text(o+Vector2(194,146),"Stop",20,BLOCK)
 	var read := o + (Vector2(370,852+padding*1.5) if tall else Vector2(964,100))
-	var tint := GOLD if shot.module > 0 else ICE
+	var tint := CLEAR if shot.module > 0. and shot.system == aim else (GOLD if shot.module > 0. else BLOCK)
+	if not probe:
+		tint = ICE
 	_text(read+Vector2(0,22),"02    /    "+ ("IMPACT ANALYSIS" if probe else "INSPECTION"),19,ICE)
 	_text(read+Vector2(0,63),shot.result if probe else ship.to_upper(),22,tint,true)
 	var detail: String = shot.face+"   /   "+shot.system+"   /   %.0f mm pierce" % shot.depth
@@ -463,23 +559,29 @@ func _draw() -> void:
 	var module_hit := minf(shot.module,Model.LIMIT[shot.system]-dummy.trauma.get(shot.system,0.)) if dummy.hp > 0 else 0.
 	var data := [["INCIDENCE","%.1f°"%shot.angle],["ARMOR","%.1f mm"%shot.armor],["NEXT HULL","−%.1f HP"%minf(shot.hull,dummy.hp)],["NEXT SYSTEM","−%.1f HP"%module_hit if module_hit>0. else "0 HP"]]
 	for i in 4:
-		var p := read + Vector2((i%2)*148,109+floori(i/2.)*(54 if tall else 78))
-		draw_rect(Rect2(p,Vector2(140,50 if tall else 69)),Color("0d2233"))
+		var p := read + Vector2((i%2)*(175 if tall else 148),106+floori(i/2.)*(54 if tall else 78))
+		var wh := Vector2(168 if tall else 140,50 if tall else 69)
+		draw_rect(Rect2(p,wh),Color("142f44"))
+		draw_rect(Rect2(p,Vector2(3,wh.y)),Color(ICE if i<2 else tint,.8))
 		_text(p+Vector2(10,18),data[i][0],15,DIM)
 		_text(p+Vector2(10,42 if tall else 54),data[i][1] if probe else "—",22,WHITE if i<2 else tint)
 	if not tall:
-		_text(read+Vector2(0,303),"03    /    AIM POINT",18,ICE)
-		_text(read+Vector2(0,405),"Offline   /   "+Model.EFFECT[aim],17,WHITE)
+		_text(read+Vector2(0,313),"03    /    AIM POINT",18,ICE)
+		_text(read+Vector2(0,405),"If disabled   /   "+Model.EFFECT[aim],16,WHITE)
 		_text(read+Vector2(0,430),"Target thrust   /   %d%%" % roundi(Model.speed(kit)*100),16,DIM)
 		_text(read+Vector2(0,502),"Drag ring to aim   ·   Tap a system",17,ICE)
 	else:
 		_text(o+Vector2(24,1020+padding*1.5),Model.EFFECT[aim],21,WHITE)
 		_text(o+Vector2(24,1050+padding*1.5),"Tap Arc again to set charge",19,ICE)
-	var bar := read + Vector2(0,458) if not tall else o+Vector2(364,1090+padding*1.5)
+	var bar := read + Vector2(0,458) if not tall else o+Vector2(372,1085+padding*1.5)
 	var health: float = dummy.hp / dummy.max_hp
 	_text(bar,"HULL    %d / %d     ·     %d HIT%s" % [ceili(dummy.hp),dummy.max_hp,hits,"" if hits==1 else "S"],18,ICE if health > .3 else BLOCK)
-	draw_rect(Rect2(bar+Vector2(0,9),Vector2(288,6)),Color("173243"))
-	draw_rect(Rect2(bar+Vector2(0,9),Vector2(288*health,6)),ICE if health > .3 else BLOCK)
+	var step := 17.4 if tall else 14.4
+	for i in 20:
+		var box := Rect2(bar+Vector2(i*step,9),Vector2(step-2,6))
+		draw_rect(box,Color("214256"))
+		box.size.x *= clampf(20.*health-i,0.,1.)
+		draw_rect(box,ICE if health > .3 else BLOCK)
 
 
 func _trace() -> void:
@@ -501,12 +603,15 @@ func _trace() -> void:
 			var end_label := pos + offset * outward
 			trace.draw_line(pos+offset.normalized()*18.*outward,end_label,Color(ink,.67),1.5,true)
 			var text := str(key).to_upper()+"  "+(str(ceili(left)) if left > 0. else "OFF")
-			trace.draw_rect(Rect2(end_label-Vector2(51,13),Vector2(102,26)),Color("04121ff0"))
+			var label_box := Rect2(end_label-Vector2(51,13),Vector2(102,26))
+			trace.draw_rect(label_box,Color("04121ff0"))
+			trace.draw_rect(label_box,Color(ink,.67 if key == aim else .28),false,1.4)
+			trace.draw_rect(Rect2(label_box.position,Vector2(3,26)),ink)
 			trace.draw_string(ThemeKit.CONSOLE,end_label+Vector2(-51,5),text,HORIZONTAL_ALIGNMENT_CENTER,102,15,ink)
 	var handle := center+Vector2.from_angle(bearing+yaw)*radius
 	var entry := _pos(shot.entry)
 	var end := _pos(shot.stop)
-	var tint := GOLD if shot.module > 0 else ICE
+	var tint := GOLD if shot.module > 0 else BLOCK
 	trace.draw_dashed_line(handle,entry,Color(GOLD,.78),2.,7.)
 	trace.draw_line(entry,end,GOLD,3.,true)
 	trace.draw_circle(handle,17.,Color("342318"))
@@ -519,5 +624,12 @@ func _trace() -> void:
 		var at := handle.lerp(entry,clampf(phase*2.,0.,1.)) if phase < .5 else entry.lerp(end,minf((phase-.5)*5.,1.))
 		if phase > .7:
 			trace.draw_arc(end, (phase-.7)*145.,0,TAU,48, Color(GOLD, (1.-phase)*3.), 3.,true)
+		if phase > .5:
+			var t := (phase-.5)*2.
+			var axis := (handle-entry).normalized()
+			for i in 13:
+				var ray := axis.rotated(sin(i*4.26)*1.32)
+				var tip := entry + ray*t*(32.+35.*absf(sin(i*7.43)))
+				trace.draw_line(tip-ray*10.*(1.-t),tip,Color(GOLD,1.-t),2.,true)
 		trace.draw_circle(at,12., Color(GOLD,.26))
 		trace.draw_circle(at,4., WHITE)

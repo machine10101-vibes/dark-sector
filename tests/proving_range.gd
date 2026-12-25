@@ -63,7 +63,12 @@ func _run() -> void:
 	check(lab.weapon == 0 and lab.fit == 3,"select loaner lance")
 	tap(lab.buttons["Arc lance"])
 	tap(lab.buttons.Systems)
+	var heard := []
+	lab.cue.connect(func(kind): heard.append(kind))
 	tap(lab.buttons.fire)
+	lab._process(.36)
+	lab._process(.1)
+	check(heard == ["arc","hit"],"range plays one launch and one contact cue")
 	check(lab.ship == "anvil" and lab.aim == "Sensors" and lab.layer == 1 and lab.paint == "Ember" and lab.kit == "Bulwark","controls")
 	check(lab.test_result.contains("OFFLINE"),"predicted knockout")
 	var expected: Dictionary = lab.shot

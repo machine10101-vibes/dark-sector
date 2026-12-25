@@ -1506,7 +1506,11 @@ func age_effects(dt: float) -> void:
 	impacts = fresh
 	var live_blasts: Array = []
 	for blast in blasts:
-		blast.age = float(blast.age) + dt
+		var before := float(blast.age)
+		blast.age = before + dt
+		# Secondary magazine failure follows the second pressure flash.
+		if blast.life >= 1. and before < .56 and blast.age >= .56 and blast.age < blast.life:
+			sfx("magazine",blast.pos,clampf(blast.power / 150.,.3,1.))
 		if float(blast.age) < float(blast.life):
 			live_blasts.append(blast)
 	blasts = live_blasts

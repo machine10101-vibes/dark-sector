@@ -1132,15 +1132,23 @@ func _paint_life(entry: Dictionary, unit: Dictionary, wear_amt: float, wreck: bo
 	var hit := clampf(float(unit.get("hurt_cd", 0.0)) / 0.4, 0.0, 1.0)
 	wear.set_shader_parameter("wear", wear_amt)
 	wear.set_shader_parameter("hit", hit)
-	var show_wear := (wear_amt > 0.04 or hit > 0.02) and not wreck
 	var root: MeshInstance3D = entry.obj
 	if hit > 0.:
 		for i in range(Game.sim.impacts.size()-1,-1,-1):
 			var mark: Dictionary = Game.sim.impacts[i]
 			if mark.unit == unit.get("id","") and mark.has("local"):
+				if mark.style == "screen":
+					continue
+				entry.strike_time = clock - mark.age
+				entry.heat = .35 if mark.stopped else clampf(mark.frac*6.,.42,1.)
 				wear.set_shader_parameter("strike",mark.local)
 				wear.set_shader_parameter("radius",clampf(root.mesh.get_aabb().size.x*.23,3.,16.))
 				break
+	# The local scar rides the turning hull. It fades with simulation time.
+	var cooling := clampf((clock-float(entry.get("strike_time",-5.)))/3.4,0.,1.)
+	var heat := float(entry.get("heat",0.)) * (1.-cooling)
+	wear.set_shader_parameter("heat",heat)
+	var show_wear := (wear_amt > .04 or hit > .02 or heat > .01) and not wreck
 	root.material_overlay = wear if show_wear else null
 	for child in root.get_children():
 		if child is MeshInstance3D and str(child.get_meta("shape", "")) != "":

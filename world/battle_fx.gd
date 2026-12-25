@@ -76,6 +76,8 @@ func _draw() -> void:
 		_tracer(shot)
 	for hit in _sim.impacts:
 		_spall(hit)
+	for wake in salvo.wakes:
+		_wake(wake.path,wake.end,wake.team,wake.kind,wake.age / Salvo.WAKE_LIFE)
 	for item in salvo.seekers:
 		_seeker(item)
 	for volley in salvo.active:
@@ -378,6 +380,37 @@ func _flak(v: Dictionary, px: float) -> void:
 			_streak(tip - ray * 7. * px * fade, tip, .9 * px, Color(heat, fade))
 
 
+# A single batched ribbon follows the nozzle samples. The vapor curls
+# outwards and cools in world space, including after interception.
+func _wake(path: Array, end: Vector2, team: String, kind: String, spent: float) -> void:
+	if path.size() < 2:
+		return
+	var tint := Color("89cbff") if team == "captain" else Color("ff9c59")
+	var last := Vector2.INF
+	var width := 1. if kind == "torpedo" else .66
+	var opacity := (1.-spent)*(1.-spent)
+	for i in path.size()+1:
+		var pos: Vector2 = end if i == path.size() else path[i]
+		var u := float(i) / path.size()
+		var spread := (1.-u) + spent
+		var seed := pos.x*.12 + pos.y*.083
+		var world := Eye.world(pos,5.+sin(seed+_clock*2.)*spread*1.9)
+		var point := _project(world)
+		if not point.is_finite():
+			last = Vector2.INF
+			continue
+		var axis := last.direction_to(point) if last.is_finite() else Vector2.RIGHT
+		if axis.is_zero_approx():
+			continue
+		var side := axis.orthogonal()
+		var px := clampf(_scale_at(world)*width,.43,3.8)
+		point += side*px*spread*sin(seed+_clock*3.)
+		var vapor := Color("a1bbd1").lerp(tint,pow(u,5.)*opacity)
+		var puff := 1. + .22*sin(seed*2.-_clock*2.)
+		_edge(point,side*px*(1.25+5.6*spread)*puff,Color(vapor,.39*u*opacity),last.is_finite())
+		last = point
+
+
 func _seeker(item: Dictionary) -> void:
 	if item.get("dead",false):
 		return
@@ -404,24 +437,9 @@ func _seeker(item: Dictionary) -> void:
 	var tail := _project(Eye.world(bell-dir*length,5.))
 	if not nozzle.is_finite() or not tail.is_finite():
 		return
-	# End the wake at the nozzle. Cropping the last segment keeps the body
-	# dark even when the engine is viewed in profile.
-	var last := Vector2.INF
-	var trail: Array = item.get("trail",[])
-	for i in trail.size()+1:
-		var pos: Vector2 = bell if i == trail.size() else trail[i]
-		if i < trail.size() and (bell-pos).dot(dir) < 2.:
-			continue
-		var p := _project(Eye.world(pos,5.))
-		if not p.is_finite():
-			last = Vector2.INF
-			continue
-		var u := float(i) / maxf(1.,trail.size())
-		var axis := last.direction_to(p) if last.is_finite() else nozzle.direction_to(tail)
-		var side := axis.orthogonal()
-		var fog := Color("a6b5c7").lerp(tint,pow(u,4.))
-		_edge(p,side*width*(6.-4.9*u),Color(fog,.38*u*u*burn),last.is_finite())
-		last = p
+	_wake(item.get("trail",[]),bell,item.team,item.kind,0.)
+	var ignition := exp(-pow((age-.17)*17.,2.))
+	_glow(nozzle,width*(6.+7.*ignition),Color(tint,.52*ignition))
 	_streak(tail,nozzle,width*2.5,Color(tint,.76*burn))
 	_streak(tail.lerp(nozzle,.38),nozzle,width*1.16,Color(WHITE_HOT,burn))
 	for i in 4:
@@ -539,7 +557,7 @@ func _hull_break(world: Vector3, t: float, power: float) -> void:
 	if px < 0.12 or not _screen.has_point(at):
 		return
 	var radius := clampf(32.0 + power * 0.31, 42.0, 84.0)
-	var spread := 1.0 - exp(-4.2 * t)
+	var spread := .045 + 1.72 * t
 	var fade := 1.0 - smoothstep(.12, .82, t)
 	_burst(world, t * 1.4)
 	var flash := exp(-t * 16.) + .58 * exp(-absf(t - .21) * 24.)
@@ -548,7 +566,7 @@ func _hull_break(world: Vector3, t: float, power: float) -> void:
 	var flare := Vector2.RIGHT * radius * px * 1.36
 	_streak(at - flare, at, px * 1.15, Color(WHITE_HOT, flash))
 	_streak(at + flare, at, px * 1.15, Color(WHITE_HOT, flash))
-	for i in 42:
+	for i in (42 if px < 1. else 68):
 		var dir := Vector2.from_angle(i * 2.4 + world.x)
 		var speed := fposmod(i * .397, 1.0)
 		var distance := radius * (0.28 + 1.74 * speed)
@@ -556,6 +574,13 @@ func _hull_break(world: Vector3, t: float, power: float) -> void:
 		if not tip.is_finite():
 			continue
 		var ray := at.direction_to(tip)
+		# Bright slivers break off the larger fragments after the flash.
+		if i % 3 == 0 and t > .12 and t < .62:
+			var split := (t-.12)*2.
+			for side in [-1.,1.]:
+				var branch := ray.rotated(side * (.42 + speed))
+				var spark := tip + branch * px*radius*.34*split
+				_streak(spark-branch*px*3.,spark,1.2,Color(HEAT,1.-split))
 		var tint := WHITE_HOT.lerp(HEAT, minf(1.0, t * 2.0))
 		var intensity := fade * (.38 + .62 * speed)
 		_streak(tip - ray * (1.0 + 7.0 * speed * fade) * px, tip, 1.12, Color(tint, intensity))

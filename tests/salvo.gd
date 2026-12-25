@@ -374,3 +374,31 @@ func _feedback() -> void:
 	check(sim.blasts.back().drift == ship.vel and sim.blasts.back().rot == ship.rot,"ejecta inherits ship motion")
 	sim.age_effects(4.)
 	check(sim.impacts.is_empty() and sim.blasts.is_empty(),"effects expire")
+	var inbound := sim.salvo.launch_seeker(sim,ship,"keel",{"kind":"torpedo"})
+	inbound.pos = sim.player.pos + Vector2(230,0)
+	inbound.vel = Vector2(-175,0)
+	inbound.rot = PI
+	sim.player.vel = Vector2(10,0)
+	var friendly := sim.salvo.launch_seeker(sim,sim.player,"",{})
+	friendly.team = "pilot"
+	var track := sim.salvo.approach(sim.player)
+	check(track.count == 1 and track.distance == 230. and track.closing == 185.,
+		"approach uses relative speed and ignores allied launches")
+	friendly.dead = true
+	sim.player.vel.x = -200.
+	check(sim.salvo.approach(sim.player).closing == -25.,"opening gap reverses the warning")
+	for i in 16:
+		sim.salvo.step(sim,.016)
+	inbound.dead = true
+	sim.salvo.step(sim,.01)
+	check(sim.salvo.approach(sim.player).is_empty() and sim.salvo.wakes.size() == 1,
+		"interception stops tracking but leaves a fading trail")
+	sim.salvo.cool(.55)
+	check(sim.salvo.wakes.is_empty(),"exhaust fades after interception")
+	sim._note_blast(ship)
+	sim.sfx_queue.clear()
+	sim.age_effects(.55)
+	check(sim.sfx_queue.is_empty(),"secondary blast waits for the second flash")
+	sim.age_effects(.02)
+	sim.age_effects(.1)
+	check(sim.sfx_queue.size() == 1 and sim.sfx_queue[0].kind == "magazine","single magazine cue")

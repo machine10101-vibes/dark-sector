@@ -28,6 +28,9 @@ var active: Array = []
 ## Homing rounds in flight. Unlike a volley these are bodies: they can be led,
 ## outrun, or shot down.
 var seekers: Array = []
+# Cosmetic residue only. Never participates in lock, flak or persisted rounds.
+const WAKE_LIFE := .52
+var wakes: Array = []
 var remaining: Dictionary = {"pivot": 0.0}
 var shield := 0.0
 var perfect_block := false
@@ -103,6 +106,10 @@ static func flight_time(kind: String, distance: float) -> float:
 
 
 func cool(dt: float, rates: Dictionary = {}) -> void:
+	for i in range(wakes.size()-1,-1,-1):
+		wakes[i].age += dt
+		if wakes[i].age >= WAKE_LIFE:
+			wakes.remove_at(i)
 	for kind in COOLDOWN:
 		var bus := "screens" if kind == "aegis" else ("drives" if kind == "boost" else "guns")
 		remaining[kind] = maxf(0.0, float(remaining[kind]) - dt * float(rates.get(bus, 1.0)))
@@ -412,13 +419,47 @@ func launch_seeker(_sim, shooter: Dictionary, target_id: String, spec: Dictionar
 	return round_
 
 
+# Relative closing speed is positive only while the gap is shrinking.
+# A retreating round still makes sound but must not start a countdown.
+func approach(ship: Dictionary) -> Dictionary:
+	var closest := INF
+	var track := {}
+	var count := 0
+	for item in seekers:
+		if not _hostile_round(item,ship.team):
+			continue
+		count += 1
+		var gap: Vector2 = item.pos - ship.pos
+		var distance := gap.length()
+		if distance >= closest:
+			continue
+		closest = distance
+		var closing: float = (ship.vel-item.vel).dot(gap.normalized())
+		track = {"gap":gap,"distance":distance,"closing":closing,
+			"age":float(item.age),"kind":item.kind}
+	if count > 0:
+		track.count = count
+	return track
+
+
+func _release_wake(item: Dictionary) -> void:
+	var path: Array = item.get("trail",[])
+	if path.size() < 2:
+		return
+	if wakes.size() >= 16:
+		wakes.pop_front()
+	wakes.append({"path":path,"age":0.,"team":item.team,"kind":item.kind,"end":item.pos})
+
+
 func _step_seekers(sim, dt: float) -> void:
 	var kept: Array = []
 	for item in seekers:
 		if bool(item.get("dead", false)):
+			_release_wake(item)
 			continue
 		item.age = float(item.age) + dt
 		if float(item.age) >= float(item.ttl):
+			_release_wake(item)
 			sim._note_blast({"pos": item.pos, "team": item.team}, 0.3, "flak")
 			continue
 		var prey = _prey(sim, item)
@@ -435,11 +476,20 @@ func _step_seekers(sim, dt: float) -> void:
 		item.pos += item.vel * dt
 		# The wake is part of the round, so a paused frame keeps it.
 		var trail: Array = item.get_or_add("trail", [])
-		if trail.is_empty() or item.pos.distance_to(trail[-1]) > 13.0:
-			trail.append(item.pos)
-			if trail.size() > 16:
-				trail.pop_front()
+		# Sample in metres, with a cap on catch-up work for long frames.
+		if item.age >= .08:
+			var nozzle: Vector2 = item.pos - Vector2.from_angle(item.rot) * (7. if item.kind == "torpedo" else 4.69)
+			if trail.is_empty():
+				trail.append(nozzle)
+			var span: Vector2 = nozzle - trail.back()
+			var steps := mini(20, floori(span.length() / 8.))
+			var step := span.normalized() * 8.
+			for j in steps:
+				trail.append(trail.back() + step)
+				if trail.size() > 20:
+					trail.pop_front()
 		if prey != null and _touch(sim, item, from, prey):
+			_release_wake(item)
 			continue
 		kept.append(item)
 	seekers = kept
@@ -737,6 +787,7 @@ func to_dict() -> Dictionary:
 
 
 func restore(data: Dictionary) -> void:
+	wakes.clear()
 	remaining.merge(data.get("remaining", {}), true)
 	shield = float(data.get("shield", 0.0))
 	perfect_block = bool(data.get("perfect_block", false))

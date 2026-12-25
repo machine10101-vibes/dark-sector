@@ -12,6 +12,7 @@ func _ready() -> void:
 	add_child(tones)
 	menu = preload("res://ui/menu.gd").new()
 	add_child(menu)
+	menu.preview_sound.connect(func(kind: String): tones.play(kind,0.,-5.))
 	menu.start_game.connect(_on_start)
 	menu.start_duel.connect(start_duel)
 	menu.trial.connect(start_trial)
@@ -35,7 +36,8 @@ func _process(delta: float) -> void:
 	var charge := 0.
 	if Game.combat and not Game.paused and ship.alive and sector.director.weapon == "arc":
 		charge = sector.director.charge
-	tones.mix_combat(Game.sim.sfx_queue,ship.pos,sector.cam.global_basis.x,charge,delta)
+	var track: Dictionary = Game.sim.salvo.approach(ship) if not Game.paused and ship.alive else {}
+	tones.mix_combat(Game.sim.sfx_queue,ship.pos,sector.cam.global_basis.x,charge,delta,track)
 	Game.sim.sfx_queue.clear()
 
 

@@ -1,6 +1,7 @@
 extends CanvasLayer
 
 signal start_game(class_id: String)
+signal preview_sound(kind: String)
 signal start_duel
 signal trial(settings: Dictionary)
 var lab: Control
@@ -333,6 +334,7 @@ func open_lab() -> void:
 	full_button.hide()
 	lab = preload("res://ui/proving_range.gd").new()
 	lab.back.connect(close_lab)
+	lab.cue.connect(preview_sound.emit)
 	lab.sortie.connect(func(settings):
 		close_lab()
 		trial.emit(settings)
