@@ -47,7 +47,9 @@ func open(id: String, tones: Node) -> void:
 	host.stretch = true
 	view.own_world_3d = true
 	view.transparent_bg = true
-	view.msaa_3d = Viewport.MSAA_DISABLED if touch else Viewport.MSAA_2X
+	# Keep the same color-buffer format from orbit to the ground. WebGL
+	# cannot resolve a multisample buffer across the alpha format switch.
+	view.msaa_3d = Viewport.MSAA_DISABLED if touch or OS.has_feature("web") else Viewport.MSAA_2X
 	host.add_child(view)
 	view.add_child(cam)
 	cam.fov = 48
@@ -112,7 +114,6 @@ func touchdown() -> void:
 		yard.queue_free()
 	cam.h_offset = 0.
 	cam.v_offset = 0.
-	view.transparent_bg = false
 	cam.near = .06
 	cam.far = 150.
 	run = Sortie.new(body,pin)
