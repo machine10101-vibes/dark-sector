@@ -5,6 +5,10 @@ extends Node3D
 const HULLS := ["vesper", "anvil", "kestrel"]
 
 var camera: Camera3D
+var survey := preload("res://world/flight_camera.gd").new()
+var stars := preload("res://world/stellar_field.gd").new()
+var sky_mat := ShaderMaterial.new()
+var survey_zoom := Game.MIN_ZOOM
 var clock := 0.0
 var mode := "title"
 var shown := "kestrel"
@@ -40,7 +44,19 @@ func _ready() -> void:
 
 
 func set_mode(next: String) -> void:
+	if mode == "galaxy":
+		camera.make_current()
+		stars.hide()
+		sky_mat.set_shader_parameter("lift",0.)
 	mode = next
+	if mode == "galaxy":
+		survey.make_current()
+		survey.yaw = 0.
+		survey.pitch = survey.PITCH
+		survey.disk_tilt = 0.
+		survey_zoom = Game.MIN_ZOOM
+		survey.preview(.29,0.)
+		return
 	hub.visible = mode == "title" or mode == "keel"
 	hub.position = Vector3.ZERO
 	hub.rotation = Vector3.ZERO
@@ -49,6 +65,8 @@ func set_mode(next: String) -> void:
 		planet.scale = Vector3.ONE
 		SectorArt.light_globe(planet, "vellum" if mode == "login" else "cinder", Vector3(-.86, .52, -.47))
 		title_ring.visible = mode == "title"
+		if title_ring.visible:
+			SectorArt.cast_rings(planet, title_ring)
 		if mode == "title":
 			planet.position = Vector3(56, 28, -88)
 			title_ring.position = planet.position
@@ -91,6 +109,10 @@ func show_keel(class_id: String, modules: Array) -> void:
 func _process(delta: float) -> void:
 	if not is_visible_in_tree():
 		return
+	if mode == "galaxy":
+		survey.preview(survey_zoom,delta)
+		stars.sync(survey,sky_mat,false)
+		return
 	clock += delta
 	var t := clock
 	var show_rings := mode != "title"
@@ -119,6 +141,7 @@ func _process(delta: float) -> void:
 	if planet != null:
 		planet.visible = mode != "select"
 		planet.rotation.y = t * 0.012
+		planet.material_override.set_shader_parameter("weather", sin(t * .012) * .14)
 	for chunk in debris:
 		var ang := t * float(chunk.speed) + float(chunk.phase)
 		var node: Node3D = chunk.node
@@ -439,10 +462,10 @@ func _sky() -> void:
 	var env := WorldEnvironment.new()
 	var world_env := Environment.new()
 	var sky := Sky.new()
-	var material := ShaderMaterial.new()
-	material.shader = preload("res://world/reach.gdshader")
-	material.set_shader_parameter("nebula", SectorArt.texture("reach"))
-	sky.sky_material = material
+	sky_mat.shader = preload("res://world/reach.gdshader")
+	sky_mat.set_shader_parameter("vapor", SectorArt.vapor())
+	sky.radiance_size = Sky.RADIANCE_SIZE_32
+	sky.sky_material = sky_mat
 	world_env.background_mode = Environment.BG_SKY
 	world_env.sky = sky
 	world_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
@@ -462,6 +485,12 @@ func _sky() -> void:
 	rim.light_color = Color("7eb6ff")
 	rim.light_energy = 1.15
 	add_child(rim)
+	# The survey eye sees only the field, with the berth still in place.
+	stars.layers = 2
+	stars.hide()
+	add_child(stars)
+	survey.cull_mask = 2
+	add_child(survey)
 	camera = Camera3D.new()
 	camera.current = true
 	add_child(camera)

@@ -13,6 +13,8 @@ var leave := ThemeKit.button("Return to title")
 var unit := 1.0
 var won := false
 var mode := ""
+var marks := []
+var goal := ""
 var accent := ICE
 var values := ["", "", ""]
 
@@ -50,6 +52,8 @@ func fit(screen: Vector2, preferred: float) -> void:
 
 func present(sim, elapsed: float) -> void:
 	var run: Dictionary = sim.gauntlet
+	marks = sim.trial_marks()
+	goal = str(sim.trial.get("aim","")).to_upper()
 	var duel := run.is_empty()
 	won = sim.player.alive if duel else run.state == "won"
 	accent = Color("ffcd78") if won else Color("ff946e")
@@ -57,7 +61,11 @@ func present(sim, elapsed: float) -> void:
 	title.text = "VICTORY" if won else "HULL LOST"
 	switch_mode.text = "Gauntlet" if duel else "Quick duel"
 	if duel:
-		note.text = "Violet Fang destroyed" if won else "Defeated by Violet Fang"
+		var rival := str(sim.actors[0].name)
+		if not sim.trial.is_empty():
+			switch_mode.text = "Refit"
+			mode = "PROVING RANGE    /    %d OF 5 MARKS" % marks.count(true)
+		note.text = rival + " destroyed" if won else "Defeated by " + rival
 	else:
 		var home := 0
 		for item in sim.craft:
@@ -66,7 +74,7 @@ func present(sim, elapsed: float) -> void:
 		note.text = "%d kills     /     %d of %d wing craft survived" % [run.kills, home, sim.craft.size()]
 	var clock := int(elapsed if duel else run.time)
 	var hull := ceilf(100. * sim.player.hp / sim.player.max_hp)
-	values = ["%d:%02d" % [clock / 60, clock % 60], "%d%%" % hull, str(sim.salvo.flak_kills)]
+	values = ["%d:%02d" % [clock / 60, clock % 60], "%d%%" % hull, str(sim.salvo.flak_kills + sim.salvo.arc_kills)]
 	show()
 	queue_redraw()
 
@@ -90,6 +98,20 @@ func _draw() -> void:
 	draw_line(plate[5], plate[0], accent, 3., true)
 	draw_line(plate[2], plate[3], accent, 3., true)
 	_line(mode, Vector2(0, 28), FRAME.x, 16, ICE)
+	if not marks.is_empty():
+		var labels := ["PIERCE",goal,"DEFENSE","WIN","50% HULL"]
+		for i in 5:
+			var x := 26. + i*89.
+			var color := Color("67f2ca") if marks[i] else QUIET
+			draw_rect(Rect2(x,42,86,51),Color(color,.10))
+			_line(labels[i],Vector2(x,62),86,14,color)
+			_line("EARNED" if marks[i] else "MISSED",Vector2(x,83),86,15,color)
+	else:
+		_wings(center)
+	_score()
+
+
+func _wings(center: float) -> void:
 	var p := Vector2(center, 68)
 	draw_circle(p, 26, Color(accent,.08))
 	draw_arc(p, 26, 0., TAU, 56, accent, 1.6, true)
@@ -103,11 +125,14 @@ func _draw() -> void:
 	for i in chevron.size():
 		chevron[i] = p + chevron[i] * (1 if won else -1)
 	draw_colored_polygon(chevron, accent)
+
+
+func _score() -> void:
 	draw_rect(Rect2(26,191,444,76), Color("071624"))
 	for i in 3:
 		var x := 26. + i * 148.
 		if i > 0:
 			draw_line(Vector2(x,204),Vector2(x,254),Color("254259"))
-		_line(["TIME","HULL","FLAK KILLS"][i],Vector2(x,216),148.,15,QUIET)
+		_line(["TIME","HULL","INTERCEPTS"][i],Vector2(x,216),148.,15,QUIET)
 		_line(values[i],Vector2(x,251),148.,30,PALE if i != 2 else ICE)
 	_line("Practice only    /    Campaign unchanged",Vector2(0,417),FRAME.x,14,QUIET)

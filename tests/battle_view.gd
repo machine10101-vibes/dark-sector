@@ -56,6 +56,8 @@ func _run() -> void:
 	check(game.duel and bar.visible and not hud.cluster.visible, "Clean duel HUD")
 	check(view.stage.arena_globe != null and view.stage.arena_globe.position.y < -3500., "Arena globe stays below the flight plane")
 	check(view.stage.arena_ring.position.is_equal_approx(view.stage.arena_globe.position), "Rings follow the practice globe")
+	var axis: Vector3 = view.stage.arena_globe.material_override.get_shader_parameter("ring_axis")
+	check(axis.is_equal_approx(view.stage.arena_ring.basis.y.normalized()), "Arena ring shadow stays aligned")
 	check(view.stage.distant.instance_count > 0 and sim.nodes.is_empty(), "Backdrop rocks do not create mineable deposits")
 	check(sim.focus.hp == sim.focus.max_hp, "Lock uses the duelist's actual armor")
 	check(game.write_save().begins_with("Duels"), "Practice cannot replace a save")
@@ -125,6 +127,31 @@ func _run() -> void:
 	await process_frame
 	check(not game.duel and not game.combat and hud.cluster.visible, "Normal campaign unaffected")
 	check(view.stage.arena_globe == null, "Practice scenery stays out of the campaign")
+	var stage = view.stage
+	check(stage.sun.mesh is SphereMesh and is_equal_approx(stage.sun.mesh.radius, game.sim.defs.system.star.radius), "Ash Lamp matches the flight hazard")
+	check(not stage.moon.get_node("Atmosphere").visible, "Airless moon has no cloud halo")
+	var vellum = stage.planets.vellum
+	var band = stage.ring_bands.vellum
+	axis = vellum.material_override.get_shader_parameter("ring_axis")
+	check(axis.is_equal_approx(band.basis.y.normalized()) and band.position == vellum.position, "Vellum ring plane and shadow")
+	check(is_equal_approx(band.scale.x, vellum.mesh.radius), "Ring gaps use planetary radii")
+	var tested_rock := false
+	for node in game.sim.nodes:
+		if node.kind != "meteor" or node.size < 34. or node.visual.ore.is_empty():
+			continue
+		var rock = stage._body(node)
+		var count := 0
+		for piece in rock.get_children():
+			if piece.has_meta("cluster"):
+				count += 1
+				check(piece.position.length() > .25 and piece.position.length() < 1.4, "Mineral attached to impact relief")
+			else:
+				check(piece is MultiMeshInstance3D, "Only decorative chips lack ore metadata")
+		check(count == node.visual.ore.size(), "Debris preserves all deposits")
+		rock.free()
+		tested_rock = true
+		break
+	check(tested_rock, "Campaign includes a large ore body")
 	hud.combat_button.pressed.emit()
 	await process_frame
 	check(game.combat and bar.visible, "Campaign combat switch")

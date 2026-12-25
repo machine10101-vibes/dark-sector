@@ -17,6 +17,27 @@ func _run() -> void:
 	root.add_child(main)
 	for i in 4:
 		await process_frame
+	var menu = main.menu
+	menu.galaxy_button.pressed.emit()
+	for i in 60:
+		menu.stage._process(.1)
+	if menu.stage.survey.lift < .999 or not menu.stage.survey.current or root.get_node("Game").sim != null:
+		_fail("Title galaxy must reach the overhead view without starting a game")
+		return
+	var prior_axis: Vector3 = menu.stage.survey.global_basis.z
+	menu.stage.survey.orbit(Vector2(12.,-30.))
+	menu.stage._process(.1)
+	if menu.stage.survey.global_basis.z.is_equal_approx(prior_axis):
+		_fail("Galaxy orbit did not move")
+		return
+	menu._survey_zoom(1)
+	if menu.stage.survey_zoom <= root.get_node("Game").MIN_ZOOM:
+		_fail("Galaxy preview zoom is locked")
+		return
+	menu.galaxy_button.pressed.emit()
+	if not menu.stage.camera.current or not menu.root_box.visible:
+		_fail("Galaxy preview did not restore the title")
+		return
 	main.menu._choose("vesper")
 	for i in 6:
 		await process_frame
@@ -97,6 +118,29 @@ func _run() -> void:
 		return
 	hud._close_panel()
 	var before := float(game.zoom)
+	hud.galaxy.pressed.emit()
+	var prev := before
+	var motion := false
+	for i in 170:
+		view.cam.follow(game.sim.player,game.zoom,1./30.)
+		if view.cam.zoom_now > prev+.00001 or view.cam.zoom_now < game.MIN_ZOOM-.00001:
+			_fail("Pullback must be monotonic")
+			return
+		prev = view.cam.zoom_now
+		motion = motion or view.cam.shutter.length() > .001
+	hud._process(0.)
+	if not motion or view.cam.lift < .999 or not hud.to_ship.visible or hud.cluster.visible:
+		_fail("Missing star travel, overhead arms or compact helm")
+		return
+	if view.cam.cam_span >= view.cam.far or not view.cam.observer.is_finite():
+		_fail("Galaxy lens clipped the system")
+		return
+	hud.to_ship.pressed.emit()
+	view.cam.follow(game.sim.player,game.zoom,0.)
+	hud._process(0.)
+	if not is_equal_approx(float(game.zoom),before) or view.cam.lift != 0. or not hud.cluster.visible:
+		_fail("Return to ship must restore flight scale and instruments")
+		return
 	view._zoom(-1.0)
 	if float(game.zoom) >= before:
 		_fail("Zoom out did not pull the camera back")

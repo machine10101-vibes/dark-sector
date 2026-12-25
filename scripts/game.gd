@@ -1,7 +1,7 @@
 extends Node
 
 const MAX_ZOOM := 5.0
-const MIN_ZOOM := 0.01
+const MIN_ZOOM := 0.002
 
 var defs: Dictionary = {}
 var sim: SectorSim
@@ -54,22 +54,40 @@ func begin_new(class_id: String) -> void:
 
 
 ## A disposable fight in open space, away from the campaign's stations and traffic.
-func begin_duel() -> void:
+func begin_duel(settings := {}) -> void:
 	begin_new("kestrel")
 	duel = true
 	combat = true
 	sim.nodes.clear()
 	sim.craft.clear()
 	sim.player.pos = Vector2(42000, -42000)
-	var rival := sim._blank_ship("skiff", "Violet Fang", "agent:red_keel:0", "npc", "red_keel")
+	sim.trial = settings.duplicate()
+	var kind := str(settings.get("ship", "skiff"))
+	var title := "Violet Fang" if settings.is_empty() else kind.capitalize() + " Mk II"
+	var rival := sim._blank_ship(kind, title, "agent:red_keel:0", "npc", "red_keel")
 	rival.boss = true
 	rival.ai = {"duel": true, "enraged": true, "phase": 0.0}
-	rival.max_hp = 144
+	if settings.is_empty():
+		rival.max_hp = 144
+	else:
+		# The range loans an extra mount. No campaign inventory is read.
+		var module_id := str(settings.fit)
+		if module_id != "":
+			if not sim.player.yard.has(module_id):
+				sim.player.yard.append(module_id)
+			if defs.modules[module_id].slot == "Weapon":
+				sim.player.slots.append("Weapon")
+			Fit.try_install(defs,sim.player,module_id)
+		rival.plating = settings.kit
+		rival.pin = settings.aim
+		rival.paint = settings.paint
+		rival.screen = 0.
+		rival.max_screen = 0.
 	rival.hp = rival.max_hp
 	rival.home = sim.player.pos
 	rival.pos = rival.home + Vector2(194, -124)
 	sim.player.rot = (rival.pos - sim.player.pos).angle()
-	rival.rot = sim.player.rot + PI
+	rival.rot = sim.player.rot + PI - float(settings.get("bearing",0.))
 	rival.fire_cd = 2.4
 	sim.actors = [rival]
 	sim.lock_actor(rival.id)

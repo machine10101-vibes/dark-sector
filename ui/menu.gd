@@ -1,7 +1,10 @@
 extends CanvasLayer
 
 signal start_game(class_id: String)
+signal preview_sound(kind: String)
 signal start_duel
+signal trial(settings: Dictionary)
+var lab: Control
 signal start_gauntlet(class_id: String)
 signal continue_game
 signal enter_world(payload: Dictionary)
@@ -29,6 +32,9 @@ var register: Control
 var chart: Control
 var continue_button: Button
 var full_button: Button
+var galaxy_button := ThemeKit.button("Galaxy")
+var survey_auto := false
+var survey_controls := HBoxContainer.new()
 var email_edit: LineEdit
 var password_edit: LineEdit
 var confirm_edit: LineEdit
@@ -111,6 +117,9 @@ func _ready() -> void:
 	var duel := ThemeKit.button("Quick duel")
 	duel.pressed.connect(func(): start_duel.emit())
 	_navigation(duel, "duel")
+	var proving := ThemeKit.button("Proving range")
+	proving.pressed.connect(open_lab)
+	_navigation(proving, "range")
 	var gauntlet := ThemeKit.button("Gauntlet")
 	gauntlet.tooltip_text = "Five Red Keel waves with a full wing. Flies the keel shown on the right."
 	gauntlet.pressed.connect(func(): start_gauntlet.emit(stage.featured))
@@ -129,6 +138,14 @@ func _ready() -> void:
 	full_button = ThemeKit.button("Full screen")
 	full_button.pressed.connect(_toggle_fullscreen)
 	root.add_child(full_button)
+	root.add_child(galaxy_button)
+	galaxy_button.pressed.connect(_toggle_galaxy)
+	survey_controls.hide()
+	root.add_child(survey_controls)
+	for direction in [-1,1]:
+		var key := ThemeKit.button("Zoom out" if direction<0 else "Zoom in")
+		key.pressed.connect(_survey_zoom.bind(direction))
+		survey_controls.add_child(key)
 	select_box = VBoxContainer.new()
 	select_box.add_theme_constant_override("separation", 8)
 	select_box.visible = false
@@ -230,6 +247,13 @@ func _fit() -> void:
 		full_button.size = Vector2(maxf(180.0, finger * 2.6), maxf(40.0, finger * 0.72))
 		full_button.position = Vector2(screen.x - full_button.size.x - 16.0, 16.0)
 		full_button.text = ScreenKit.fullscreen_label()
+		galaxy_button.size = Vector2(full_button.size.x*.86,full_button.size.y)
+		galaxy_button.position = full_button.position - Vector2(galaxy_button.size.x+8.,0.)
+		galaxy_button.add_theme_font_size_override("font_size",roundi(maxf(16.,finger*.28)))
+		for button in survey_controls.get_children():
+			button.custom_minimum_size = galaxy_button.size
+			button.add_theme_font_size_override("font_size",roundi(maxf(16.,finger*.28)))
+		survey_controls.position = Vector2(16.,screen.y-full_button.size.y-16.)
 		if ScreenKit.wants_touch():
 			full_button.add_theme_font_size_override("font_size", int(finger * 0.28))
 		if touch:
@@ -310,7 +334,42 @@ func show_worlds() -> void:
 	show()
 
 
+func _toggle_galaxy() -> void:
+	if stage.mode == "galaxy":
+		_show_root()
+		return
+	_hide_pages()
+	backdrop.hide()
+	survey_controls.show()
+	galaxy_button.text = "Back to menu"
+	galaxy_button.show()
+	survey_auto = true
+	stage.set_mode("galaxy")
+
+
+func _survey_zoom(direction: int) -> void:
+	var start: float = stage.survey.zoom_now if survey_auto else stage.survey_zoom
+	survey_auto = false
+	stage.survey_zoom = clampf(start*pow(1.65,direction),Game.MIN_ZOOM,.9)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not visible or stage.mode != "galaxy":
+		return
+	if event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_LEFT:
+		stage.survey.orbit(event.relative)
+	elif event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+		_survey_zoom(1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else -1)
+	elif event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+		_show_root()
+	else:
+		return
+	get_viewport().set_input_as_handled()
+
+
 func _hide_pages() -> void:
+	galaxy_button.hide()
+	survey_controls.hide()
 	root_box.hide()
 	preview.hide()
 	dock.hide()
@@ -322,8 +381,32 @@ func _hide_pages() -> void:
 	chart.hide()
 
 
+func open_lab() -> void:
+	_hide_pages()
+	_stage_live(false)
+	full_button.hide()
+	lab = preload("res://ui/proving_range.gd").new()
+	lab.back.connect(close_lab)
+	lab.cue.connect(preview_sound.emit)
+	lab.sortie.connect(func(settings):
+		close_lab()
+		trial.emit(settings)
+	)
+	root.add_child(lab)
+
+
+func close_lab() -> void:
+	lab.queue_free()
+	lab = null
+	full_button.show()
+	_show_root()
+
+
 func _show_root() -> void:
 	_hide_pages()
+	backdrop.show()
+	galaxy_button.text = "Galaxy"
+	galaxy_button.show()
 	root_box.show()
 	preview.show()
 	backdrop.wash = "left"
@@ -868,6 +951,7 @@ class NavGlyph extends Control:
 		var tag := ""
 		match symbol:
 			"launch": tag = "ONLINE"
+			"range": tag = "LAB"
 			"duel": tag = "1 VS 1"
 			"wing": tag = "%d WAVES" % Gauntlet.WAVES.size()
 		if not tag.is_empty():
@@ -888,6 +972,9 @@ class NavGlyph extends Control:
 		match symbol:
 			"launch","depart":
 				draw_polyline(PackedVector2Array([Vector2(-10, 9), Vector2(0, -10), Vector2(10, 9), Vector2(0, 4), Vector2(-10, 9)]), col, 2, true)
+			"range":
+				for i in 3:
+					draw_polyline(PackedVector2Array([Vector2(-10,i*6-9),Vector2(0,i*6-3),Vector2(10,i*6-9)]),col,1.7,true)
 			"duel":
 				draw_arc(Vector2.ZERO, 8, 0, TAU, 32, col, 1.7, true)
 				for axis in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:

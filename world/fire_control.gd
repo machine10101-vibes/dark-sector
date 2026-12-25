@@ -4,6 +4,8 @@ extends Node2D
 ## to a mesh's bounding sphere: it must be possible to lead a moving target.
 const Eye := preload("res://world/flight_camera.gd")
 const WEAPONS := ["pivot", "broadside", "starfall", "arc", "seeker", "flak"]
+const GROUPS := {"pivot":"Main battery","broadside":"Broadside","starfall":"Starfall","arc":"Arc lance","seeker":"Seeker","flak":"Point defense"}
+var group_time := 0.
 const COLORS := [Color("81eaff"), Color("65f3f8"), Color("d2a4ff"), Color("ffb678"), Color("ff8fb0"), Color("ffe08a")]
 const CHARGE_TIME := 1.15
 var cam: Eye
@@ -18,6 +20,7 @@ var command_bounds := Rect2()
 
 
 func cancel() -> void:
+	group_time = 0.
 	orders.clear()
 	pointer = -2
 	charge = 0
@@ -40,6 +43,7 @@ func select(action: String) -> void:
 		pointer = -2
 		charge = 0
 		weapon = action
+		group_time = 1.
 		aim = Vector2.INF
 	elif action == "lock":
 		Game.sim.cycle_target()
@@ -51,6 +55,10 @@ func handle(event: InputEvent) -> bool:
 	if blocked or Game.paused or not Game.sim.player.alive:
 		return false
 	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_M and not Game.sim.trial.is_empty():
+			var keys := SectorSim.Penetration.CENTERS.keys()
+			Game.sim.retarget(keys[(keys.find(Game.sim.actors[0].pin)+1)%keys.size()])
+			return true
 		if event.keycode in [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6]:
 			select(WEAPONS[event.keycode - KEY_1])
 			aim = get_viewport().get_mouse_position()
@@ -111,6 +119,7 @@ func _submit() -> void:
 
 
 func take_orders(delta: float) -> Dictionary:
+	group_time = maxf(0.,group_time-delta)
 	if not blocked and pointer != -2:
 		if weapon == "pivot":
 			_submit()
@@ -204,8 +213,7 @@ func _arc_sight(sim, start: Vector2, target: Vector2, valid: bool) -> void:
 				for i in 4:
 					var angle := PI * .5 * i
 					draw_arc(m, 14. * scale, angle, angle + 1., 8, ink, 2. * scale, true)
-	var muzzle := start.move_toward(target, minf(28., start.distance_to(target) * .4))
-	var a := cam.unproject_position(Eye.world(muzzle, 5.))
+	var a := cam.unproject_position(Eye.world(start, 6.))
 	var normal := a.direction_to(contact).orthogonal() * scale
 	draw_line(a, contact, Color(ink, .12), 10. * scale, true)
 	for side in [-1., 1.]:

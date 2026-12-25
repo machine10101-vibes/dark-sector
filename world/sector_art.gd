@@ -11,6 +11,25 @@ static func texture(id: String) -> Texture2D:
 	return _textures[id]
 
 
+# A single tiling, mipmapped noise field for the sky and close rock relief.
+static func vapor() -> Texture2D:
+	if not _textures.has("_vapor"):
+		var noise := FastNoiseLite.new()
+		noise.seed = 532
+		noise.frequency = .014
+		noise.fractal_octaves = 6
+		var field := noise.get_seamless_image(384, 384)
+		field.generate_mipmaps()
+		_textures["_vapor"] = ImageTexture.create_from_image(field)
+	return _textures["_vapor"]
+
+
+static func ore_light(id: String, fallback: Color) -> Color:
+	const LIGHT := {"iron": "ff6734", "aluminum": "28efff", "copper": "ff9955",
+		"gold": "ffdb49", "shard": "b898ff", "wreck_plate": "8ae5fe", "scrap": "eab074"}
+	return Color(LIGHT[id]) if LIGHT.has(id) else fallback
+
+
 static func globe(radius: float) -> MeshInstance3D:
 	var sphere := SphereMesh.new()
 	sphere.radius = radius
@@ -33,6 +52,10 @@ static func light_globe(planet: MeshInstance3D, look: String, sunlight: Vector3)
 	var surface := ShaderMaterial.new()
 	surface.shader = preload("res://world/planet.gdshader")
 	surface.set_shader_parameter("surface_map", texture(look + "_surface"))
+	surface.set_shader_parameter("grain", vapor())
+	surface.set_shader_parameter("volcanic", look == "cinder")
+	surface.set_shader_parameter("wet", look == "mire")
+	surface.set_shader_parameter("airless", look == "moon")
 	surface.set_shader_parameter("glow", Color("ff7018") if look == "cinder" else Color("ffcb77"))
 	planet.material_override = surface
 	var air := planet.get_node("Atmosphere") as MeshInstance3D
@@ -43,6 +66,12 @@ static func light_globe(planet: MeshInstance3D, look: String, sunlight: Vector3)
 	for mat in [surface, halo]:
 		mat.set_shader_parameter("sunlight", sunlight.normalized())
 		mat.set_shader_parameter("atmosphere", Color(COLORS[look]))
+
+
+# The planet spins within a stable ring plane. The same world-space
+# normal drives the visible dust and the shadow that crosses the globe.
+static func cast_rings(planet: MeshInstance3D, ring: MeshInstance3D) -> void:
+	planet.material_override.set_shader_parameter("ring_axis", ring.basis.y.normalized())
 
 
 # A thin annulus, separate from the rotating surface and the flight plane.
@@ -74,3 +103,46 @@ static func sky(ci: CanvasItem, view: Rect2, camera := Vector2.ZERO) -> void:
 	var drift := Vector2(sin(camera.x * 0.00038), sin(camera.y * 0.00038))
 	var center := view.get_center() - drift * view.size * 0.06
 	ci.draw_texture_rect(image, Rect2(center - size * 0.5, size), false, Color("c1cad9"))
+
+
+static func star(radius: float) -> MeshInstance3D:
+	var body := globe(radius)
+	var corona := body.get_node("Atmosphere") as MeshInstance3D
+	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	corona.scale = Vector3.ONE * 2.7
+	var surface := ShaderMaterial.new()
+	surface.shader = preload("res://world/photosphere.gdshader")
+	var plasma := ShaderMaterial.new()
+	plasma.shader = preload("res://world/solar_wind.gdshader")
+	plasma.set_shader_parameter("shell", corona.scale.x)
+	for mat in [surface, plasma]:
+		mat.set_shader_parameter("grain", vapor())
+	body.material_override = surface
+	corona.material_override = plasma
+	return body
+
+
+# Keep fragments out of the resource and picking lists. Recreate the same
+# fan of material when the high detail body returns to the camera.
+static func ejecta(mesh: Mesh, rock_seed: int) -> MultiMeshInstance3D:
+	var batch := MultiMesh.new()
+	batch.transform_format = MultiMesh.TRANSFORM_3D
+	batch.use_colors = true
+	batch.mesh = mesh
+	batch.instance_count = 22
+	var rng := RandomNumberGenerator.new()
+	rng.seed = rock_seed
+	var plane := Basis(Vector3.UP, rng.randf() * TAU)
+	for i in batch.instance_count:
+		var offset := Vector3(rng.randfn(), rng.randf_range(-.85,.54), 1.15 + rng.randf() * 1.57)
+		if i % 3 == 0:
+			offset.z *= -1.
+		var spin := Basis(Vector3(1,1,1).normalized(), rng.randf() * TAU)
+		var size := .015 + .092 * pow(rng.randf(), 3.)
+		var shard := spin.scaled(Vector3(1.3,.69,1.) * size)
+		batch.set_instance_transform(i, Transform3D(shard, plane * offset))
+		batch.set_instance_color(i, Color("929bad").lerp(Color("dabda5"),rng.randf()))
+	var fragments := MultiMeshInstance3D.new()
+	fragments.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	fragments.multimesh = batch
+	return fragments

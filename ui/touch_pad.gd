@@ -67,6 +67,17 @@ func fit(screen: Vector2, cluster_top: float, combat := false) -> void:
 	_button("Use", Rect2(col, floor_y - gun - gap * 3.0 - finger * 1.86, gun, finger * 0.62), "use")
 	var left := stick_center.x + stick_radius + gap
 	var mid := col - gap - left
+	# Keep the centre clear for mining and targeting in landscape. Preserve
+	# the two rows on narrow screens where this would shrink the hit areas.
+	if screen.x > screen.y and mid >= finger * 6.7:
+		var width := minf(finger * 1.68, (mid - gap * 4.) * .2)
+		var labels := ["Strafe L", "Strafe R", "Probe", "Drone", "Boat"]
+		var ids := ["strafe_l", "strafe_r", "probe", "drone", "boat"]
+		for i in 5:
+			var x := left + (width + gap) * i if i < 2 else col - (width + gap) * (5 - i)
+			_button(labels[i], Rect2(x, floor_y - finger * .77, width, finger * .77), ids[i])
+		queue_redraw()
+		return
 	var strafe_w := maxf(finger, (mid - gap) * 0.5)
 	var row_y := floor_y - finger * 0.7
 	_button("Strafe L", Rect2(left, row_y, strafe_w, finger * 0.7), "strafe_l")

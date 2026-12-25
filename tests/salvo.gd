@@ -17,6 +17,8 @@ func _init() -> void:
 	_incoming()
 	_duel()
 	_sweep()
+	_penetration()
+	_feedback()
 	print("SALVO PASS" if fails == 0 else "SALVO FAIL %d" % fails)
 	quit(fails)
 
@@ -298,3 +300,105 @@ func _sweep() -> void:
 	check(skiff.hp == skiff.max_hp - 5, "a fast round cannot tunnel through the skiff")
 	sim.damage_unit(skiff, 10, "agent:captain", "pulse", Vector2.LEFT)
 	check(skiff.get("breach") == "AFT", "an aft breach stays on the struck armor")
+
+
+func _penetration() -> void:
+	var sim := make()
+	var target: Dictionary = sim.actors[0]
+	target.max_hp = 200.
+	target.hp = 161.
+	target.rot = 0.
+	target.pos = sim.player.pos + Vector2(140, 0)
+	var captain: String = sim.player.agent_id
+	sim.salvo.attack(sim, {"attack": "arc", "charge": 1., "target": target.pos}, {})
+	check(SectorSim.primed(target) and target.get("breach") == "AFT", "charged Arc opens the struck plate and primes the reactor")
+	target.screen = 6.
+	target.max_screen = 6.
+	var hp := float(target.hp)
+	sim.damage_unit(target, 10., captain, "seeker", Vector2.LEFT)
+	check(target.hp == hp and target.screen == 0. and SectorSim.primed(target), "exact screen break shields the combo")
+	check(sim.impacts.back().report == "SCREEN DOWN", "screen loss is distinct from hull loss")
+	sim.damage_unit(target, 10., captain, "broadside", Vector2.LEFT)
+	check(is_equal_approx(hp - target.hp, 22.) and not SectorSim.primed(target) and target.ion > 0., "weak side adds 20 percent plus one discharge, stun remains")
+	check(sim.impacts.back().report == "DISCHARGE" and sim.blasts.back().style == "discharge", "discharge feedback follows the bonus hit")
+	var copy := SectorSim.new(defs)
+	copy.from_dict(JSON.parse_string(JSON.stringify(sim.to_dict())))
+	target = copy.actors[0]
+	hp = target.hp
+	copy.damage_unit(target, 10., captain, "seeker", Vector2.LEFT)
+	check(is_equal_approx(hp - target.hp, 12.), "no repeat discharge on the next missile after reload")
+	target.rot = PI
+	copy.damage_unit(target, 10., captain, "seeker", Vector2.LEFT)
+	check(is_equal_approx(hp - target.hp, 22.), "turning the weak side away protects the hull")
+	target.screen = 3.
+	target.primed = true
+	target.ion = 0.
+	copy.damage_unit(target, 10., captain, "seeker", Vector2.RIGHT)
+	check(is_equal_approx(hp - target.hp, 28.), "only overflow gains breach damage, expired ion cannot detonate")
+	copy.damage_unit(target, -100., captain, "seeker", Vector2.RIGHT)
+	check(is_equal_approx(hp - target.hp, 28.), "invalid damage cannot heal a breached hull")
+	copy.age_effects(3.)
+	check(copy.impacts.is_empty() and copy.blasts.is_empty(), "hit reports expire")
+
+
+func _feedback() -> void:
+	var sound := preload("res://audio/tones.gd")
+	var right := sound.placement(Vector2(120,0),Vector3.RIGHT,1.)
+	var reverse := sound.placement(Vector2(120,0),Vector3.LEFT,1.)
+	var far := sound.placement(Vector2(850,0),Vector3.RIGHT,1.)
+	check(right.x > 0. and reverse.x == -right.x and right.y == reverse.y and far.y < right.y,
+		"camera reverses pan without changing distance attenuation")
+	for kind in ["rocket","flak","ricochet"]:
+		var sample: AudioStreamOggVorbis = load("res://audio/%s.ogg" % kind)
+		check(sample != null and not sample.loop and sample.get_length() > .6,kind+" is a playable one-shot")
+	var sim := make()
+	var ship := sim._blank_ship("anvil","Test","agent:red_keel:0","npc","red_keel")
+	ship.pos = sim.player.pos + Vector2(250,0)
+	ship.rot = PI/2.
+	ship.plating = "Bulwark"
+	ship.pin = "Sensors"
+	ship.ai = {"duel":true}
+	ship.vel = Vector2(18,7)
+	ship.screen = 0.
+	sim.sfx_queue.clear()
+	sim.damage_unit(ship,9.,sim.player.agent_id,"pulse",Vector2.DOWN)
+	var mark: Dictionary = sim.impacts.back()
+	check(mark.stopped and mark.contact.y > ship.pos.y and mark.outgoing.y > .99,
+		"bow ricochet starts on the rotated facing and reflects outward")
+	check(sim.sfx_queue.size() == 1 and sim.sfx_queue[0].kind == "ricochet","one armor sound per stopped shot")
+	sim.damage_unit(ship,32.,sim.player.agent_id,"arc",Vector2.LEFT)
+	mark = sim.impacts.back()
+	check(not mark.stopped and mark.contact.x < ship.pos.x and sim.sfx_queue.back().kind == "hit",
+		"penetration sounds distinct and strikes the incoming side")
+	sim._note_blast(ship)
+	check(sim.blasts.back().drift == ship.vel and sim.blasts.back().rot == ship.rot,"ejecta inherits ship motion")
+	sim.age_effects(4.)
+	check(sim.impacts.is_empty() and sim.blasts.is_empty(),"effects expire")
+	var inbound := sim.salvo.launch_seeker(sim,ship,"keel",{"kind":"torpedo"})
+	inbound.pos = sim.player.pos + Vector2(230,0)
+	inbound.vel = Vector2(-175,0)
+	inbound.rot = PI
+	sim.player.vel = Vector2(10,0)
+	var friendly := sim.salvo.launch_seeker(sim,sim.player,"",{})
+	friendly.team = "pilot"
+	var track := sim.salvo.approach(sim.player)
+	check(track.count == 1 and track.distance == 230. and track.closing == 185.,
+		"approach uses relative speed and ignores allied launches")
+	friendly.dead = true
+	sim.player.vel.x = -200.
+	check(sim.salvo.approach(sim.player).closing == -25.,"opening gap reverses the warning")
+	for i in 16:
+		sim.salvo.step(sim,.016)
+	inbound.dead = true
+	sim.salvo.step(sim,.01)
+	check(sim.salvo.approach(sim.player).is_empty() and sim.salvo.wakes.size() == 1,
+		"interception stops tracking but leaves a fading trail")
+	sim.salvo.cool(.55)
+	check(sim.salvo.wakes.is_empty(),"exhaust fades after interception")
+	sim._note_blast(ship)
+	sim.sfx_queue.clear()
+	sim.age_effects(.55)
+	check(sim.sfx_queue.is_empty(),"secondary blast waits for the second flash")
+	sim.age_effects(.02)
+	sim.age_effects(.1)
+	check(sim.sfx_queue.size() == 1 and sim.sfx_queue[0].kind == "magazine","single magazine cue")

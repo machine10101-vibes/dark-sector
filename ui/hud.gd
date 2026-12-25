@@ -25,6 +25,8 @@ var hangar_rows: Dictionary:
 var bay_preview: BayPreview
 var install_button: Button
 var bay_detail: Label
+var camera_angle := ThemeKit.button("View   [V]")
+var return_view := ThemeKit.button("Instruments   [P]")
 var hold_button: Button
 var claim_box: VBoxContainer
 var claim_status: Label
@@ -43,6 +45,8 @@ var view_extra: Label
 var view_group := ButtonGroup.new()
 var zoom_out_button: Button
 var zoom_in_button: Button
+var to_ship := ThemeKit.button("Return to ship")
+var galaxy := ThemeKit.button("Galaxy  [N]")
 var helm_readout := preload("res://ui/flight_badge.gd").new()
 var cluster
 var strip := CommandStrip.new()
@@ -96,6 +100,12 @@ func _ready() -> void:
 	hold_button = ThemeKit.button("Hold")
 	hold_button.pressed.connect(_toggle_pause)
 	root.add_child(hold_button)
+	add_child(camera_angle)
+	camera_angle.hide()
+	camera_angle.pressed.connect(_next_shot)
+	add_child(return_view)
+	return_view.hide()
+	return_view.pressed.connect(_toggle_deck)
 	full_button = ThemeKit.button("Full screen")
 	full_button.pressed.connect(_toggle_fullscreen)
 	root.add_child(full_button)
@@ -150,6 +160,12 @@ func _fit() -> void:
 	combat_button.visible = not Game.duel
 	combat_button.text = "Helm  [C]" if Game.combat else "Combat  [C]"
 	var scale := minf(2.45, ScreenKit.view_per_window()) if ScreenKit.wants_touch() else 1.0
+	return_view.size = Vector2(154,42) * scale
+	return_view.position = Vector2(screen.x-return_view.size.x-12.,12.)
+	camera_angle.size = return_view.size
+	camera_angle.position = return_view.position - Vector2(camera_angle.size.x+8.,0.)
+	for b in [return_view,camera_angle]:
+		b.add_theme_font_size_override("font_size",roundi(14*scale))
 	var right := screen.x - 16.0
 	for button in [hold_button, full_button, combat_button]:
 		button.add_theme_font_size_override("font_size", roundi(14 * scale))
@@ -169,7 +185,10 @@ func _fit() -> void:
 		touch_pad.visible = show_touch
 		if show_touch and cluster != null:
 			var floor_y := (battle.radar.y + (63 if battle.tall else -60)) * battle.unit
-			touch_pad.fit(screen, floor_y if Game.combat else cluster.position.y, Game.combat)
+			if return_view.visible:
+				touch_pad.fit(screen,screen.y,true)
+			else:
+				touch_pad.fit(screen, floor_y if Game.combat else cluster.position.y, Game.combat)
 		elif not show_touch:
 			touch_pad.clear_helm()
 	if options_box != null:
@@ -183,6 +202,13 @@ func _fit() -> void:
 	if zoom_out_button != null:
 		zoom_out_button.visible = false
 		zoom_in_button.visible = false
+		var k := minf(scale,screen.x/350.)
+		var x := 14.
+		for item in [zoom_out_button,zoom_in_button,to_ship]:
+			item.add_theme_font_size_override("font_size",roundi(15*k))
+			item.size = Vector2(144. if item == to_ship else 81.,44.)*k
+			item.position = Vector2(x,screen.y-item.size.y-14.)
+			x += item.size.x+6.
 	if hint != null:
 		hint.offset_top = -222
 		hint.offset_bottom = -200
@@ -251,7 +277,12 @@ func _build_results() -> void:
 	results.retry.pressed.connect(get_parent().restart_fight)
 	results.leave.pressed.connect(_menu)
 	results.switch_mode.pressed.connect(func():
-		if Game.sim.gauntlet.is_empty():
+		if not Game.sim.trial.is_empty():
+			var settings: Dictionary = Game.sim.trial
+			_menu()
+			get_parent().menu.open_lab()
+			get_parent().menu.lab.restore(settings)
+		elif Game.sim.gauntlet.is_empty():
 			get_parent().start_gauntlet(str(Game.sim.player.class_id))
 		else:
 			get_parent().start_duel()
@@ -310,16 +341,21 @@ func _process(_delta: float) -> void:
 	if Game.mode != "sector" or Game.sim == null:
 		return
 	var ended := _duel_ended()
+	if return_view.visible and (ended or Game.paused or not Game.sim.player.alive or Game.sim.hail_open or panel.visible or options_box.visible):
+		_toggle_deck()
 	if not Game.duel:
 		var clear := not _touch_sheet()
 		for control in [hold_button, full_button, combat_button]:
 			control.visible = clear
 	# On a short screen the sheet spans both instruments. Avoid partial keys
 	# at its edges, and restore the live readings as soon as it closes.
-	var covered := _touch_sheet() and root.size.x > root.size.y
+	var wide: bool = get_parent().sector.cam.overview()
+	var covered := wide or (_touch_sheet() and root.size.x > root.size.y)
 	helm_readout.visible = not Game.combat and not covered
 	cluster.visible = not Game.combat and not covered
 	var blocked: bool = ended or Game.paused or Game.sim.hail_open or options_box.visible or panel.visible
+	for item in [zoom_out_button,zoom_in_button,to_ship]:
+		item.visible = wide and not blocked
 	if battle.director.blocked != blocked:
 		battle.director.blocked = blocked
 		battle.director.cancel()
@@ -329,8 +365,8 @@ func _process(_delta: float) -> void:
 		_refresh_helm()
 	if full_button != null:
 		full_button.text = ScreenKit.fullscreen_label()
-	touch_pad.visible = ScreenKit.wants_touch() and not blocked
-	strip.visible = not ended and not options_box.visible and not pause_box.visible and not _touch_sheet()
+	touch_pad.visible = ScreenKit.wants_touch() and not blocked and not wide
+	strip.visible = not wide and not ended and not options_box.visible and not pause_box.visible and not _touch_sheet()
 	_place_strip()
 	if cluster.visible:
 		cluster.active = "options" if options_box.visible else panel_kind
@@ -345,12 +381,14 @@ func _process(_delta: float) -> void:
 		var text := ""
 		if Game.sim.banner != "" and Game.sim.banner_t < 9.0:
 			text = Game.sim.banner
+		if wide:
+			text = ""
 		if not Game.combat and Game.sim.salvo.notice_time > 0 and Game.sim.salvo.notice == "INCOMING MISSILES":
 			text = "Incoming missiles! Open Combat [C] to shield or boost."
 		banner.text = text
 		banner.visible = text != "" and not bool(Game.sim.hail_open) and not Game.duel
 	industry.hide()
-	if not blocked and not Game.duel and Game.sim.player.alive:
+	if not wide and not blocked and not Game.duel and Game.sim.player.alive:
 		industry.refresh(Game.sim, root.size)
 		if industry.visible and (industry.mode == "print" or not Game.combat):
 			banner.hide()
@@ -420,6 +458,15 @@ func _unhandled_input(event: InputEvent) -> void:
 	if results.visible or finish_at >= 0:
 		get_viewport().set_input_as_handled()
 		return
+	if key == KEY_V and return_view.visible:
+		_next_shot()
+		get_viewport().set_input_as_handled()
+		return
+	if key == KEY_P or (key == KEY_ESCAPE and return_view.visible):
+		if not Game.paused and not Game.sim.hail_open and not panel.visible and not options_box.visible:
+			_toggle_deck()
+		get_viewport().set_input_as_handled()
+		return
 	if key == KEY_ESCAPE:
 		if options_box != null and options_box.visible:
 			options_box.hide()
@@ -441,6 +488,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if Game.combat and not Game.sim.hail_open:
 		# In battle D is yaw, F is the shield, and 1–4 select guns.
+		return
+	if key == KEY_N and not Game.paused and not panel.visible and not Game.sim.hail_open:
+		_galaxy()
+		get_viewport().set_input_as_handled()
 		return
 	if key == KEY_O:
 		_toggle_options()
@@ -510,6 +561,9 @@ func _build_helm() -> void:
 	flight_box.add_theme_constant_override("separation", 10)
 	for label in [helm_name, helm_flight, helm_zone, helm_cargo, helm_craft, flight_log]:
 		flight_box.add_child(label)
+	to_ship.pressed.connect(_galaxy)
+	to_ship.hide()
+	root.add_child(to_ship)
 	zoom_out_button = ThemeKit.button("Zoom out")
 	zoom_out_button.pressed.connect(_press_zoom.bind(-1.0))
 	zoom_in_button = ThemeKit.button("Zoom in")
@@ -590,6 +644,29 @@ func _build_panel() -> void:
 	_build_claim_box(inner)
 
 
+func _next_shot() -> void:
+	var cam = get_parent().sector.cam
+	cam.change_shot()
+	camera_angle.text = str(cam.SHOTS[cam.deck_slot])+"   [V]"
+
+
+func _toggle_deck() -> void:
+	var world = get_parent().sector
+	world.cam.deck = not world.cam.deck
+	world.cam.battle_span = 0.
+	world.cam.follow(Game.sim.player,Game.zoom,0.)
+	return_view.visible = world.cam.deck
+	camera_angle.visible = world.cam.deck
+	camera_angle.text = str(world.cam.SHOTS[world.cam.deck_slot])+"   [V]"
+	root.visible = not world.cam.deck
+	if world.cam.deck:
+		touch_pad.reparent(self,false)
+	else:
+		touch_pad.reparent(root,false)
+	touch_pad.clear_helm()
+	_fit()
+
+
 func _build_pause() -> void:
 	pause_box = _center_card("Paused")
 	pause_box.visible = false
@@ -606,6 +683,12 @@ func _build_pause() -> void:
 	menu.pressed.connect(_menu)
 	var box := pause_box.get_child(0)
 	box.add_child(resume)
+	var deck := ThemeKit.button("Deck camera   [P]")
+	deck.pressed.connect(func():
+		_toggle_pause()
+		_toggle_deck()
+	)
+	box.add_child(deck)
 	box.add_child(save)
 	box.add_child(load)
 	box.add_child(full)
@@ -678,6 +761,15 @@ func _press_zoom(direction: float) -> void:
 		world._zoom(direction)
 
 
+func _galaxy() -> void:
+	options_box.hide()
+	var world = get_parent().sector
+	if world.cam.overview() and Game.zoom >= .01:
+		Game.zoom = world.return_zoom
+	else:
+		world.toggle_galaxy()
+
+
 func _build_options() -> void:
 	options_box = _center_card("Options")
 	options_box.visible = false
@@ -691,6 +783,8 @@ func _build_options() -> void:
 	free_button = _view_choice("Free orbit")
 	row.add_child(classic_button)
 	row.add_child(free_button)
+	galaxy.pressed.connect(_galaxy)
+	row.add_child(galaxy)
 	view_note = ThemeKit.label("", 14, Color("b7ab96"))
 	view_note.autowrap_mode = TextServer.AUTOWRAP_OFF
 	view_note.custom_minimum_size = Vector2(460, 22)
@@ -747,14 +841,16 @@ func _set_view(mode: String) -> void:
 func _paint_views() -> void:
 	if classic_button == null:
 		return
+	galaxy.visible = not Game.combat
+	galaxy.text = "Return to ship" if Game.zoom < .01 else "Galaxy  [N]"
 	classic_button.set_pressed_no_signal(Game.view != "free")
 	free_button.set_pressed_no_signal(Game.view == "free")
 	if Game.view == "free":
 		view_note.text = "Drag to turn and tilt."
-		view_extra.text = "Zoom out pulls back until the belts read as a chart."
+		view_extra.text = "Zoom out past the belts to see the spiral arms."
 	else:
 		view_note.text = "Published helm. Backtick cycles orbit, chase and tactical."
-		view_extra.text = "Zoom out still pulls back until the Reach reads as a sector."
+		view_extra.text = "Zoom past the sector or press N for the galaxy."
 
 
 func _center_card(title: String) -> PanelContainer:
@@ -1262,6 +1358,12 @@ func _claim_act(action: String) -> void:
 
 
 func reset_overlays() -> void:
+	if touch_pad.get_parent() != root:
+		touch_pad.reparent(root,false)
+	root.show()
+	return_view.hide()
+	camera_angle.hide()
+	battle.director.blocked = false
 	results.hide()
 	hold_button.show()
 	finish_at = -1

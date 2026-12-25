@@ -2,6 +2,25 @@
 
 Third-person 3D spaceflight in Ashen Reach. The online game opens on the landing page, then email and password, then the motherships saved on that account, then **World 1**. Open **Fleet register** from the landing page for annotated three-quarter portraits and overhead views of all eighteen vessel types. Use **Next hull** under Local Traffic to inspect both Vellum cutters and all three Red Keel skiffs.
 
+## Galaxy view
+
+Choose **Galaxy** beside **Full screen** on the title screen to fly over the spiral arms without loading a save. Drag to orbit and use the wheel or zoom buttons to change distance. **Back to menu** returns to the berth.
+
+In flight, press **N**, choose **Options → Galaxy** or zoom out past the sector. The amber marker locates Ashen Reach. Press **N** again or choose **Return to ship**. Flight continues during the overview. Combat and deck cameras retain their own zoom limits. The surrounding galaxy is scenery, and flight distances and destinations remain local to the Reach.
+
+## Proving range
+
+Choose **Proving range** on the title screen. Select a target, then drag the ship to orbit and the outer dial to change the firing bearing. Zoom with the wheel or the plus and minus buttons. Use **P** to toggle the probe. The preview uses a four-face armor model with three internal hit zones. The first system in the shot path takes the hit. A stopped shot transfers 30% hull damage in a trial.
+
+* **Loadout** cycles the Kestrel's loaner guns. **Armor** and **Livery** change the opposing ship. Bulwark trades thrust for armor. Runner makes the opposite trade.
+* Tap a subsystem or its label. The dial shows where you can hit it directly (teal), where another system takes the hit first (amber) and where armor stops the shot (red). Tap **Arc** again to cycle the test charge in 25% steps.
+* **Test shot** applies one direct hit to the practice target. Damage accumulates until you reset with **R** or **Reset target**, change hull or change armor. **Launch trial** starts a fresh fight. Hold to charge Arc in flight. Range, splash, moving targets, ion discharge and breaches can change the result.
+* Tap **Sensors**, **Core** or **Drive** in the fight or press **M** to cycle. The diamond stays on the original objective. Shots in flight keep their launch orders. The readout predicts a direct hit from your current bearing and assumes full Arc charge until you start charging.
+* Destroy sensors to stop new missile locks, damage the drive to cut maneuver thrust or disable the core to slow battery fire. The radar chevron points toward the nearest hostile missile. The warning shows its distance and closing speed relative to your ship, plus the number of rounds in your flak cone. **Opening** means the gap is growing. Tap **Flak** twice or press **6** twice to cover the closest torpedo and catch a second when possible. A charged Arc shot can also sweep incoming missiles.
+* Earn five marks for piercing armor, disabling the original objective, defending against torpedoes, winning and winning with at least half your hull. Earn defense by intercepting two rounds or by winning with the sensors disabled before the first launch. Use **Refit** to adjust the same setup. Trial equipment and damage never enter the campaign log.
+
+In flight, **P** or **Hold → Deck camera** follows the ship up close. Cycle port, starboard, bow and overhead views with **V** or the angle button. Drag with the middle mouse button to orbit and use the wheel to zoom independently of tactical view. Press **P** again or use **Instruments** to return. The forward battery deploys in combat and retracts between engagements.
+
 ## Online
 
 The account server is `server/index.js`. It needs `DATABASE_URL` and listens on `0.0.0.0:$PORT`. The live database is the Dark Sector Supabase project. On an IPv4 host, use the session pooler URL and keep the password out of the repo.
@@ -94,6 +113,10 @@ For fitting changes, pass the same IDs to `bake.py` and `flight.py`. The Needle 
 `latch.py` and `resources.py` use the fleet lighting rig for the orbital hub, dock upgrades, cargo and salvage. `sky.py` generates the nebula, Ash Lamp, planetary relief and six asteroid surfaces. Run it with `surfaces` to regenerate just the spherical texture maps. `world/flight_stage.gd` places the planets, Vellum's tilted rings and seeded ore clusters that shrink as stock is mined. No art data goes into saves.
 
 ## Combat
+
+Watch the casing leave the tube before the motor lights. The exhaust follows the missile's curved path. In the proving range, a deflection throws a narrow spray of sparks off the entry plate and produces a metallic crack. Penetration produces a shorter, hotter spray. At breakup, fragments inherit the ship's velocity and the flash lights nearby surfaces.
+
+Stereo cues follow the camera's right axis. Distance attenuation follows the pilot, so changing the camera zoom preserves the mix. The Arc charge rises in pitch as you hold the trigger. Flak, rocket ejection and deflection have individual sound effects. Loud bursts briefly lower the engine and repeated impact sounds.
 
 Choose **Quick duel** to fly Beak against Violet Fang without touching the campaign log. Choose **Gauntlet** to take the keel shown on the title through five Red Keel waves with a full wing: two fighters, a picket, a maul and a mender. It ends with a score and leaves the campaign log alone too. In the campaign, **Combat** (`C`) switches from instruments to combat view; **Helm** (`C`) restores inspection, cargo, craft and camera controls. The combat camera starts about 39° above the flight plane in landscape and rises to 47° in portrait. It pulls back during a pass and eases closer as the range closes. Your heading and aim are independent. Keep moving even when you fire.
 
