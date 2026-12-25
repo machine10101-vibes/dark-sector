@@ -155,19 +155,28 @@ func _ready() -> void:
 	select_box.add_theme_constant_override("separation", 8)
 	select_box.visible = false
 	root.add_child(select_box)
-	select_box.add_child(ThemeKit.label("COMMISSION", 13, Color("5ad7f0")))
-	select_box.add_child(ThemeKit.heading("Choose a mothership", 25))
-	select_box.add_child(ThemeKit.label("Needle scouts, Barn hauls, Beak fights. The yard fit comes with the keel.", 14, Color("b7d7e2")))
+	var commission_kicker := ThemeKit.label("COMMISSION", 13, Color("5ad7f0"))
+	commission_kicker.custom_minimum_size.x = 320.0
+	select_box.add_child(commission_kicker)
+	var commission_title := ThemeKit.heading("Choose a mothership", 25)
+	commission_title.custom_minimum_size.x = 320.0
+	select_box.add_child(commission_title)
+	var commission_copy := ThemeKit.label("Needle scouts, Barn hauls, Beak fights. The yard fit comes with the keel.", 14, Color("b7d7e2"))
+	commission_copy.custom_minimum_size.x = 320.0
+	select_box.add_child(commission_copy)
 	select_spacer = Control.new()
 	select_spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	select_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	select_box.add_child(select_spacer)
 	select_scroll = ScrollContainer.new()
 	select_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	select_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	select_scroll.follow_focus = true
 	select_box.add_child(select_scroll)
 	select_row = GridContainer.new()
 	select_row.columns = 3
 	select_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	select_row.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	select_row.add_theme_constant_override("h_separation", 12)
 	select_row.add_theme_constant_override("v_separation", 12)
 	select_scroll.add_child(select_row)
@@ -427,6 +436,7 @@ func _show_select() -> void:
 	backdrop.queue_redraw()
 	stage.set_mode("select")
 	_stage_live(true)
+	call_deferred("_fit")
 
 
 func _enter_reach() -> void:
@@ -921,8 +931,9 @@ func _choose(class_id: String) -> void:
 func _card(class_id: String) -> PanelContainer:
 	var hull: Dictionary = Game.defs.ships[class_id]
 	var card := PanelContainer.new()
+	card.custom_minimum_size = Vector2(260.0, 278.0)
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	card.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	card.add_theme_stylebox_override("panel", ThemeKit.card(Color(str(hull.get("accent", "#3ec8e0")))))
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 4)
@@ -932,7 +943,8 @@ func _card(class_id: String) -> PanelContainer:
 	box.add_child(ThemeKit.heading(str(hull.callsign), 20))
 	box.add_child(ThemeKit.label(str(hull.class_name), 13, Color("5ad7f0")))
 	var blurb := ThemeKit.label(str(hull.select_blurb), 15, Color("d9e3f2"))
-	blurb.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	blurb.custom_minimum_size.x = 240.0
+	blurb.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	box.add_child(blurb)
 	var stats := Fit.stats(Game.defs, {"class_id": class_id, "modules": []})
 	box.add_child(ThemeKit.label(
@@ -941,6 +953,7 @@ func _card(class_id: String) -> PanelContainer:
 		Color("8ec4d4")
 	))
 	var choose := ThemeKit.primary("Take the %s" % hull.callsign)
+	choose.custom_minimum_size.y = 52.0
 	choose.pressed.connect(_choose.bind(class_id))
 	box.add_child(choose)
 	return card
