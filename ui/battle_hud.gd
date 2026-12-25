@@ -272,10 +272,14 @@ func _trial_panel(sim) -> void:
 		var fraction: float = 1. - float(rival.get("trauma",{}).get(key,0.)) / SectorSim.Penetration.LIMIT[key]
 		var ink := Color("ff856b") if fraction <= 0. else (CYAN if selected else MUTED)
 		_glass(rect,ink,selected)
-		var label := str(key).to_upper()
+		var at := rect.get_center() + Vector2(0,-2)
 		if key == sim.trial.aim:
-			label = "◆ " + label
-		_text(rect.get_center() + Vector2(0,-2),label,ink,13,true)
+			# Draw the objective marker even where no symbol font is available.
+			var c := Vector2(rect.position.x + 11., at.y - 5.)
+			draw_colored_polygon(PackedVector2Array([c+Vector2.UP*5,c+Vector2.RIGHT*5,
+				c+Vector2.DOWN*5,c+Vector2.LEFT*5]),WARN)
+			at.x += 5.
+		_text(at,str(key).to_upper(),ink,13,true)
 		if fraction > 0.:
 			_gauge(rect.position+Vector2(10,29),rect.size.x-20,fraction,ink)
 		else:

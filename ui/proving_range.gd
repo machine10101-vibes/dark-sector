@@ -230,7 +230,7 @@ func _layout() -> void:
 		_button(id,id.capitalize(),Rect2(origin+pos,Vector2(138 if tall else 148,48)),func(): ship = id; _load_hull(),id == ship)
 	for i in NAMES.size():
 		var pos := Vector2(24+(i%3)*240,730+padding+floori(i/3.)*(64+padding*.23)) if tall else Vector2(28,150+i*66)
-		var caption: String = NAMES[i] if i != 3 else "Arc   %d%%   ↻" % roundi(charge*100.)
+		var caption: String = NAMES[i] if i != 3 else "Arc   /   %d%%" % roundi(charge*100.)
 		_button(NAMES[i],"%02d    %s" % [i+1,caption],Rect2(origin+pos,Vector2(230 if tall else 216,55+padding*.23)),_select.bind(i),weapon == i,GOLD)
 	var reset_at := origin + Vector2(186,926+padding*1.5) if tall else origin+Vector2(1028,18)
 	_button("reset","Reset target",Rect2(reset_at,Vector2(154 if tall else 222,49)),_reset_target)
