@@ -108,6 +108,10 @@ For fitting changes, pass the same IDs to `bake.py` and `flight.py`. The Needle 
 
 ## Combat
 
+Watch the casing leave the tube before the motor lights. The exhaust follows the missile's curved path. In the proving range, a deflection throws a narrow spray of sparks off the entry plate and produces a metallic crack. Penetration produces a shorter, hotter spray. At breakup, fragments inherit the ship's velocity and the flash lights nearby surfaces.
+
+Stereo cues follow the camera's right axis. Distance attenuation follows the pilot, so changing the camera zoom preserves the mix. The Arc charge rises in pitch as you hold the trigger. Flak, rocket ejection and deflection have individual sound effects. Loud bursts briefly lower the engine and repeated impact sounds.
+
 Choose **Quick duel** to fly Beak against Violet Fang without touching the campaign log. Choose **Gauntlet** to take the keel shown on the title through five Red Keel waves with a full wing: two fighters, a picket, a maul and a mender. It ends with a score and leaves the campaign log alone too. In the campaign, **Combat** (`C`) switches from instruments to combat view; **Helm** (`C`) restores inspection, cargo, craft and camera controls. The combat camera starts about 39° above the flight plane in landscape and rises to 47° in portrait. It pulls back during a pass and eases closer as the range closes. Your heading and aim are independent. Keep moving even when you fire.
 
 Standard flight tops out at 166 m/s. Engage the cruise drive in clear space for longer crossings. Thrusters build up to the fitted turn rate, and heavier hulls take longer to start and stop turning. Release steering just before the desired heading, brake with retro to cut lateral drift, or boost to break away. The short arc under a hull shows remaining armor. The blue tick marks your bow.

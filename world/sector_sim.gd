@@ -998,7 +998,7 @@ func try_fire(unit: Dictionary, gun: Dictionary, dir := Vector2.ZERO) -> bool:
 	if not trial.is_empty() and unit.team == "captain":
 		shot.pin = actors[0].pin
 	projectiles.append(shot)
-	sfx("gun" if unit.team == "captain" else "enemy_gun")
+	sfx("gun" if unit.team == "captain" else "enemy_gun", unit.pos)
 	if str(unit.team) == "captain":
 		Ownership.on_captain_shot(self, unit.pos)
 		_report_world({
@@ -1038,13 +1038,13 @@ func damage_unit(unit: Dictionary, amount: float, attacker: String, style: Strin
 		if str(unit.state) == "docked" or str(unit.state) == "lost":
 			return
 		unit.hp = float(unit.hp) - amount
-		_note_impact(unit, amount, style)
+		_note_impact(unit, amount, style, "", incoming)
 		if float(unit.hp) <= 0.0:
 			unit.hp = 0.0
 			unit.state = "lost"
 			_note_blast(unit, 0.55, style)
 			say("%s lost. Write it off the board." % unit.name)
-			sfx("destroyed")
+			sfx("destroyed", unit.pos)
 		return
 	if not bool(unit.get("alive", false)):
 		return
@@ -1056,6 +1056,8 @@ func damage_unit(unit: Dictionary, amount: float, attacker: String, style: Strin
 	# the ion stun independent of the one-use charge on a multi-hit salvo.
 	var face := armor_face(unit, incoming, pin)
 	var report := ""
+	var stopped := false
+	var entry := Vector2.INF
 	if attacker == player.agent_id and style != "scrape" and unit.get("controller") == "npc":
 		# Armor mitigation is confined to trials. Quick Duel ships still
 		# take their established hull damage, with vulnerable subsystems.
@@ -1063,6 +1065,8 @@ func damage_unit(unit: Dictionary, amount: float, attacker: String, style: Strin
 			var shot := Penetration.hit(unit, incoming.angle()-unit.rot, style, amount, pin)
 			if unit.has("plating"):
 				amount = shot.hull
+				stopped = shot.result == "STOPPED"
+				entry = shot.entry
 			if shot.module > 0. or unit.has("plating"):
 				report = shot.report
 		if exposed(unit, incoming, pin):
@@ -1082,7 +1086,7 @@ func damage_unit(unit: Dictionary, amount: float, attacker: String, style: Strin
 		unit.breach = face if face != "" else "FRONT"
 		if report == "":
 			report = unit.breach + " BREACH"
-	_note_impact(unit, amount, style, report, incoming)
+	_note_impact(unit, amount, style, report, incoming, stopped, entry)
 	if float(unit.hp) > 0.0:
 		_keel_shear(unit, amount)
 	if str(unit.get("controller", "")) == "pilot":
@@ -1130,14 +1134,39 @@ func _tend_screen(unit: Dictionary, dt: float, rate: float) -> void:
 		unit.screen = minf(full, float(unit.get("screen", 0.0)) + full * 0.1 * rate * dt)
 
 
-func _note_impact(unit: Dictionary, amount: float, style: String = "pulse", report := "", incoming := Vector2.ZERO) -> void:
+func _note_impact(unit: Dictionary, amount: float, style: String = "pulse", report := "", incoming := Vector2.ZERO, stopped := false, entry := Vector2.INF) -> void:
 	if amount <= 0.0 or not unit.has("pos"):
 		return
 	var cap := float(unit.get("max_hp", amount))
+	var heading := float(unit.get("rot", 0.))
+	var bearing := incoming.angle() - heading if not incoming.is_zero_approx() else 0.
+	# A trial uses the same point on the citadel as the range probe.
+	# Other hits fall on an ellipse around the ship, on the incoming side.
+	var dir := Vector2.from_angle(bearing)
+	var radius := float(unit.get("radius", defs.get("ships",{}).get(unit.get("class_id",""),{}).get("radius",10.)))
+	var extent := Vector2(radius, radius * .44)
+	var normal := dir
+	if entry.is_finite():
+		normal = Vector2(signf(entry.x),0) if absf(entry.x) >= .4999 else Vector2(0,signf(entry.y))
+	else:
+		entry = dir / (dir / Vector2(.5,.22)).length()
+		normal = (entry / Vector2(.25,.0484)).normalized()
+	var contact := Vector2(entry.x * 2.,entry.y / .22) * extent
+	if incoming.is_zero_approx():
+		contact = Vector2.ZERO
+	var impact: Vector2 = unit.pos + contact.rotated(heading)
+	if style != "scrape":
+		var cue := "ricochet" if stopped else ("screen_hit" if style == "screen" else "hit")
+		sfx(cue, impact, clampf(amount / 18.,.15,1.))
 	impacts.append({
 		"unit": unit.get("id", ""),
 		"report": report,
-		"bearing": incoming.angle() - float(unit.get("rot", 0.)) if not incoming.is_zero_approx() else 0.,
+		"bearing": bearing,
+		"contact": impact,
+		"outgoing": (-dir).bounce(normal).rotated(heading),
+		"stopped": stopped,
+		"drift": unit.get("vel", Vector2.ZERO),
+		"local": contact,
 		"pos": unit.pos,
 		"amount": amount,
 		"age": 0.0,
@@ -1153,6 +1182,8 @@ func _note_impact(unit: Dictionary, amount: float, style: String = "pulse", repo
 func _note_blast(unit: Dictionary, scale: float = 1.0, style: String = "pulse") -> void:
 	var boss := is_boss(unit)
 	blasts.append({
+		"rot": float(unit.get("rot",0.)),
+		"drift": unit.get("vel",Vector2.ZERO),
 		"pos": unit.pos,
 		"age": 0.0,
 		"life": (3.1 if boss else 2.55) if scale == 1.0 else 1.2 * scale,
@@ -1174,8 +1205,11 @@ func say(text: String) -> void:
 		lines.pop_back()
 
 
-func sfx(name: String) -> void:
-	sfx_queue.append(name)
+func sfx(name: String, pos := Vector2.INF, strength := 1.) -> void:
+	if pos.is_finite():
+		sfx_queue.append({"kind":name, "pos":pos, "strength":strength})
+	else:
+		sfx_queue.append(name)
 	if sfx_queue.size() > 12:
 		sfx_queue.pop_front()
 
@@ -1774,7 +1808,6 @@ func _step_projectiles(dt: float) -> void:
 			if is_same(hit, player) and salvo.intercept(self, -shot.vel, false):
 				continue
 			damage_unit(hit, float(shot.damage), str(shot.agent_id), str(shot.get("style", "pulse")), -shot.vel, shot.get("pin",""))
-			sfx("hit")
 			continue
 		kept.append(shot)
 	projectiles = kept
@@ -1841,7 +1874,7 @@ func _kill(unit: Dictionary, attacker: String, style: String = "pulse") -> void:
 	var drone := str(unit.class_id) == "mite"
 	_note_blast(unit, 0.7 if drone else 1.0, style)
 	if drone:
-		sfx("destroyed")
+		sfx("destroyed", unit.pos)
 		if attacker == str(player.agent_id):
 			player.scrip = int(player.get("scrip", 0)) + 1
 		if not gauntlet.is_empty():
@@ -1867,7 +1900,7 @@ func _kill(unit: Dictionary, attacker: String, style: String = "pulse") -> void:
 	if attacker == str(player.agent_id):
 		PlasmaHarvest.recover_print(self, unit)
 	PlasmaHarvest.spawn_battle_debris(self, unit)
-	sfx("destroyed")
+	sfx("destroyed", unit.pos)
 	if str(unit.team) == "red_keel":
 		Ownership.add_heat(self, "red_keel", 10.0, "killed_a_skiff", attacker)
 		if attacker == str(player.agent_id):

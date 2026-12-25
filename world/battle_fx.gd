@@ -74,6 +74,8 @@ func _draw() -> void:
 	_deposits()
 	for shot in _sim.projectiles:
 		_tracer(shot)
+	for hit in _sim.impacts:
+		_spall(hit)
 	for item in salvo.seekers:
 		_seeker(item)
 	for volley in salvo.active:
@@ -377,33 +379,88 @@ func _flak(v: Dictionary, px: float) -> void:
 
 
 func _seeker(item: Dictionary) -> void:
-	if item.get("dead", false):
+	if item.get("dead",false):
 		return
-	var here := Eye.world(item.pos, 5.0)
+	var here := Eye.world(item.pos,5.)
 	var at := _project(here)
 	var px := _scale_at(here)
-	if px < 0.08 or not at.is_finite():
+	if px < .08 or not at.is_finite():
 		return
-	var ours := str(item.team) == "captain"
-	var big := str(item.kind) == "torpedo"
-	var tint := (Color("8fffd9") if big else ICE) if ours else Color("ff7a4a")
-	var width := px * (2.6 if big else 1.7)
-	var trail: Array = item.get("trail", [])
+	var big: bool = item.kind == "torpedo"
+	var scale := 1. if big else .67
+	var dir := Vector2.from_angle(item.rot)
+	var bell: Vector2 = item.pos - dir * 7. * scale
+	var age := float(item.age)
+	var burn := smoothstep(.08,.21,age)
+	var tint := Color("8fe5ff") if item.team == "captain" else Color("ff8742")
+	var width := maxf(.8,px * scale)
+	var nose := _project(here+Eye.world(dir*6.7*scale))
+	_glow(nose,maxf(1.8,3.*width),Color(tint,.66))
+	if burn <= 0.:
+		return
+	var nozzle := _project(Eye.world(bell,5.))
+	var flicker := .92 + .08 * sin(age*94.)
+	var length := scale * burn * flicker * (23. if big else 18.)
+	var tail := _project(Eye.world(bell-dir*length,5.))
+	if not nozzle.is_finite() or not tail.is_finite():
+		return
+	# End the wake at the nozzle. Cropping the last segment keeps the body
+	# dark even when the engine is viewed in profile.
 	var last := Vector2.INF
-	var points := trail + [item.pos]
-	for i in points.size():
-		var p := _project(Eye.world(points[i], 5.0))
+	var trail: Array = item.get("trail",[])
+	for i in trail.size()+1:
+		var pos: Vector2 = bell if i == trail.size() else trail[i]
+		if i < trail.size() and (bell-pos).dot(dir) < 2.:
+			continue
+		var p := _project(Eye.world(pos,5.))
 		if not p.is_finite():
 			last = Vector2.INF
 			continue
-		var u := float(i) / maxf(1.0, points.size() - 1)
-		var axis := last.direction_to(p) if last.is_finite() else Vector2.RIGHT
-		_edge(p, axis.orthogonal() * width * (2.4 - 1.2 * u), Color(tint.lerp(Color("9fb0c0"), 1.0 - u), 0.55 * u * u), last.is_finite())
+		var u := float(i) / maxf(1.,trail.size())
+		var axis := last.direction_to(p) if last.is_finite() else nozzle.direction_to(tail)
+		var side := axis.orthogonal()
+		var fog := Color("a6b5c7").lerp(tint,pow(u,4.))
+		_edge(p,side*width*(6.-4.9*u),Color(fog,.38*u*u*burn),last.is_finite())
 		last = p
-	var back := _project(here - Eye.world(Vector2.from_angle(item.rot)) * (15.0 if big else 10.0))
-	_streak(back, at, width * 1.3, Color.WHITE, 0.3)
-	_glow(back, width * 5.0, Color(tint, 0.9))
-	_glow(at, width * 1.7, Color.WHITE)
+	_streak(tail,nozzle,width*2.5,Color(tint,.76*burn))
+	_streak(tail.lerp(nozzle,.38),nozzle,width*1.16,Color(WHITE_HOT,burn))
+	for i in 4:
+		var u := i*.16 + .08
+		_glow(nozzle.lerp(tail,u),width*(1.7-u),Color(Color.WHITE,(1.-u)*burn))
+	_glow(nozzle,width*6.7,Color(tint,.59*burn))
+	_glow(nozzle,width*2.1,Color(Color.WHITE,burn))
+
+
+# A cold armor deflection leaves a grazing spark fan. A penetrating hit
+# blows a shorter cone of hot material back through the entry wound.
+func _spall(hit: Dictionary) -> void:
+	var age := float(hit.age)
+	if age >= .53 or not hit.has("contact") or hit.style == "screen":
+		return
+	var world := Eye.world(hit.contact + hit.drift*age,4.)
+	var px := _scale_at(world)
+	var at := _project(world)
+	if px < .17 or not _screen.has_point(at):
+		return
+	var stopped := bool(hit.stopped)
+	var seed: float = float(hit.contact.x)*.037 + hit.contact.y*.013
+	var fade := 1. - smoothstep(.035,.53,age)
+	var tint := Color("c2deff") if stopped else HEAT
+	var power := clampf(.7+hit.frac*3.,.75,1.6)
+	_glow(at,px*13.*power,Color(tint,exp(-age*18.)))
+	_glow(at,px*4.7*power,Color(Color.WHITE,exp(-age*14.)))
+	for i in (16 if stopped else 10):
+		var spread := sin(i*7.41+seed)
+		var rate := .5+.5*cos(i*34.+seed)
+		var axis: Vector2 = hit.outgoing.rotated(spread*(.46 if stopped else 1.33))
+		var velocity := Eye.world(axis, .12+.27*sin(i*3.47))*(32.+rate*(153. if stopped else 70.))
+		var tip := _project(world+velocity*age)
+		var back := _project(world+velocity*maxf(0.,age-.028*fade))
+		var color := WHITE_HOT.lerp(HEAT,minf(1.,age*2.+rate*.28))
+		_streak(back,tip,maxf(.74,px*.42),Color(color,fade*(.44+rate*.55)))
+		if stopped and i == 0:
+			_streak(_project(world+velocity*maxf(0.,age-.084)),tip,px*.98,Color(tint,fade))
+			_glow(tip,px*2.4,Color(Color.WHITE,fade))
 
 
 ## Boats keep the light of their drives at any zoom, so the wing stays findable.

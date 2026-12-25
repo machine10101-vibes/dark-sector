@@ -23,16 +23,19 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	if Game.sim == null or Game.mode != "sector":
+	if Game.sim == null or Game.mode != "sector" or sector == null:
 		tones.engine(0.0, delta)
+		tones.quiet()
 		return
 	var ship: Dictionary = Game.sim.player
 	var power := 0.0
 	if ship.alive and not Game.paused:
 		power = 0.1 + 0.66 * float(ship.spool) + 0.24 * minf(1, ship.vel.length() / Fit.VMAX)
 	tones.engine(power, delta)
-	for cue in Game.sim.sfx_queue:
-		tones.play(str(cue))
+	var charge := 0.
+	if Game.combat and not Game.paused and ship.alive and sector.director.weapon == "arc":
+		charge = sector.director.charge
+	tones.mix_combat(Game.sim.sfx_queue,ship.pos,sector.cam.global_basis.x,charge,delta)
 	Game.sim.sfx_queue.clear()
 
 

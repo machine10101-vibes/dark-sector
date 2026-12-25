@@ -40,6 +40,8 @@ var city_windows: Array = []
 var city_tram: Node3D
 var ring_bands := {}
 var bolt_pool: Array = []
+var round_pool: Array[MeshInstance3D] = []
+var round_mesh: ArrayMesh
 var blast_pool: Array = []
 var spark_pool: Array = []
 var bolt_shader: Shader
@@ -133,8 +135,9 @@ func _ready() -> void:
 	smoke_shader = preload("res://world/smoke.gdshader")
 	streak_shader = preload("res://world/streak.gdshader")
 	plate_mat = StandardMaterial3D.new()
-	plate_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	plate_mat.albedo_color = Color("3a3338")
+	plate_mat.metallic = .64
+	plate_mat.roughness = .52
+	plate_mat.albedo_color = Color("697075")
 
 
 func _light(angles: Vector3, color: Color, power: float, shadows := false) -> void:
@@ -1131,8 +1134,13 @@ func _paint_life(entry: Dictionary, unit: Dictionary, wear_amt: float, wreck: bo
 	wear.set_shader_parameter("hit", hit)
 	var show_wear := (wear_amt > 0.04 or hit > 0.02) and not wreck
 	var root: MeshInstance3D = entry.obj
-	if not wreck:
-		root.scale *= 1.0 + hit * 0.03
+	if hit > 0.:
+		for i in range(Game.sim.impacts.size()-1,-1,-1):
+			var mark: Dictionary = Game.sim.impacts[i]
+			if mark.unit == unit.get("id","") and mark.has("local"):
+				wear.set_shader_parameter("strike",mark.local)
+				wear.set_shader_parameter("radius",clampf(root.mesh.get_aabb().size.x*.23,3.,16.))
+				break
 	root.material_overlay = wear if show_wear else null
 	for child in root.get_children():
 		if child is MeshInstance3D and str(child.get_meta("shape", "")) != "":
@@ -1225,7 +1233,62 @@ func _flex_part(part: MeshInstance3D, unit: Dictionary, clock: float, phase: flo
 		part.transform = rest * Transform3D(Basis(Vector3.RIGHT, sin(clock * 0.8 + phase) * 0.015), Vector3.ZERO)
 
 
+# One shared opaque surface for the machined casing, nozzle, bands and fins.
+# The seeker and the heavier torpedo share the +X longitudinal axis.
+func _round_mesh() -> ArrayMesh:
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var profile := [Vector2(-7.,.91),Vector2(-5.8,.68),Vector2(-5.6,1.08),
+		Vector2(-4.7,1.08),Vector2(-4.6,1.16),Vector2(-2.4,1.16),Vector2(-2.1,1.16),
+		Vector2(2.8,1.16),Vector2(3.6,1.16),Vector2(4.2,1.13),Vector2(6.4,.54),Vector2(7.,.01)]
+	var paint := ["495367","151c26","8595a0","232f39","596474","141c27","dce0db","f57228","283240","b2bac2","354458"]
+	for i in profile.size()-1:
+		var a: Vector2 = profile[i]
+		var b: Vector2 = profile[i+1]
+		surface.set_color(Color(paint[i]))
+		for side in 12:
+			for corner in [0,2,1,1,2,3]:
+				var p := b if corner % 2 else a
+				var r := Vector2.from_angle((side + (corner >> 1))*TAU/12.)
+				surface.set_normal(Vector3(a.y-b.y,r.x*(b.x-a.x),r.y*(b.x-a.x)).normalized())
+				surface.add_vertex(Vector3(p.x,r.x*p.y,r.y*p.y))
+	for i in 4:
+		var wing := Basis(Vector3.RIGHT, i*PI*.5)
+		surface.set_color(Color("a9b9c9"))
+		surface.set_normal(wing*Vector3.BACK)
+		for p in [Vector3(-6,1,0),Vector3(-6.6,2.65,0),Vector3(-5.1,2.65,0),
+				Vector3(-6,1,0),Vector3(-5.1,2.65,0),Vector3(-2.5,1,0)]:
+			surface.add_vertex(wing*p)
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.vertex_color_is_srgb = true
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.metallic = .26
+	mat.roughness = .4
+	surface.set_material(mat)
+	return surface.commit()
+
+
+func _sync_seekers(rounds: Array) -> void:
+	if not rounds.is_empty() and round_mesh == null:
+		round_mesh = _round_mesh()
+	while round_pool.size() < rounds.size():
+		var body := _instance(self,round_mesh)
+		body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		round_pool.append(body)
+	for i in round_pool.size():
+		var body: MeshInstance3D = round_pool[i]
+		body.visible = i < rounds.size() and not rounds[i].get("dead",false)
+		if not body.visible:
+			continue
+		var item: Dictionary = rounds[i]
+		body.position = Eye.world(item.pos,5.)
+		body.basis = Basis(Vector3.UP,-item.rot) * Basis(Vector3.RIGHT,item.age*5.)
+		body.scale = Vector3.ONE * (1. if item.kind == "torpedo" else .67)
+
+
 func _sync_fire(sim, cam: Camera3D) -> void:
+	_sync_seekers(sim.salvo.seekers)
 	while bolt_pool.size() < sim.projectiles.size():
 		bolt_pool.append(_make_bolt())
 	for i in bolt_pool.size():
@@ -1241,6 +1304,13 @@ func _sync_fire(sim, cam: Camera3D) -> void:
 	# One local light for the strongest visible detonation, even during a
 	# six-missile spread. No per-fragment lights or additional shadow maps.
 	var peak := 0.0
+	for hit in sim.impacts:
+		var pos := Eye.world(hit.get("contact",hit.pos),11.)
+		var intensity := (1.7 + 8.*float(hit.frac)) * exp(-22.*float(hit.age))
+		if intensity > peak and cam.is_position_in_frustum(pos):
+			peak = intensity
+			flash_light.position = pos
+			flash_light.light_color = Color("7fcfff") if hit.style in ["arc","screen"] else Color("ffbe79")
 	for blast in sim.blasts:
 		var pos := Eye.world(blast.pos, 18. + float(blast.get("altitude", 0.)))
 		if not cam.is_position_in_frustum(pos):
@@ -1528,6 +1598,11 @@ func _make_blast() -> Dictionary:
 		var box := BoxMesh.new()
 		box.size = Vector3(2.2 + float(i % 3) * 0.7, 0.28, 1.05 + float(i % 2) * 0.45)
 		var plate := _instance(root, box)
+		# Raised seams catch the flash as panels tumble away from the hull.
+		var rib := BoxMesh.new()
+		rib.size = Vector3(box.size.x*.94,.19,.14)
+		rib.material = plate_mat
+		_instance(plate,rib,Vector3(0,.16,.25))
 		plate.material_override = plate_mat
 		var edge := BoxMesh.new()
 		edge.size = Vector3(0.18, 0.42, 0.9)
@@ -1581,6 +1656,11 @@ func _place_blast(node: Dictionary, blast: Dictionary, cam: Camera3D) -> void:
 		bloom = reach * (.24 + .46 * smoothstep(0., .22, k))
 		heat = 1.0 - smoothstep(.29, .88, k)
 		root.position.y = 6.0
+		root.rotation.y = -float(blast.get("rot",0.))
+	else:
+		root.rotation.y = 0.
+	var drift: Vector3 = Eye.world(blast.get("drift",Vector2.ZERO)) * blast.age
+	var local_drift: Vector3 = root.basis.inverse() * drift
 	var core: MeshInstance3D = node.core
 	core.visible = k < 0.12 and style != "scrape"
 	core.scale = Vector3.ONE * bloom * 0.07
@@ -1597,15 +1677,18 @@ func _place_blast(node: Dictionary, blast: Dictionary, cam: Camera3D) -> void:
 		var phase := k
 		if hull_break:
 			phase = (k - i * .066) / (1.0 - i * .066)
-			var travel := reach * (.10 + .41 * smoothstep(0., .36, phase))
-			card.position = Vector3(cos(ang) * travel, 2. + i * 1.4, sin(ang) * travel)
+			var vent := Vector3(cos(ang), .23 + .11 * i, sin(ang))
+			var along := [0.,-.26,.33,-.09]
+			card.position = Vector3.RIGHT * float(along[i]) * reach
+			card.position += vent * reach * (.065 + .40 * maxf(0.,phase))
+			card.position += local_drift * maxf(0.,phase) * .52
 		card.visible = phase >= 0.0 and not electric
 		_face(card, cam)
 		card.rotate_object_local(Vector3.BACK, float(i) * 0.85 + k)
 		var layers: Array[float] = [0.46, 0.72, 0.95, 1.18]
 		var wide := bloom * layers[i]
 		if hull_break:
-			wide = bloom * (1.0 - .075 * i) * (.42 + .58 * smoothstep(0., .09, phase))
+			wide = bloom * (1.05 - .067*i) * (.38 + .62 * smoothstep(0., .115, phase))
 			card.scale = Vector3(wide * 1.23, wide * .94, 1.)
 		elif style == "lance" and i == 0:
 			card.scale = Vector3(wide * 0.32, wide * 1.45, 1.0)
@@ -1619,7 +1702,7 @@ func _place_blast(node: Dictionary, blast: Dictionary, cam: Camera3D) -> void:
 		mat.set_shader_parameter("tint", tint.lerp(Color("fff1d4"), 0.55 if i == 0 else 0.12))
 		mat.set_shader_parameter("heat", heat * (1.05 if i < 2 else 0.5) * (0.25 if style == "scrape" else 1.0))
 		if hull_break:
-			mat.set_shader_parameter("heat", heat * (.74 + .44 * exp(-absf(phase - .068) * 25.)))
+			mat.set_shader_parameter("heat", heat * (.60 + .54 * exp(-absf(phase - .068) * 25.)))
 		mat.set_shader_parameter("age", maxf(0., phase))
 		mat.set_shader_parameter("seed", float(i) * 2.1 + power * 0.01)
 		i += 1
@@ -1645,7 +1728,7 @@ func _place_blast(node: Dictionary, blast: Dictionary, cam: Camera3D) -> void:
 	i = 0
 	for smoke in node.smokes:
 		var card: MeshInstance3D = smoke.node
-		var ang := TAU * float(i) / 6.0 + 0.4 + power
+		var ang := i * 2.4 + power + .3*sin(i*4.)
 		var lift := k * reach * (0.28 + float(i) * 0.04)
 		card.position = Vector3(cos(ang) * reach * 0.28 * k, reach * 0.08 + lift, sin(ang) * reach * 0.28 * k)
 		_face(card, cam)
@@ -1660,17 +1743,20 @@ func _place_blast(node: Dictionary, blast: Dictionary, cam: Camera3D) -> void:
 		card.visible = k > 0.08 and not electric
 		if hull_break:
 			# Stretch expanding soot columns toward the ejected armour.
-			var out := Vector3(cos(ang), .25 + .18 * sin(i * 5.2), sin(ang))
-			var stream := reach * (1.0 - exp(-3.2 * k)) * (.94 + .23 * sin(i * 8.))
+			var out := Vector3(cos(ang), sin(i*6.7)*.42, sin(ang))
+			var stream := reach * k * (1.34 + .47 * sin(i * 8.))
 			card.position = out * stream * .65 + Vector3.UP * (4.0 + k * 7.0)
-			var axis := cam.global_basis.inverse() * out
+			card.position += local_drift * .65
+			var axis := cam.global_basis.inverse() * root.basis * out
 			card.global_basis = cam.global_basis * Basis(Vector3.BACK, atan2(axis.y, axis.x))
-			card.scale = Vector3(stream * 1.16, reach * (.084 + .24 * k), 1.)
+			var width := reach * (.112 + (.25 + .11 * cos(i*4.1)) * k)
+			card.scale = Vector3(stream * .79 + width*.48, width, 1.)
 		var mat: ShaderMaterial = smoke.mat
 		mat.set_shader_parameter("tint", tint)
 		mat.set_shader_parameter("heat", 1.0 - k)
 		mat.set_shader_parameter("age", k)
 		mat.set_shader_parameter("seed", float(i) + 0.3)
+		mat.set_shader_parameter("ejecta",hull_break)
 		i += 1
 	i = 0
 	for ember in node.embers:
@@ -1702,7 +1788,7 @@ func _place_blast(node: Dictionary, blast: Dictionary, cam: Camera3D) -> void:
 		i += 1
 	i = 0
 	for plate in node.plates:
-		var ang := TAU * float(i) / 6.0 + 0.4 + power
+		var ang := i * 2.4 + power + .3*sin(i*4.)
 		var ease := 1.0 - pow(1.0 - k, 3.6 if hull_break else 2.0)
 		var fly := reach * (0.08 + ease * (1.26 if hull_break else .72)) * (0.7 + float(i % 4) * 0.08)
 		var chunk: MeshInstance3D = plate.plate
@@ -1713,7 +1799,9 @@ func _place_blast(node: Dictionary, blast: Dictionary, cam: Camera3D) -> void:
 		if hull_break:
 			chunk.scale *= (1.0 - smoothstep(.7, 1., k)) * (.46 + .19 * (i % 3))
 			chunk.rotation.x += k * (3. + i)
-			chunk.position.y += ease * sin(i * 6.7) * 18.
+			var speed := reach * (1.34 + .47 * sin(i * 8.))
+			chunk.position = Vector3(cos(ang),sin(i*6.7)*.42,sin(ang)) * speed * (.085 + k)
+			chunk.position += local_drift
 		var mat: ShaderMaterial = plate.mat
 		mat.set_shader_parameter("tint", tint)
 		mat.set_shader_parameter("heat", (1.0 - k) * 0.9)
@@ -1755,7 +1843,8 @@ func _place_hit(node: Dictionary, hit: Dictionary, cam: Camera3D) -> void:
 	if style.begins_with("boss"):
 		punch *= 1.35
 	var root: Node3D = node.root
-	root.position = Eye.world(hit.pos, 1.4 + age * (2.0 + frac * 6.0))
+	var drift: Vector2 = hit.get("drift",Vector2.ZERO)
+	root.position = Eye.world(hit.get("contact",hit.pos) + drift * age, 3.4 + age * (2.0 + frac * 6.0))
 	var flash: MeshInstance3D = node.flash.node
 	flash.position = Vector3.ZERO
 	_face(flash, cam)

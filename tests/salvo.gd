@@ -18,6 +18,7 @@ func _init() -> void:
 	_duel()
 	_sweep()
 	_penetration()
+	_feedback()
 	print("SALVO PASS" if fails == 0 else "SALVO FAIL %d" % fails)
 	quit(fails)
 
@@ -338,3 +339,38 @@ func _penetration() -> void:
 	check(is_equal_approx(hp - target.hp, 28.), "invalid damage cannot heal a breached hull")
 	copy.age_effects(3.)
 	check(copy.impacts.is_empty() and copy.blasts.is_empty(), "hit reports expire")
+
+
+func _feedback() -> void:
+	var sound := preload("res://audio/tones.gd")
+	var right := sound.placement(Vector2(120,0),Vector3.RIGHT,1.)
+	var reverse := sound.placement(Vector2(120,0),Vector3.LEFT,1.)
+	var far := sound.placement(Vector2(850,0),Vector3.RIGHT,1.)
+	check(right.x > 0. and reverse.x == -right.x and right.y == reverse.y and far.y < right.y,
+		"camera reverses pan without changing distance attenuation")
+	for kind in ["rocket","flak","ricochet"]:
+		var sample: AudioStreamOggVorbis = load("res://audio/%s.ogg" % kind)
+		check(sample != null and not sample.loop and sample.get_length() > .6,kind+" is a playable one-shot")
+	var sim := make()
+	var ship := sim._blank_ship("anvil","Test","agent:red_keel:0","npc","red_keel")
+	ship.pos = sim.player.pos + Vector2(250,0)
+	ship.rot = PI/2.
+	ship.plating = "Bulwark"
+	ship.pin = "Sensors"
+	ship.ai = {"duel":true}
+	ship.vel = Vector2(18,7)
+	ship.screen = 0.
+	sim.sfx_queue.clear()
+	sim.damage_unit(ship,9.,sim.player.agent_id,"pulse",Vector2.DOWN)
+	var mark: Dictionary = sim.impacts.back()
+	check(mark.stopped and mark.contact.y > ship.pos.y and mark.outgoing.y > .99,
+		"bow ricochet starts on the rotated facing and reflects outward")
+	check(sim.sfx_queue.size() == 1 and sim.sfx_queue[0].kind == "ricochet","one armor sound per stopped shot")
+	sim.damage_unit(ship,32.,sim.player.agent_id,"arc",Vector2.LEFT)
+	mark = sim.impacts.back()
+	check(not mark.stopped and mark.contact.x < ship.pos.x and sim.sfx_queue.back().kind == "hit",
+		"penetration sounds distinct and strikes the incoming side")
+	sim._note_blast(ship)
+	check(sim.blasts.back().drift == ship.vel and sim.blasts.back().rot == ship.rot,"ejecta inherits ship motion")
+	sim.age_effects(4.)
+	check(sim.impacts.is_empty() and sim.blasts.is_empty(),"effects expire")

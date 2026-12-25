@@ -241,6 +241,7 @@ func incoming(sim, actor: Dictionary) -> void:
 	_enemy_cd = 9.0
 	if actor.has("plating"):
 		pair_launched = true
+		sim.sfx("torpedo", actor.pos)
 		# Paired torpedoes fly separate curves. Blind the launcher or
 		# time a flak cone after the pair converges.
 		for side in [-1.,1.]:
@@ -464,8 +465,12 @@ func _touch(sim, item: Dictionary, from: Vector2, prey: Dictionary) -> bool:
 	if is_same(prey, sim.player) and intercept(sim, item.pos - prey.pos, true):
 		return true
 	sim.damage_unit(prey, float(item.damage), str(item.agent_id), str(item.kind), -item.vel, item.get("pin",""))
-	sim._note_blast({"pos": near, "team": prey.team}, 0.55 if str(item.kind) == "torpedo" else 0.4, "seeker")
-	sim.sfx("hit")
+	var point := near
+	if not sim.impacts.is_empty():
+		var impact: Dictionary = sim.impacts.back()
+		if impact.unit == prey.id and impact.age == 0.:
+			point = impact.contact
+	sim._note_blast({"pos":point, "team":prey.team}, .55 if item.kind == "torpedo" else .4, item.kind)
 	return true
 
 
@@ -681,7 +686,7 @@ func _impact(sim, volley: Dictionary, point: Vector2) -> void:
 			return
 		sim.damage_unit(unit, damage * (1.0 - distance / SPLASH), volley.agent_id, volley.kind, volley.origin - unit.pos, volley.get("pin",""))
 	sim._note_blast({"pos": point, "team": volley.team}, 0.55, volley.kind)
-	sim.sfx("hit")
+	sim.sfx("detonation", point, .65)
 
 
 func intercept(sim, bearing: Vector2, missile: bool) -> bool:
