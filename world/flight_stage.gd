@@ -517,14 +517,16 @@ func _ship(key: String, hull: String, unit: Dictionary, shapes: Array, wreck := 
 			finish.plate(ship, trim, 1.0 if Silhouette.SPINES.has(hull) else 1.75, unit.has("paint"))
 			if DeckGun.MOUNTS.has(hull) and (is_same(unit,Game.sim.player) or unit.get("ai",{}).get("duel",false)):
 				battery = DeckGun.new()
-				ship.add_child(battery)
-				battery.build(hull,trim)
 		for shape in shapes:
 			var part := _instance(ship, model(Silhouette.fitting_id(hull, shape)))
 			finish.plate(part, finish.AMBER if shape in ["coil", "lance", "sponson"] else trim, 1.6)
 			part.transform = Silhouette.mount(hull, shape)
 			part.set_meta("shape", shape)
 			part.set_meta("rest", part.transform)
+		# Keep installed fittings first in mount order for the outfitting inspector.
+		if battery != null:
+			ship.add_child(battery)
+			battery.build(hull, trim)
 		var jets := Node3D.new()
 		ship.add_child(jets)
 		var glows: Array = []
