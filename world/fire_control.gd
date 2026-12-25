@@ -55,6 +55,10 @@ func handle(event: InputEvent) -> bool:
 	if blocked or Game.paused or not Game.sim.player.alive:
 		return false
 	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_M and not Game.sim.trial.is_empty():
+			var keys := SectorSim.Penetration.CENTERS.keys()
+			Game.sim.retarget(keys[(keys.find(Game.sim.actors[0].pin)+1)%keys.size()])
+			return true
 		if event.keycode in [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6]:
 			select(WEAPONS[event.keycode - KEY_1])
 			aim = get_viewport().get_mouse_position()

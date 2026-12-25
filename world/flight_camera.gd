@@ -8,6 +8,12 @@ const BACK := 0.62
 const PITCH := 0.74
 const CHASE_PITCH := 0.36
 var deck := false
+const ANGLES := [Vector2(-2.21,.77),Vector2(-.98,.49),Vector2(.92,.40),Vector2(-1.57,1.38)]
+const SHOTS := ["Port","Starboard","Bow","Overhead"]
+var deck_slot := 0
+var deck_zoom := 1.
+var desired: Vector2 = ANGLES[0]
+var rig: Vector2 = ANGLES[0]
 var mode := "orbit"
 var yaw := 0.0
 var pitch := PITCH
@@ -32,6 +38,10 @@ static func world(pos: Vector2, height := 0.0) -> Vector3:
 
 func reset(ship: Dictionary) -> void:
 	deck = false
+	deck_slot = 0
+	deck_zoom = 1.
+	desired = ANGLES[0]
+	rig = desired
 	battle_span = 0.0
 	mode = "orbit"
 	yaw = 0
@@ -43,7 +53,16 @@ func cycle() -> void:
 	mode = MODES[(MODES.find(mode) + 1) % MODES.size()]
 
 
+func change_shot() -> void:
+	deck_slot = (deck_slot+1)%ANGLES.size()
+	desired = ANGLES[deck_slot]
+
+
 func orbit(motion: Vector2) -> void:
+	if deck:
+		desired.x = wrapf(desired.x-motion.x*.0075,-PI,PI)
+		desired.y = clampf(desired.y+motion.y*.006,.14,1.5)
+		return
 	if mode == "chase":
 		yaw = chase_yaw
 		pitch = CHASE_PITCH
@@ -84,10 +103,13 @@ func follow(ship: Dictionary, zoom: float, delta: float) -> void:
 func _aim(ship: Dictionary, zoom: float, delta: float) -> void:
 	if deck:
 		var aspect := get_viewport().get_visible_rect().size.aspect()
-		var angle := -float(ship.rot) - 2.21
+		var blend := 1. - exp(-6.*delta)
+		rig.x = lerp_angle(rig.x,desired.x,blend)
+		rig.y = lerpf(rig.y,desired.y,blend)
+		var angle := -float(ship.rot) + rig.x
 		var at := world(ship.pos,4.) + world(Vector2.from_angle(ship.rot) * 10.)
-		var distance := 111. / (minf(aspect,1.) * clampf(zoom,.72,1.15))
-		var offset := Vector3(sin(angle),.97,cos(angle)).normalized()
+		var distance := 124. / (minf(aspect,1.) * deck_zoom)
+		var offset := Vector3(sin(angle)*cos(rig.y),sin(rig.y),cos(angle)*cos(rig.y))
 		look_at_from_position(at+offset*distance,at,Vector3.UP)
 		return
 	if Game.combat:

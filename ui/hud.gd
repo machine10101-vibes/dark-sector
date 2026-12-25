@@ -25,6 +25,7 @@ var hangar_rows: Dictionary:
 var bay_preview: BayPreview
 var install_button: Button
 var bay_detail: Label
+var camera_angle := ThemeKit.button("View   [V]")
 var return_view := ThemeKit.button("Instruments   [P]")
 var hold_button: Button
 var claim_box: VBoxContainer
@@ -97,6 +98,9 @@ func _ready() -> void:
 	hold_button = ThemeKit.button("Hold")
 	hold_button.pressed.connect(_toggle_pause)
 	root.add_child(hold_button)
+	add_child(camera_angle)
+	camera_angle.hide()
+	camera_angle.pressed.connect(_next_shot)
 	add_child(return_view)
 	return_view.hide()
 	return_view.pressed.connect(_toggle_deck)
@@ -156,6 +160,10 @@ func _fit() -> void:
 	var scale := minf(2.45, ScreenKit.view_per_window()) if ScreenKit.wants_touch() else 1.0
 	return_view.size = Vector2(154,42) * scale
 	return_view.position = Vector2(screen.x-return_view.size.x-12.,12.)
+	camera_angle.size = return_view.size
+	camera_angle.position = return_view.position - Vector2(camera_angle.size.x+8.,0.)
+	for b in [return_view,camera_angle]:
+		b.add_theme_font_size_override("font_size",roundi(14*scale))
 	var right := screen.x - 16.0
 	for button in [hold_button, full_button, combat_button]:
 		button.add_theme_font_size_override("font_size", roundi(14 * scale))
@@ -436,6 +444,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if results.visible or finish_at >= 0:
 		get_viewport().set_input_as_handled()
 		return
+	if key == KEY_V and return_view.visible:
+		_next_shot()
+		get_viewport().set_input_as_handled()
+		return
 	if key == KEY_P or (key == KEY_ESCAPE and return_view.visible):
 		if not Game.paused and not Game.sim.hail_open and not panel.visible and not options_box.visible:
 			_toggle_deck()
@@ -611,12 +623,20 @@ func _build_panel() -> void:
 	_build_claim_box(inner)
 
 
+func _next_shot() -> void:
+	var cam = get_parent().sector.cam
+	cam.change_shot()
+	camera_angle.text = str(cam.SHOTS[cam.deck_slot])+"   [V]"
+
+
 func _toggle_deck() -> void:
 	var world = get_parent().sector
 	world.cam.deck = not world.cam.deck
 	world.cam.battle_span = 0.
 	world.cam.follow(Game.sim.player,Game.zoom,0.)
 	return_view.visible = world.cam.deck
+	camera_angle.visible = world.cam.deck
+	camera_angle.text = str(world.cam.SHOTS[world.cam.deck_slot])+"   [V]"
 	root.visible = not world.cam.deck
 	if world.cam.deck:
 		touch_pad.reparent(self,false)
@@ -1308,6 +1328,7 @@ func reset_overlays() -> void:
 		touch_pad.reparent(root,false)
 	root.show()
 	return_view.hide()
+	camera_angle.hide()
 	battle.director.blocked = false
 	results.hide()
 	hold_button.show()

@@ -14,14 +14,26 @@ const PIERCE := [27., 37., 32., 61., 40., 11.]
 const EFFECT := {"Sensors": "Missile lock lost", "Core": "Battery cycles slower", "Drive": "Maneuver thrust halved"}
 
 
+static func entry_face(bearing: float, aim: String) -> int:
+	var dir := Vector2.from_angle(bearing)
+	var x := .5 - signf(dir.x) * float(CENTERS.get(aim,0.))
+	if x * absf(dir.y) < .22 * absf(dir.x):
+		return 0 if dir.x > 0 else 2
+	return 1 if dir.y > 0 else 3
+
+
+static func arc_damage(charge: float) -> float:
+	return lerpf(8.,32.,clampf(charge,0.,1.))
+
+
 static func solve(hull: String, bearing: float, style: String, power: float, kit := "Stock", aim := "Core") -> Dictionary:
 	var dir := Vector2.from_angle(bearing)
 	var center := Vector2(CENTERS.get(aim, 0.), 0)
 	# Entry point on a rectangular citadel with separately graded faces.
 	var x := (.5 - signf(dir.x) * center.x) / maxf(absf(dir.x), .0001)
 	var z := .22 / maxf(absf(dir.y), .0001)
-	var face := (0 if dir.x > 0 else 2) if x < z else (1 if dir.y > 0 else 3)
-	var normal := absf(dir.x) if x < z else absf(dir.y)
+	var face := entry_face(bearing, aim)
+	var normal := absf(dir.x) if face % 2 == 0 else absf(dir.y)
 	var thickness := float(PLATE.get(hull, 26.)) * float([1., .76, .55, .76][face])
 	thickness *= 1.22 if kit == "Bulwark" else (.78 if kit == "Runner" else 1.)
 	var armor := thickness / normal
@@ -52,11 +64,13 @@ static func disabled(unit: Dictionary, system: String) -> bool:
 	return float(unit.get("trauma", {}).get(system, 0.)) >= LIMIT[system]
 
 
-static func hit(unit: Dictionary, bearing: float, style: String, amount: float) -> Dictionary:
-	var shot := solve(unit.class_id, bearing, style, amount, unit.get("plating", "Stock"), unit.get("pin", "Core"))
+static func hit(unit: Dictionary, bearing: float, style: String, amount: float, pin := "") -> Dictionary:
+	var shot := solve(unit.class_id, bearing, style, amount, unit.get("plating", "Stock"), pin if pin != "" else unit.get("pin", "Core"))
 	var key: String = shot.system
 	shot.report = shot.result
-	if shot.module > 0. and not disabled(unit, key):
+	var remaining := float(LIMIT[key]) - float(unit.get("trauma",{}).get(key,0.))
+	shot.module = clampf(shot.module,0.,maxf(0.,remaining))
+	if shot.module > 0.:
 		if not unit.has("trauma"):
 			unit.trauma = {}
 		unit.trauma[key] = minf(LIMIT[key], float(unit.trauma.get(key, 0.)) + shot.module)

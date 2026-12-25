@@ -123,6 +123,10 @@ func _input(event: InputEvent) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if Game.mode != "sector":
 		return
+	if cam.deck and event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_MIDDLE:
+		cam.orbit(event.relative)
+		get_viewport().set_input_as_handled()
+		return
 	if Game.combat:
 		if director.handle(event):
 			get_viewport().set_input_as_handled()
@@ -178,6 +182,9 @@ func queue_verb(verb: String) -> void:
 
 
 func _zoom(direction: float) -> void:
+	if cam.deck:
+		cam.deck_zoom = clampf(cam.deck_zoom * pow(1.15,direction),.6,1.6)
+		return
 	var z := Game.zoom
 	# Zooming out takes a longer step so the Reach is a few notches away, not a long scroll.
 	if direction > 0.0:

@@ -994,6 +994,9 @@ func try_fire(unit: Dictionary, gun: Dictionary, dir := Vector2.ZERO) -> bool:
 		"agent_id": unit.agent_id,
 		"style": gun_style(unit),
 	}
+	# A new fire order must not steer rounds already in flight.
+	if not trial.is_empty() and unit.team == "captain":
+		shot.pin = actors[0].pin
 	projectiles.append(shot)
 	sfx("gun" if unit.team == "captain" else "enemy_gun")
 	if str(unit.team) == "captain":
@@ -1010,23 +1013,25 @@ func try_fire(unit: Dictionary, gun: Dictionary, dir := Vector2.ZERO) -> bool:
 	return true
 
 
-static func armor_face(unit: Dictionary, incoming: Vector2) -> String:
+static func armor_face(unit: Dictionary, incoming: Vector2, pin := "") -> String:
 	if incoming.is_zero_approx():
 		return ""
 	var angle := wrapf(incoming.angle() - float(unit.rot), -PI, PI)
+	if unit.has("plating"):
+		return ARMOR_FACES[Penetration.entry_face(angle, pin if pin != "" else unit.get("pin","Core"))]
 	return ARMOR_FACES[posmod(roundi(angle * 2 / PI), 4)]
 
 
-static func exposed(unit: Dictionary, incoming: Vector2) -> bool:
+static func exposed(unit: Dictionary, incoming: Vector2, pin := "") -> bool:
 	return (unit.get("controller") == "npc" and unit.hp <= unit.max_hp * .7
-		and not incoming.is_zero_approx() and armor_face(unit, incoming) == unit.get("breach", ""))
+		and not incoming.is_zero_approx() and armor_face(unit, incoming, pin) == unit.get("breach", ""))
 
 
 static func primed(unit: Dictionary) -> bool:
 	return float(unit.get("ion", 0.)) > 0. and unit.get("primed", false)
 
 
-func damage_unit(unit: Dictionary, amount: float, attacker: String, style: String = "pulse", incoming := Vector2.ZERO) -> void:
+func damage_unit(unit: Dictionary, amount: float, attacker: String, style: String = "pulse", incoming := Vector2.ZERO, pin := "") -> void:
 	if amount <= 0. or not is_finite(amount):
 		return
 	if unit.has("state"):
@@ -1049,18 +1054,18 @@ func damage_unit(unit: Dictionary, amount: float, attacker: String, style: Strin
 			return
 	# Bonuses are only for captain fire that got through the screen. Keep
 	# the ion stun independent of the one-use charge on a multi-hit salvo.
-	var face := armor_face(unit, incoming)
+	var face := armor_face(unit, incoming, pin)
 	var report := ""
 	if attacker == player.agent_id and style != "scrape" and unit.get("controller") == "npc":
 		# Armor mitigation is confined to trials. Quick Duel ships still
 		# take their established hull damage, with vulnerable subsystems.
 		if not incoming.is_zero_approx() and unit.get("team") == "red_keel" and unit.get("ai", {}).get("duel",false):
-			var shot := Penetration.hit(unit, incoming.angle()-unit.rot, style, amount)
+			var shot := Penetration.hit(unit, incoming.angle()-unit.rot, style, amount, pin)
 			if unit.has("plating"):
 				amount = shot.hull
 			if shot.module > 0. or unit.has("plating"):
 				report = shot.report
-		if exposed(unit, incoming):
+		if exposed(unit, incoming, pin):
 			amount *= BREACH_MULTIPLIER
 			report = face + " CRITICAL"
 		if style in ["broadside", "seeker"] and primed(unit):
@@ -1680,14 +1685,37 @@ func _step_npc(actor: Dictionary, dt: float) -> void:
 	_fly_ship(actor, dest, dt, target != null)
 
 
-# Five independent range objectives. The final two require a win.
+# Keep the commissioned objective separate from the current fire solution.
+func retarget(system: String) -> void:
+	if trial.is_empty() or not system in Penetration.CENTERS or not player.alive or not actors[0].alive:
+		return
+	actors[0].pin = system
+	_track_focus()
+
+
+func trial_solution(weapon: String, charge: float) -> Dictionary:
+	var rival: Dictionary = actors[0]
+	var index := Penetration.ROUNDS.find(weapon)
+	var power := float(Penetration.STRIKE[index])
+	if weapon == "pivot":
+		power = Fit.stats(defs,player).gun.damage
+	elif weapon == "arc":
+		power = Penetration.arc_damage(charge)
+	elif weapon == "flak":
+		power *= 1. - .45 * player.pos.distance_to(rival.pos) / Salvo.FLAK_RANGE
+	var bearing: float = (player.pos - rival.pos).angle() - rival.rot
+	return Penetration.solve(rival.class_id,bearing,weapon,maxf(0.,power),rival.plating,rival.pin)
+
+
+# Blinding the launcher before it fires also counts as defense on victory.
 func trial_marks() -> Array:
 	if trial.is_empty():
 		return []
 	var rival: Dictionary = actors[0]
 	var won: bool = player.alive and not rival.alive
+	var preempted := won and not salvo.pair_launched and Penetration.disabled(rival,"Sensors")
 	return [not rival.get("trauma",{}).is_empty(), Penetration.disabled(rival,trial.aim),
-		salvo.flak_kills >= 2, won, won and player.hp >= player.max_hp * .5]
+		salvo.flak_kills + salvo.arc_kills >= 2 or preempted, won, won and player.hp >= player.max_hp * .5]
 
 
 func _fly_duel(ship: Dictionary, stats: Dictionary, dt: float) -> void:
@@ -1745,7 +1773,7 @@ func _step_projectiles(dt: float) -> void:
 		if hit != null:
 			if is_same(hit, player) and salvo.intercept(self, -shot.vel, false):
 				continue
-			damage_unit(hit, float(shot.damage), str(shot.agent_id), str(shot.get("style", "pulse")), -shot.vel)
+			damage_unit(hit, float(shot.damage), str(shot.agent_id), str(shot.get("style", "pulse")), -shot.vel, shot.get("pin",""))
 			sfx("hit")
 			continue
 		kept.append(shot)

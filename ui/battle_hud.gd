@@ -12,6 +12,7 @@ const ACTIONS := ["lock", "aegis", "boost"]
 const SHORTCUTS := ["TAB", "F", "SHIFT"]
 var director
 var slots := {}
+var pins := {}
 var radar := Vector2.ZERO
 var unit := 1.0
 var touch := false
@@ -39,6 +40,13 @@ func fit(screen: Vector2) -> void:
 	unit = clampf(ScreenKit.view_per_window(), 1.0, 2.8) if touch else 1.0
 	unit = minf(unit, screen.x / (490.0 if tall else 950.0))
 	slots.clear()
+	pins.clear()
+	if Game.sim != null and not Game.sim.trial.is_empty():
+		var span := 154. if tall else 96.
+		for i in 3:
+			var key: String = SectorSim.Penetration.CENTERS.keys()[i]
+			var start := 170. if touch and not tall else 14.
+			pins[key] = Rect2(start+i*span,118,span-4,44)
 	var w := size.x / unit
 	var h := size.y / unit
 	radar = Vector2(69, h - 72)
@@ -63,6 +71,9 @@ func fit(screen: Vector2) -> void:
 
 
 func _has_point(point: Vector2) -> bool:
+	for rect in pins.values():
+		if rect.has_point(point / unit):
+			return true
 	for rect in slots.values():
 		if rect.has_point(point / unit):
 			return true
@@ -76,6 +87,12 @@ func _gui_input(event: InputEvent) -> void:
 	elif not (event is InputEventScreenTouch):
 		return
 	if event.pressed:
+		for key in pins:
+			if pins[key].has_point(event.position / unit):
+				if not director.blocked and not Game.paused:
+					Game.sim.retarget(key)
+				accept_event()
+				return
 		for action in slots:
 			if slots[action].has_point(event.position / unit):
 				director.select(action)
@@ -144,7 +161,9 @@ func _draw() -> void:
 			_text(Vector2(28, target_box.end.y - 10), note, WARN if exposed else MUTED, 13)
 	else:
 		_text(Vector2(24, 32), "NO LOCK", MUTED)
-	if mark.has("trauma") and not mark.trauma.is_empty():
+	if not sim.trial.is_empty():
+		_trial_panel(sim)
+	elif mark.has("trauma") and not mark.trauma.is_empty():
 		var y := 124. if mark.get("breach","") != "" else 102.
 		var x := 14.
 		for key in SectorSim.Penetration.LIMIT:
@@ -167,7 +186,9 @@ func _draw() -> void:
 			y += 30
 	var warning: Dictionary = sim.salvo.next_volley()
 	var message := ""
-	if not warning.is_empty():
+	if not sim.trial.is_empty() and _torpedo_alert(sim,viewport):
+		pass
+	elif not warning.is_empty():
 		_warning(warning, viewport, sim.gauntlet.is_empty())
 	elif sim.salvo.notice_time > 0 and sim.salvo.notice != "INCOMING MISSILES":
 		message = sim.salvo.notice
@@ -179,7 +200,7 @@ func _draw() -> void:
 		message = "Select a weapon, then tap to fire" if touch else "Select a weapon, then click to fire"
 	if not sim.trial.is_empty():
 		var marks: Array = sim.trial_marks()
-		var mid := Vector2(viewport.x-82. if tall else viewport.x*.5,86 if tall else 29)
+		var mid := Vector2(viewport.x-82. if tall else viewport.x*.5,59 if tall else 29)
 		if not tall and viewport.x < 1060:
 			mid.x -= 60.
 		for i in marks.size():
@@ -190,6 +211,8 @@ func _draw() -> void:
 			draw_polyline(gem, WARN if marks[i] else MUTED,1.,true)
 	if message != "":
 		var notice := Vector2(viewport.x * 0.5, 144 if tall else 78)
+		if tall and not sim.trial.is_empty():
+			notice.y = 250.
 		if tall and not sim.gauntlet.is_empty():
 			notice.y = 280 if touch else 176
 		var alert: bool = sim.salvo.notice_time > 0 or hull < 0.25
@@ -239,6 +262,83 @@ func _draw() -> void:
 	if not touch and not tall:
 		mid = (slots.lock.position.x + 472. + slots.flak.end.x) * .5
 	_text(Vector2(mid, slots.pivot.position.y - 11), info, ink, 13, true)
+
+
+func _trial_panel(sim) -> void:
+	var rival: Dictionary = sim.actors[0]
+	for key in pins:
+		var rect: Rect2 = pins[key]
+		var selected: bool = key == rival.pin
+		var fraction: float = 1. - float(rival.get("trauma",{}).get(key,0.)) / SectorSim.Penetration.LIMIT[key]
+		var ink := Color("ff856b") if fraction <= 0. else (CYAN if selected else MUTED)
+		_glass(rect,ink,selected)
+		var label := str(key).to_upper()
+		if key == sim.trial.aim:
+			label = "◆ " + label
+		_text(rect.get_center() + Vector2(0,-2),label,ink,13,true)
+		if fraction > 0.:
+			_gauge(rect.position+Vector2(10,29),rect.size.x-20,fraction,ink)
+		else:
+			_text(rect.get_center() + Vector2(0,14),"OFFLINE",ink,10,true)
+	if not rival.alive:
+		return
+	var held: bool = director.weapon == "arc" and director.pointer != -2
+	var shot: Dictionary = sim.trial_solution(director.weapon,director.charge if held else 1.)
+	var blocked: bool = shot.module == 0.
+	var color := Color("ff856b") if blocked else (WARN if shot.system != rival.pin else CYAN)
+	var hint := "STOP" if blocked else str(shot.system).to_upper()
+	if not blocked and shot.system != rival.pin:
+		hint += " FIRST"
+	elif not blocked and SectorSim.Penetration.disabled(rival,shot.system):
+		hint = "OFFLINE"
+		color = WARN
+	var distance: float = sim.player.pos.distance_to(rival.pos)
+	var reach := Salvo.RANGE
+	match director.weapon:
+		"flak": reach = Salvo.FLAK_RANGE
+		"seeker": reach = Salvo.SEEKER_RANGE
+		"pivot":
+			var gun: Dictionary = Fit.stats(sim.defs,sim.player).gun
+			reach = float(gun.speed) * float(gun.get("ttl",1.1)) + float(sim.player.get("muzzle",28.))
+	if distance > reach:
+		hint = "OUT OF RANGE"
+		color = WARN
+	var x: float = 300. if tall else pins.Sensors.position.x
+	var y := 88. if tall else 178.
+	_text(Vector2(x,y),"%s   /   %.0f mm" % [shot.face,shot.armor],MUTED,13)
+	_text(Vector2(x,y+18),hint,color,14)
+	if not tall:
+		_text(Vector2(x+158,178),"AIM   [M]" if not touch else "TAP TO AIM",MUTED,12)
+		_text(Vector2(x+158,196),str(rival.pin).to_upper(),PALE,14)
+
+
+func _torpedo_alert(sim, viewport: Vector2) -> bool:
+	var count := 0
+	var nearest := INF
+	for item in sim.salvo.seekers:
+		if item.team != "red_keel" or item.get("dead",false):
+			continue
+		count += 1
+		nearest = minf(nearest,sim.player.pos.distance_to(item.pos))
+	if count == 0:
+		return false
+	var dir: Vector2 = sim.salvo.counter_direction(sim.player)
+	var caught: int = sim.salvo.flak_targets(sim.player,dir).rounds.size()
+	var cd := float(sim.salvo.remaining.flak)
+	var ready := cd <= 0. and caught > 0
+	var color := Color("ffb35c") if ready else Color("ff825c")
+	var c := Vector2(viewport.x*.5,255. if tall else (76. if touch else 81.))
+	if touch and not tall:
+		c.x = minf(c.x, maxf(390.,viewport.x - 580.))
+	var offset := Vector2(140,25)
+	_glass(Rect2(c-offset,2.*offset),color)
+	var hint := "CLOSING" if cd <= 0. else "FLAK   %.1f s" % cd
+	if ready:
+		var key := "TAP FLAK" if touch else "PRESS 6"
+		hint = key + (" AGAIN" if director.weapon == "flak" else " TWICE") + "   /   %d IN CONE" % caught
+	_text(c-Vector2(0,3),"%d TORPEDO%s   ·   %d m" % [count,"ES" if count>1 else "",roundi(nearest)],color,15,true)
+	_text(c+Vector2(0,15),hint,PALE,13,true)
+	return true
 
 
 func _warning(warning: Dictionary, viewport: Vector2, solo: bool) -> void:

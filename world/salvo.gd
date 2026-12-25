@@ -36,6 +36,8 @@ var block_angle := 0.0
 var boost := 0.0
 # Per-fight total for the practice debrief.
 var flak_kills := 0
+var pair_launched := false
+var arc_kills := 0
 var notice := ""
 var notice_time := 0.0
 var _boost_dir := Vector2.ZERO
@@ -176,6 +178,8 @@ func attack(sim, cmd: Dictionary, gun: Dictionary) -> void:
 	Ownership.on_captain_shot(sim, player.pos)
 	sim.sfx(kind)
 	var volley := _launch(kind, player, target, false)
+	if not sim.trial.is_empty():
+		volley.pin = sim.actors[0].pin
 	if kind == "arc":
 		volley.charge = clampf(float(cmd.get("charge", 0.0)), 0.0, 1.0)
 		_beam(sim, volley)
@@ -236,6 +240,7 @@ func incoming(sim, actor: Dictionary) -> void:
 		return
 	_enemy_cd = 9.0
 	if actor.has("plating"):
+		pair_launched = true
 		# Paired torpedoes fly separate curves. Blind the launcher or
 		# time a flak cone after the pair converges.
 		for side in [-1.,1.]:
@@ -297,6 +302,8 @@ func _beam(sim, volley: Dictionary) -> void:
 		item.dead = true
 		sim._note_blast({"pos": item.pos, "team": item.team}, 0.3, "flak")
 	if not path.swept.is_empty():
+		if volley.team == "captain":
+			arc_kills += path.swept.size()
 		sim.sfx("intercept")
 		if volley.team == "captain" and notice != "INCOMING MISSILES":
 			_notify("ARC INTERCEPT   /   %d" % path.swept.size(), .9)
@@ -304,7 +311,7 @@ func _beam(sim, volley: Dictionary) -> void:
 		volley.hit_id = hit.id
 		volley.normal = (volley.target - hit.pos).angle() - float(hit.get("rot", 0.0))
 		volley.radius = volley.target.distance_to(hit.pos)
-		sim.damage_unit(hit, lerpf(8.0, 32.0, volley.charge), volley.agent_id, "arc", volley.origin - hit.pos)
+		sim.damage_unit(hit, SectorSim.Penetration.arc_damage(volley.charge), volley.agent_id, "arc", volley.origin - hit.pos)
 		# A full charge leaves the bus ringing: no drive, no guns.
 		if charged and hit.get("controller") == "npc" and bool(hit.alive):
 			hit.ion = ION_TIME
@@ -379,7 +386,9 @@ func _seek(sim, target: Vector2) -> void:
 	sim.player.recoil = 1.0
 	Ownership.on_captain_shot(sim, sim.player.pos)
 	for i in 4:
-		launch_seeker(sim, sim.player, str(prey.id), {"fan": (i - 1.5) * 0.62})
+		var round_ := launch_seeker(sim, sim.player, str(prey.id), {"fan": (i - 1.5) * 0.62})
+		if prey.has("pin"):
+			round_.pin = prey.pin
 	sim.sfx("seeker")
 	_report({
 		"kind": "salvo", "weapon": "seeker",
@@ -454,7 +463,7 @@ func _touch(sim, item: Dictionary, from: Vector2, prey: Dictionary) -> bool:
 		return false
 	if is_same(prey, sim.player) and intercept(sim, item.pos - prey.pos, true):
 		return true
-	sim.damage_unit(prey, float(item.damage), str(item.agent_id), str(item.kind), -item.vel)
+	sim.damage_unit(prey, float(item.damage), str(item.agent_id), str(item.kind), -item.vel, item.get("pin",""))
 	sim._note_blast({"pos": near, "team": prey.team}, 0.55 if str(item.kind) == "torpedo" else 0.4, "seeker")
 	sim.sfx("hit")
 	return true
@@ -568,14 +577,37 @@ func counter_direction(ship: Dictionary) -> Vector2:
 		return from.direction_to(warning.origin)
 	var best := Vector2.ZERO
 	var reach := FLAK_RANGE + 14.
+	var nearby: Array[Vector2] = []
 	for item in seekers:
 		if not _hostile_round(item, ship.team):
 			continue
 		var distance := from.distance_to(item.pos)
-		if distance > .001 and distance <= reach:
-			best = from.direction_to(item.pos)
-			reach = distance
-	return best
+		if distance > .001 and distance <= FLAK_RANGE + 14.:
+			nearby.append(item.pos)
+			if distance <= reach:
+				best = from.direction_to(item.pos)
+				reach = distance
+	# Protect against the closest round first. Sweep the cone across the
+	# other round edges, retaining that first contact even across +/- PI.
+	if nearby.size() < 2:
+		return best
+	var chosen := best
+	var covered := 0
+	for point in nearby:
+		var dir := from.direction_to(point)
+		var arc := FLAK_ARC + atan2(14.,maxf(1.,from.distance_to(point))) - .0001
+		for offset in [0., -arc, arc]:
+			var candidate := dir.rotated(offset)
+			if not _in_cone(from,candidate,from + best*reach,14.):
+				continue
+			var count := 0
+			for other in nearby:
+				if _in_cone(from,candidate,other,14.):
+					count += 1
+			if count > covered or (count == covered and candidate.dot(best) > chosen.dot(best)):
+				covered = count
+				chosen = candidate
+	return chosen
 
 
 func _flak(sim, offset: Vector2) -> void:
@@ -647,7 +679,7 @@ func _impact(sim, volley: Dictionary, point: Vector2) -> void:
 			continue
 		if volley.enemy and intercept(sim, volley.origin - unit.pos, true):
 			return
-		sim.damage_unit(unit, damage * (1.0 - distance / SPLASH), volley.agent_id, volley.kind, volley.origin - unit.pos)
+		sim.damage_unit(unit, damage * (1.0 - distance / SPLASH), volley.agent_id, volley.kind, volley.origin - unit.pos, volley.get("pin",""))
 	sim._note_blast({"pos": point, "team": volley.team}, 0.55, volley.kind)
 	sim.sfx("hit")
 

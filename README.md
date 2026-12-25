@@ -7,11 +7,13 @@ Third-person 3D spaceflight in Ashen Reach. The online game opens on the landing
 Choose **Proving range** on the title screen. Select a target, then drag the ship to orbit and the outer dial to change the firing bearing. Zoom with the wheel or the plus and minus buttons. Use **P** to toggle the probe. The preview uses a four-face armor model with three internal hit zones. The first system in the shot path takes the hit. A stopped shot transfers 30% hull damage in a trial.
 
 * **Loadout** cycles the Kestrel's loaner guns. **Armor** and **Livery** change the opposing ship. Bulwark trades thrust for armor. Runner makes the opposite trade.
-* **Test shot** predicts one direct hit on an intact target. Arc assumes full charge. **Launch trial** carries the setup into a moving fight. Range, splash, changing bearings, ion discharge and breaches can change the result.
-* Destroy sensors to interrupt new missile locks. Hit the drive to cut maneuver thrust or hit the core to slow battery fire. A pair of torpedoes already in flight still needs a counter. Aim flak across their approach or press **6** twice as the tracks converge.
-* The five diamonds reward penetrating the armor, disabling your chosen system, shooting down two missiles with flak, winning, and winning with at least half your hull. Use **Refit** after the fight to adjust the same setup. Trial equipment and damage never enter the campaign log.
+* Tap a subsystem or its label. The dial shows where you can hit it directly (teal), where another system takes the hit first (amber) and where armor stops the shot (red). Tap **Arc** again to cycle the test charge in 25% steps.
+* **Test shot** applies one direct hit to the practice target. Damage accumulates until you reset with **R** or **Reset target**, change hull or change armor. **Launch trial** starts a fresh fight. Hold to charge Arc in flight. Range, splash, moving targets, ion discharge and breaches can change the result.
+* Tap **Sensors**, **Core** or **Drive** in the fight or press **M** to cycle. The diamond stays on the original objective. Shots in flight keep their launch orders. The readout predicts a direct hit from your current bearing and assumes full Arc charge until you start charging.
+* Destroy sensors to stop new missile locks, damage the drive to cut maneuver thrust or disable the core to slow battery fire. Watch the inbound count, nearest distance and flak coverage. Tap **Flak** twice or press **6** twice to cover the closest torpedo and catch a second when possible. A charged Arc shot can also sweep incoming missiles.
+* Earn five marks for piercing armor, disabling the original objective, defending against torpedoes, winning and winning with at least half your hull. Earn defense by intercepting two rounds or by winning with the sensors disabled before the first launch. Use **Refit** to adjust the same setup. Trial equipment and damage never enter the campaign log.
 
-In flight, **P** or **Hold → Deck camera** follows the ship up close. Press **P** again or use **Instruments** to return. The forward battery deploys in combat and retracts between engagements.
+In flight, **P** or **Hold → Deck camera** follows the ship up close. Cycle port, starboard, bow and overhead views with **V** or the angle button. Drag with the middle mouse button to orbit and use the wheel to zoom independently of tactical view. Press **P** again or use **Instruments** to return. The forward battery deploys in combat and retracts between engagements.
 
 ## Online
 
