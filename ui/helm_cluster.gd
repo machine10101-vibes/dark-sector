@@ -312,6 +312,9 @@ func _symbol(action: String, ink: Color) -> void:
 		"quest":
 			draw_polyline([Vector2(0,-8),Vector2(7,0),Vector2(0,8),Vector2(-7,0),Vector2(0,-8)],ink,1.5,true)
 			draw_circle(Vector2.ZERO,2,ink)
+		"compass":
+			draw_circle(Vector2.ZERO,8.,ink,false,1.4,true)
+			draw_colored_polygon([Vector2(5,-6),Vector2(1,2),Vector2(-5,6),Vector2(-1,-2)],AMBER)
 		"cycle":
 			draw_circle(Vector2.ZERO,6.,ink,false,1.5,true)
 			for dir in [Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT, Vector2.UP]:
@@ -333,9 +336,9 @@ func _touch_deck(x: float, width: float) -> void:
 		var rect := Rect2(x + 230 + step * (i % 5), 11 + floori(i / 5.0) * 87, step - 8, 79)
 		_chip(rect, key[0], key[1], 26)
 	var right := x + width - 338
-	_text(right, 51, "SENSORS", CYAN, 24)
-	_text(right, 90, "%d m" % int(sensor) if solution.is_empty() else "%d m" % solution.distance, PALE, 28)
-	_text(right, 130, "No lock" if solution.is_empty() else "Locked", MUTED if solution.is_empty() else AMBER, 24)
+	_chip(Rect2(right, 5, 150, 79), "Compass", "compass", 24)
+	_text(right, 120, "%d m" % int(sensor) if solution.is_empty() else "%d m" % solution.distance, PALE, 28)
+	_text(right, 160, "No lock" if solution.is_empty() else "Locked", MUTED if solution.is_empty() else AMBER, 24)
 	_radar(Vector2(x + width - 91, 94), 74)
 
 
@@ -438,10 +441,14 @@ func _radar(center: Vector2, radius: float) -> void:
 		if str(contact.team) != "craft":
 			var half := Vector2.ONE * (18 if touch else 8)
 			slots.append({"rect": Rect2(at - half, half * 2), "action": "lock", "id": str(contact.id)})
+	# Contact hit boxes take precedence over the rest of the compass face.
+	slots.append({"rect": Rect2(center - Vector2.ONE * radius, Vector2.ONE * radius * 2.), "action": "compass", "id": ""})
 
 
 func _tracking(x: float, width: float) -> void:
-	_section(x, width, "SENSORS", "%d m" % int(sensor))
+	draw_rect(Rect2(x - 12, 12, 1, size.y - 24), RULE)
+	_chip(Rect2(x, 5, width - 154, 27), "Compass" if touch else "Compass   [M]", "compass")
+	_text(x + width - 144, 24, "%d m" % int(sensor), MUTED, 13, 144, HORIZONTAL_ALIGNMENT_CENTER)
 	_radar(Vector2(x + width - 72, 106), 64)
 	width -= 154
 	if solution.is_empty():

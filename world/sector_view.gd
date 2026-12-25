@@ -6,6 +6,7 @@ const Stage := preload("res://world/flight_stage.gd")
 var cam := Eye.new()
 var director := preload("res://world/fire_control.gd").new()
 var effects := preload("res://world/battle_fx.gd").new()
+var mapping := false
 var helm_zoom := 0.9
 var return_zoom := .9
 var combat_zoom := 0.9
@@ -67,7 +68,20 @@ func set_combat(enabled: bool) -> void:
 	cam.follow(Game.sim.player, Game.zoom, 0)
 
 
+func set_mapping(active: bool) -> void:
+	mapping = active
+	press_at = Vector2.INF
+	pending_click.clear()
+	effects.visible = not active
+	director.visible = not active
+	if not active:
+		cam.make_current()
+	queue_redraw()
+
+
 func _process(delta: float) -> void:
+	if mapping:
+		return
 	if Game.mode != "sector" or Game.sim == null or stage == null:
 		return
 	var finished := Game.fight_over()
@@ -123,7 +137,7 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if Game.mode != "sector":
+	if mapping or Game.mode != "sector":
 		return
 	if cam.deck and event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_MIDDLE:
 		cam.orbit(event.relative)
@@ -242,7 +256,7 @@ func _cmd() -> Dictionary:
 
 
 func _draw() -> void:
-	if Game.sim == null or stage == null or Game.mode != "sector" or cam.deck:
+	if mapping or Game.sim == null or stage == null or Game.mode != "sector" or cam.deck:
 		return
 	var sim = Game.sim
 	if cam.overview():

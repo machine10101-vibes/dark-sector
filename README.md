@@ -2,6 +2,17 @@
 
 Third-person 3D spaceflight in Ashen Reach. The online game opens on the landing page, then email and password, then the motherships saved on that account, then **World 1**. Open **Fleet register** from the landing page for annotated three-quarter portraits and overhead views of all eighteen vessel types. Use **Next hull** under Local Traffic to inspect both Vellum cutters and all three Red Keel skiffs.
 
+## Universe compass
+
+In campaign flight, choose **Compass** at the helm, tap a blank part of the radar or press **M**. The opening view frames the whole playable Ashen Reach. Your ship, stations, planets, moon, star, belts, chart additions, deployed craft, traffic, wrecks and resource sites use the current sector positions. Contacts on the radar still lock targets. Local flight pauses while you browse. Other online pilots can keep playing.
+
+* Drag to orbit through 360°. Right-drag or choose **Pan** to move. Pinch, scroll or use **− / +** to zoom. Two fingers also pan. Tap the dial for a north-up view. The scale shows distance at the center of the chart.
+* **Map only** hides the index. **Layers** controls place, fleet and salvage markers, names and orbital paths. **Overview** or Home restores all layers and the opening view. **My ship** centers the flagship.
+* Select a globe, label or index row to inspect it. **Worlds** shows portraits, planetary profiles, physical radii, landing sites and survey progress. Flight distances use the game's compressed scale. Probe and surface discoveries fill in the log as you play.
+* Tap overlapping markers to choose a nearby object. Search **Salvage** by name or material to highlight matches. Use **Prev** and **Next** or the arrow keys to cycle through entries. **Back** or Backspace returns to your previous view and list.
+* **Route** previews the initial heading and the first turn the helm would take around a planet or star. **Close-up** returns to the object. Distances are straight-line estimates. The helm adjusts the course during flight.
+* Use **Set course** to approach a supported planet, city, station, resource site, wreck or beacon. When a planet is within shuttle range, choose **Landing map**. Browsing and previewing leave your course and survey progress intact. **Return to ship**, M or Escape closes the compass.
+
 ## Galaxy view
 
 Choose **Galaxy** beside **Full screen** on the title screen to fly over the spiral arms without loading a save. Drag to orbit and use the wheel or zoom buttons to change distance. **Back to menu** returns to the berth.
