@@ -58,7 +58,9 @@ var space := WorldEnvironment.new()
 var arena_globe: MeshInstance3D
 var arena_ring: MeshInstance3D
 var arena_origin := Vector3.ZERO
+var star_volume := preload("res://world/stellar_field.gd").new()
 var chart_sky: Sky
+var sky_mat := ShaderMaterial.new()
 var void_sky := Sky.new()
 var rocks: Array[MeshInstance3D] = []
 var dust_shadows: Array[MeshInstance3D] = []
@@ -68,10 +70,8 @@ var fighting := false
 
 func _ready() -> void:
 	var vapor := SectorArt.vapor()
-	var sky_mat := ShaderMaterial.new()
 	sky_mat.shader = preload("res://world/reach.gdshader")
 	sky_mat.set_shader_parameter("vapor", vapor)
-	sky_mat.set_shader_parameter("nebula", SectorArt.texture("reach"))
 	var env := Environment.new()
 	env.background_mode = Environment.BG_SKY
 	env.sky = Sky.new()
@@ -80,6 +80,7 @@ func _ready() -> void:
 	env.ambient_light_color = Color("90addd")
 	env.ambient_light_energy = 0.32
 	chart_sky = env.sky
+	chart_sky.radiance_size = Sky.RADIANCE_SIZE_32
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_exposure = 1.12
 	env.tonemap_white = 1.6
@@ -92,13 +93,13 @@ func _ready() -> void:
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
 	var battle_sky := ShaderMaterial.new()
 	battle_sky.shader = preload("res://world/umbra.gdshader")
-	battle_sky.set_shader_parameter("nebula", SectorArt.texture("reach"))
 	battle_sky.set_shader_parameter("vapor", vapor)
 	battle_sky.set_shader_parameter("ember", Game.sim != null and not Game.sim.gauntlet.is_empty())
 	void_sky.sky_material = battle_sky
 	void_sky.radiance_size = Sky.RADIANCE_SIZE_32
 	space.environment = env
 	add_child(space)
+	add_child(star_volume)
 	_light(Vector3(-37, -38, 0), Color("ffdfbd"), 1.18, true)
 	_light(Vector3(-12, 145, 0), Color("77bdff"), 0.74)
 	flash_light.hide()
@@ -687,6 +688,7 @@ func _clear_lost(sim) -> void:
 
 
 func sync(sim, cam: Eye) -> void:
+	star_volume.sync(cam,sky_mat,Game.combat)
 	if fighting != Game.combat:
 		fighting = Game.combat
 		space.environment.sky = void_sky if fighting else chart_sky

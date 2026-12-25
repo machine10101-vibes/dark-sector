@@ -45,6 +45,8 @@ var view_extra: Label
 var view_group := ButtonGroup.new()
 var zoom_out_button: Button
 var zoom_in_button: Button
+var to_ship := ThemeKit.button("Return to ship")
+var galaxy := ThemeKit.button("Galaxy  [N]")
 var helm_readout := preload("res://ui/flight_badge.gd").new()
 var cluster
 var strip := CommandStrip.new()
@@ -200,6 +202,13 @@ func _fit() -> void:
 	if zoom_out_button != null:
 		zoom_out_button.visible = false
 		zoom_in_button.visible = false
+		var k := minf(scale,screen.x/350.)
+		var x := 14.
+		for item in [zoom_out_button,zoom_in_button,to_ship]:
+			item.add_theme_font_size_override("font_size",roundi(15*k))
+			item.size = Vector2(144. if item == to_ship else 81.,44.)*k
+			item.position = Vector2(x,screen.y-item.size.y-14.)
+			x += item.size.x+6.
 	if hint != null:
 		hint.offset_top = -222
 		hint.offset_bottom = -200
@@ -340,10 +349,13 @@ func _process(_delta: float) -> void:
 			control.visible = clear
 	# On a short screen the sheet spans both instruments. Avoid partial keys
 	# at its edges, and restore the live readings as soon as it closes.
-	var covered := _touch_sheet() and root.size.x > root.size.y
+	var wide: bool = get_parent().sector.cam.overview()
+	var covered := wide or (_touch_sheet() and root.size.x > root.size.y)
 	helm_readout.visible = not Game.combat and not covered
 	cluster.visible = not Game.combat and not covered
 	var blocked: bool = ended or Game.paused or Game.sim.hail_open or options_box.visible or panel.visible
+	for item in [zoom_out_button,zoom_in_button,to_ship]:
+		item.visible = wide and not blocked
 	if battle.director.blocked != blocked:
 		battle.director.blocked = blocked
 		battle.director.cancel()
@@ -353,8 +365,8 @@ func _process(_delta: float) -> void:
 		_refresh_helm()
 	if full_button != null:
 		full_button.text = ScreenKit.fullscreen_label()
-	touch_pad.visible = ScreenKit.wants_touch() and not blocked
-	strip.visible = not ended and not options_box.visible and not pause_box.visible and not _touch_sheet()
+	touch_pad.visible = ScreenKit.wants_touch() and not blocked and not wide
+	strip.visible = not wide and not ended and not options_box.visible and not pause_box.visible and not _touch_sheet()
 	_place_strip()
 	if cluster.visible:
 		cluster.active = "options" if options_box.visible else panel_kind
@@ -369,12 +381,14 @@ func _process(_delta: float) -> void:
 		var text := ""
 		if Game.sim.banner != "" and Game.sim.banner_t < 9.0:
 			text = Game.sim.banner
+		if wide:
+			text = ""
 		if not Game.combat and Game.sim.salvo.notice_time > 0 and Game.sim.salvo.notice == "INCOMING MISSILES":
 			text = "Incoming missiles! Open Combat [C] to shield or boost."
 		banner.text = text
 		banner.visible = text != "" and not bool(Game.sim.hail_open) and not Game.duel
 	industry.hide()
-	if not blocked and not Game.duel and Game.sim.player.alive:
+	if not wide and not blocked and not Game.duel and Game.sim.player.alive:
 		industry.refresh(Game.sim, root.size)
 		if industry.visible and (industry.mode == "print" or not Game.combat):
 			banner.hide()
@@ -475,6 +489,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if Game.combat and not Game.sim.hail_open:
 		# In battle D is yaw, F is the shield, and 1–4 select guns.
 		return
+	if key == KEY_N and not Game.paused and not panel.visible and not Game.sim.hail_open:
+		_galaxy()
+		get_viewport().set_input_as_handled()
+		return
 	if key == KEY_O:
 		_toggle_options()
 		get_viewport().set_input_as_handled()
@@ -543,6 +561,9 @@ func _build_helm() -> void:
 	flight_box.add_theme_constant_override("separation", 10)
 	for label in [helm_name, helm_flight, helm_zone, helm_cargo, helm_craft, flight_log]:
 		flight_box.add_child(label)
+	to_ship.pressed.connect(_galaxy)
+	to_ship.hide()
+	root.add_child(to_ship)
 	zoom_out_button = ThemeKit.button("Zoom out")
 	zoom_out_button.pressed.connect(_press_zoom.bind(-1.0))
 	zoom_in_button = ThemeKit.button("Zoom in")
@@ -740,6 +761,15 @@ func _press_zoom(direction: float) -> void:
 		world._zoom(direction)
 
 
+func _galaxy() -> void:
+	options_box.hide()
+	var world = get_parent().sector
+	if world.cam.overview() and Game.zoom >= .01:
+		Game.zoom = world.return_zoom
+	else:
+		world.toggle_galaxy()
+
+
 func _build_options() -> void:
 	options_box = _center_card("Options")
 	options_box.visible = false
@@ -753,6 +783,8 @@ func _build_options() -> void:
 	free_button = _view_choice("Free orbit")
 	row.add_child(classic_button)
 	row.add_child(free_button)
+	galaxy.pressed.connect(_galaxy)
+	row.add_child(galaxy)
 	view_note = ThemeKit.label("", 14, Color("b7ab96"))
 	view_note.autowrap_mode = TextServer.AUTOWRAP_OFF
 	view_note.custom_minimum_size = Vector2(460, 22)
@@ -809,14 +841,16 @@ func _set_view(mode: String) -> void:
 func _paint_views() -> void:
 	if classic_button == null:
 		return
+	galaxy.visible = not Game.combat
+	galaxy.text = "Return to ship" if Game.zoom < .01 else "Galaxy  [N]"
 	classic_button.set_pressed_no_signal(Game.view != "free")
 	free_button.set_pressed_no_signal(Game.view == "free")
 	if Game.view == "free":
 		view_note.text = "Drag to turn and tilt."
-		view_extra.text = "Zoom out pulls back until the belts read as a chart."
+		view_extra.text = "Zoom out past the belts to see the spiral arms."
 	else:
 		view_note.text = "Published helm. Backtick cycles orbit, chase and tactical."
-		view_extra.text = "Zoom out still pulls back until the Reach reads as a sector."
+		view_extra.text = "Zoom past the sector or press N for the galaxy."
 
 
 func _center_card(title: String) -> PanelContainer:

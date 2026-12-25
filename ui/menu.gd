@@ -32,6 +32,9 @@ var register: Control
 var chart: Control
 var continue_button: Button
 var full_button: Button
+var galaxy_button := ThemeKit.button("Galaxy")
+var survey_auto := false
+var survey_controls := HBoxContainer.new()
 var email_edit: LineEdit
 var password_edit: LineEdit
 var confirm_edit: LineEdit
@@ -135,6 +138,14 @@ func _ready() -> void:
 	full_button = ThemeKit.button("Full screen")
 	full_button.pressed.connect(_toggle_fullscreen)
 	root.add_child(full_button)
+	root.add_child(galaxy_button)
+	galaxy_button.pressed.connect(_toggle_galaxy)
+	survey_controls.hide()
+	root.add_child(survey_controls)
+	for direction in [-1,1]:
+		var key := ThemeKit.button("Zoom out" if direction<0 else "Zoom in")
+		key.pressed.connect(_survey_zoom.bind(direction))
+		survey_controls.add_child(key)
 	select_box = VBoxContainer.new()
 	select_box.add_theme_constant_override("separation", 8)
 	select_box.visible = false
@@ -236,6 +247,13 @@ func _fit() -> void:
 		full_button.size = Vector2(maxf(180.0, finger * 2.6), maxf(40.0, finger * 0.72))
 		full_button.position = Vector2(screen.x - full_button.size.x - 16.0, 16.0)
 		full_button.text = ScreenKit.fullscreen_label()
+		galaxy_button.size = Vector2(full_button.size.x*.86,full_button.size.y)
+		galaxy_button.position = full_button.position - Vector2(galaxy_button.size.x+8.,0.)
+		galaxy_button.add_theme_font_size_override("font_size",roundi(maxf(16.,finger*.28)))
+		for button in survey_controls.get_children():
+			button.custom_minimum_size = galaxy_button.size
+			button.add_theme_font_size_override("font_size",roundi(maxf(16.,finger*.28)))
+		survey_controls.position = Vector2(16.,screen.y-full_button.size.y-16.)
 		if ScreenKit.wants_touch():
 			full_button.add_theme_font_size_override("font_size", int(finger * 0.28))
 		if touch:
@@ -316,7 +334,42 @@ func show_worlds() -> void:
 	show()
 
 
+func _toggle_galaxy() -> void:
+	if stage.mode == "galaxy":
+		_show_root()
+		return
+	_hide_pages()
+	backdrop.hide()
+	survey_controls.show()
+	galaxy_button.text = "Back to menu"
+	galaxy_button.show()
+	survey_auto = true
+	stage.set_mode("galaxy")
+
+
+func _survey_zoom(direction: int) -> void:
+	var start: float = stage.survey.zoom_now if survey_auto else stage.survey_zoom
+	survey_auto = false
+	stage.survey_zoom = clampf(start*pow(1.65,direction),Game.MIN_ZOOM,.9)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not visible or stage.mode != "galaxy":
+		return
+	if event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_LEFT:
+		stage.survey.orbit(event.relative)
+	elif event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+		_survey_zoom(1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else -1)
+	elif event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+		_show_root()
+	else:
+		return
+	get_viewport().set_input_as_handled()
+
+
 func _hide_pages() -> void:
+	galaxy_button.hide()
+	survey_controls.hide()
 	root_box.hide()
 	preview.hide()
 	dock.hide()
@@ -351,6 +404,9 @@ func close_lab() -> void:
 
 func _show_root() -> void:
 	_hide_pages()
+	backdrop.show()
+	galaxy_button.text = "Galaxy"
+	galaxy_button.show()
 	root_box.show()
 	preview.show()
 	backdrop.wash = "left"

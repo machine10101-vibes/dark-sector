@@ -23,6 +23,14 @@ var battle_span := 0.0
 var mining_offset := Vector3.ZERO
 var mining_distance := 0.
 var cam_span := 300.0
+var zoom_now := 0.
+var lift := 0.
+var disk_tilt := 0.
+var observer := Vector3.ZERO
+var travel := Vector3.ZERO
+var shutter := Vector3.ZERO
+var _last_eye := Vector3.ZERO
+var _was_combat := false
 
 
 func _ready() -> void:
@@ -43,10 +51,16 @@ func reset(ship: Dictionary) -> void:
 	desired = ANGLES[0]
 	rig = desired
 	battle_span = 0.0
+	zoom_now = 0.
+	disk_tilt = 0.
 	mode = "orbit"
 	yaw = 0
 	pitch = PITCH
 	chase_yaw = -PI * 0.5 - float(ship.rot)
+
+
+func overview() -> bool:
+	return not Game.combat and not deck and (Game.zoom < .01 or (zoom_now > 0. and zoom_now < .01))
 
 
 func cycle() -> void:
@@ -62,6 +76,10 @@ func orbit(motion: Vector2) -> void:
 	if deck:
 		desired.x = wrapf(desired.x-motion.x*.0075,-PI,PI)
 		desired.y = clampf(desired.y+motion.y*.006,.14,1.5)
+		return
+	if lift > .9:
+		yaw = wrapf(yaw-motion.x*.005,-PI,PI)
+		disk_tilt = clampf(disk_tilt+motion.y*.003,-.17,.24)
 		return
 	if mode == "chase":
 		yaw = chase_yaw
@@ -95,9 +113,56 @@ func _feel(ship: Dictionary, delta: float) -> void:
 
 
 func follow(ship: Dictionary, zoom: float, delta: float) -> void:
+	var snap := delta <= 0. or zoom_now <= 0. or Game.combat != _was_combat or deck
+	_was_combat = Game.combat
+	_ease(zoom,delta,snap or Game.combat)
 	_feel(ship, delta)
-	_aim(ship, zoom, delta)
+	_aim(ship, zoom_now, delta)
 	cam_span = global_position.distance_to(world(ship.pos))
+	near = maxf(2.,cam_span*.0005)
+	far = maxf(280000.,cam_span+100000.)
+	_sample_sky(world(ship.pos),delta,snap,Game.combat or deck)
+
+
+func _ease(zoom: float, delta: float, snap: bool) -> void:
+	# Equal steps in log distance keep a long pullback smooth across scales.
+	if snap:
+		zoom_now = zoom
+	else:
+		var step := log(zoom/zoom_now)*(1.-exp(-6.4*delta))
+		zoom_now *= exp(clampf(step,-1.62*delta,3.2*delta))
+	if absf(zoom_now/zoom-1.) < .0005:
+		zoom_now = zoom
+
+
+# The menu shares the flight lens and sky without creating a game or touching a save.
+func preview(zoom: float, delta: float) -> void:
+	_ease(zoom,delta,delta<=0.)
+	var chart := 1.-smoothstep(.02,.28,zoom_now)
+	var tilt := lerpf(pitch,maxf(pitch,atan2(1.,BACK)),chart)
+	tilt = _disk_angle(tilt,zoom_now)
+	cam_span = CRUISE_HEIGHT*sqrt(1.+BACK*BACK)*lerpf(.23,1.,chart)/zoom_now
+	var dir := Vector3(sin(yaw)*cos(tilt),sin(tilt),cos(yaw)*cos(tilt))
+	look_at_from_position(dir*cam_span,Vector3.ZERO,Vector3.UP)
+	_sample_sky(Vector3.ZERO,delta,delta<=0.,false)
+
+
+func _disk_angle(tilt: float, zoom: float) -> float:
+	var raised := clampf(1.165+disk_tilt,.98,1.46)
+	return lerpf(tilt,raised,1.-smoothstep(.002,.018,zoom))
+
+
+func _sample_sky(center: Vector3, delta: float, snap: bool, local_only: bool) -> void:
+	lift = 0. if local_only else smoothstep(.0,1.,log(.043/zoom_now)/log(.043/.007))
+	# Map the local system to a point on an outer arm of the disk.
+	var orbit := (global_position-center).normalized()
+	var scale := pow(Game.MIN_ZOOM/zoom_now,1.22)*lerpf(1.24,1.02,smoothstep(.48,1.3,get_viewport().get_visible_rect().size.aspect()))
+	var eye := orbit * scale
+	observer = Vector3(eye.x-.038, .86*eye.y-.510294*eye.z, .510294*eye.y+.86*eye.z+.68)
+	# Slow apparent travel through the field as we leave the system.
+	travel = (center+orbit*2100.*log(1.+cam_span/2100.))/4900.
+	shutter = Vector3.ZERO if snap else ((_last_eye-travel)*(.024/maxf(.001,delta))).limit_length(.07)
+	_last_eye = travel
 
 
 func _aim(ship: Dictionary, zoom: float, delta: float) -> void:
@@ -162,6 +227,8 @@ func _aim(ship: Dictionary, zoom: float, delta: float) -> void:
 	mining_distance = lerpf(mining_distance,extra,k)
 	target += mining_offset
 	reach += mining_distance
+	# Lift the eye over the galactic disk at the outer zoom stops.
+	tilt = _disk_angle(tilt,zoom)
 	var offset := Vector3(sin(angle) * cos(tilt), sin(tilt), cos(angle) * cos(tilt))
 	look_at_from_position(target + offset * reach, target, Vector3.UP)
 

@@ -7,6 +7,7 @@ var cam := Eye.new()
 var director := preload("res://world/fire_control.gd").new()
 var effects := preload("res://world/battle_fx.gd").new()
 var helm_zoom := 0.9
+var return_zoom := .9
 var combat_zoom := 0.9
 var stage: Stage
 var pending_click: Array = []
@@ -38,6 +39,7 @@ func snap() -> void:
 	director.cancel()
 	effects.reset()
 	helm_zoom = Game.zoom
+	return_zoom = Game.zoom if Game.zoom >= .04 else .9
 	combat_zoom = 0.9
 	press_at = Vector2.INF
 	stage = Stage.new()
@@ -144,7 +146,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			cam.orbit(event.relative)
 			get_viewport().set_input_as_handled()
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
-		if not press_dragged and press_at != Vector2.INF and not Game.paused and Game.sim != null and bool(Game.sim.player.alive):
+		if not cam.overview() and not press_dragged and press_at != Vector2.INF and not Game.paused and Game.sim != null and bool(Game.sim.player.alive):
 			pending_click = [cam.pick(event.position, stage.targets), "inspect"]
 			get_viewport().set_input_as_handled()
 		press_at = Vector2.INF
@@ -158,7 +160,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			press_at = event.position
 			press_dragged = false
 			get_viewport().set_input_as_handled()
-		elif event.button_index == MOUSE_BUTTON_RIGHT and not Game.paused and Game.sim != null and bool(Game.sim.player.alive):
+		elif event.button_index == MOUSE_BUTTON_RIGHT and not cam.overview() and not Game.paused and Game.sim != null and bool(Game.sim.player.alive):
 			pending_click = [cam.pick(event.position, stage.targets), "use"]
 			get_viewport().set_input_as_handled()
 	elif event is InputEventKey and event.pressed and not event.echo:
@@ -181,6 +183,18 @@ func queue_verb(verb: String) -> void:
 	pending_click = [at, verb]
 
 
+func toggle_galaxy() -> void:
+	if Game.combat or cam.deck:
+		return
+	if Game.zoom < .01:
+		Game.zoom = return_zoom
+	else:
+		return_zoom = Game.zoom if Game.zoom >= .04 else .9
+		Game.zoom = Game.MIN_ZOOM
+	pending_click.clear()
+	press_at = Vector2.INF
+
+
 func _zoom(direction: float) -> void:
 	if cam.deck:
 		cam.deck_zoom = clampf(cam.deck_zoom * pow(1.15,direction),.6,1.6)
@@ -188,7 +202,7 @@ func _zoom(direction: float) -> void:
 	var z := Game.zoom
 	# Zooming out takes a longer step so the Reach is a few notches away, not a long scroll.
 	if direction > 0.0:
-		z *= 1.16
+		z *= 1.46 if z < .05 else 1.16
 	else:
 		z /= 1.42
 	Game.zoom = clampf(z, 0.28, 1.45) if Game.combat else clampf(z, Game.MIN_ZOOM, Game.MAX_ZOOM)
@@ -231,6 +245,18 @@ func _draw() -> void:
 	if Game.sim == null or stage == null or Game.mode != "sector" or cam.deck:
 		return
 	var sim = Game.sim
+	if cam.overview():
+		if cam.zoom_now >= .01:
+			return
+		# At this scale, the whole system fits under a single sight.
+		var center := cam.unproject_position(Vector3.ZERO)
+		var amber := Color("ffbc7b")
+		draw_arc(center,20.,0.,TAU,64,Color(amber,.46),1.,true)
+		for i in 4:
+			var angle := i*PI*.5
+			draw_arc(center,23.,angle-.21,angle+.21,12,amber,1.8,true)
+		_text(center+Vector2(31,5),"ASHEN REACH",amber)
+		return
 	if Game.combat:
 		_tells(sim)
 		for actor in sim.actors:

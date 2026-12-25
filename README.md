@@ -2,6 +2,12 @@
 
 Third-person 3D spaceflight in Ashen Reach. The online game opens on the landing page, then email and password, then the motherships saved on that account, then **World 1**. Open **Fleet register** from the landing page for annotated three-quarter portraits and overhead views of all eighteen vessel types. Use **Next hull** under Local Traffic to inspect both Vellum cutters and all three Red Keel skiffs.
 
+## Galaxy view
+
+Choose **Galaxy** beside **Full screen** on the title screen to fly over the spiral arms without loading a save. Drag to orbit and use the wheel or zoom buttons to change distance. **Back to menu** returns to the berth.
+
+In flight, press **N**, choose **Options → Galaxy** or zoom out past the sector. The amber marker locates Ashen Reach. Press **N** again or choose **Return to ship**. Flight continues during the overview. Combat and deck cameras retain their own zoom limits. The surrounding galaxy is scenery, and flight distances and destinations remain local to the Reach.
+
 ## Proving range
 
 Choose **Proving range** on the title screen. Select a target, then drag the ship to orbit and the outer dial to change the firing bearing. Zoom with the wheel or the plus and minus buttons. Use **P** to toggle the probe. The preview uses a four-face armor model with three internal hit zones. The first system in the shot path takes the hit. A stopped shot transfers 30% hull damage in a trial.
