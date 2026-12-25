@@ -27,7 +27,8 @@ fi
 VERSION="$("$GODOT" --version 2>/dev/null | head -n1 || true)"
 echo "Using $GODOT ($VERSION)"
 if [[ "$VERSION" != 4.7.* ]]; then
-	echo "Warning: project expects Godot 4.7.x; export templates must match the editor." >&2
+	echo "Use Godot 4.7.x with matching export templates for the deployed client." >&2
+	exit 1
 fi
 
 OUT="${ROOT}/export/web"
@@ -38,6 +39,7 @@ echo "Importing project..."
 
 echo "Exporting Web (nothreads) to $OUT/index.html ..."
 "$GODOT" --headless --path "$ROOT" --export-release "Web" "$OUT/index.html"
+bash tools/check_web_pack.sh "$OUT"
 
 # Jekyll on GitHub Pages would skip underscored files; Godot does not need that processor.
 touch "$OUT/.nojekyll"

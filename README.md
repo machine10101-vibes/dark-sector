@@ -81,6 +81,8 @@ The online host serves the game and the account API together. GitHub Pages can s
 
 The site is a Godot **4.7** HTML5 export with **thread support off**. GitHub Pages cannot send Cross-Origin-Isolation headers, so SharedArrayBuffer / threaded wasm would fail there. The `gh-pages` branch is only the static export (`index.html` at the branch root). Game source stays on `main`.
 
+Before publishing, run `bash tools/check_web_pack.sh web` against the assembled site. For a pack-only refresh, use the exact deployed editor version (currently 4.7.2), update the pack size and cache key in `web/index.html`, and launch the result in a browser.
+
 Export (needs Godot 4.7.x and the matching `web_nothreads_*` export templates):
 
 ```bash
