@@ -6,10 +6,12 @@ Third-person 3D spaceflight in Ashen Reach. The online game opens on the landing
 
 In campaign flight, choose **Compass** at the helm, tap a blank part of the radar or press **M**. The opening view frames the whole playable Ashen Reach. Your ship, stations, planets, moon, star, belts, chart additions, deployed craft, traffic, wrecks and resource sites use the current sector positions. Contacts on the radar still lock targets. Local flight pauses while you browse. Other online pilots can keep playing.
 
-* Drag to orbit through 360°. Right-drag or choose **Pan** to move across the chart. Pinch or use the wheel and **− / +** to zoom. Two fingers also pan.
-* Select a globe, label or index row to center the 3D camera. The **Worlds** tab includes planet profiles, physical radii, landing sites and survey records. Flight chart distances use the game's compressed scale. Probe and surface discoveries fill in the survey log as you play.
-* Choose **Set course** to approach a distant world or **Choose landing site** when in shuttle range. Browsing alone leaves your course and probe progress intact.
-* Browse **Places**, **Fleet** and **Salvage** to find overlapping contacts. Search salvage by name or material. **My ship** centers the flagship. **Overview** or Home restores the complete chart. **Return to ship**, M or Escape closes it.
+* Drag to orbit through 360°. Right-drag or choose **Pan** to move. Pinch, scroll or use **− / +** to zoom. Two fingers also pan. Tap the dial for a north-up view. The scale shows distance at the center of the chart.
+* **Map only** hides the index. **Layers** controls place, fleet and salvage markers, names and orbital paths. **Overview** or Home restores all layers and the opening view. **My ship** centers the flagship.
+* Select a globe, label or index row to inspect it. **Worlds** shows portraits, planetary profiles, physical radii, landing sites and survey progress. Flight distances use the game's compressed scale. Probe and surface discoveries fill in the log as you play.
+* Tap overlapping markers to choose a nearby object. Search **Salvage** by name or material to highlight matches. Use **Prev** and **Next** or the arrow keys to cycle through entries. **Back** or Backspace returns to your previous view and list.
+* **Route** previews the initial heading and the first turn the helm would take around a planet or star. **Close-up** returns to the object. Distances are straight-line estimates. The helm adjusts the course during flight.
+* Use **Set course** to approach a supported planet, city, station, resource site, wreck or beacon. When a planet is within shuttle range, choose **Landing map**. Browsing and previewing leave your course and survey progress intact. **Return to ship**, M or Escape closes the compass.
 
 ## Galaxy view
 

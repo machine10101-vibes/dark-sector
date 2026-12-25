@@ -2,6 +2,8 @@ extends Control
 
 ## The compass borrows the flight stage, never its camera or controls.
 signal picked(entry: Dictionary)
+signal crowded(entries: Array)
+signal touched
 const Eye := preload("res://world/flight_camera.gd")
 const Catalog := preload("res://ui/compass_catalog.gd")
 var eye := Eye.new()
@@ -23,6 +25,79 @@ var labels := []
 var points := []
 var reserved: Array[Rect2] = []
 var dirty := true
+var show_markers := [true, true, true, true]
+var show_names := true
+var show_orbits := true
+var matches := {}
+var filtering := false
+var route := PackedVector3Array()
+var previous_view := {}
+var close_view := {}
+
+
+func _snapshot() -> Dictionary:
+	return {"center": center, "yaw": yaw, "pitch": pitch, "span": span}
+
+
+func _restore(view: Dictionary) -> void:
+	if not view.is_empty():
+		center = view.center
+		yaw = view.yaw
+		pitch = view.pitch
+		span = view.span
+	dirty = true
+
+
+func unfocus() -> void:
+	_restore(previous_view)
+	previous_view = {}
+	selected = {}
+	route.clear()
+
+
+func filter_markers(group: Array, active: bool) -> void:
+	matches.clear()
+	filtering = active
+	if filtering:
+		for entry in group:
+			matches[entry.number] = true
+	queue_redraw()
+
+
+func toggle_route(mark: Dictionary) -> void:
+	if not route.is_empty():
+		route.clear()
+		_restore(close_view)
+		return
+	if selected.is_empty() or mark.is_empty():
+		return
+	close_view = _snapshot()
+	var origin: Vector3 = catalog.ship.point
+	var destination: Vector3 = selected.point
+	var turn := HelmAssist._around(catalog.sim, mark)
+	route.append(origin)
+	if not turn.is_equal_approx(mark.pos):
+		route.append(Eye.world(turn))
+	route.append(destination)
+	center = origin.lerp(destination, .5)
+	var leg := destination - origin
+	yaw = atan2(-leg.z, leg.x)
+	pitch = 1.22
+	var reach := maxf(250., selected.radius + leg.length() * .5)
+	for point in route:
+		reach = maxf(reach, center.distance_to(point))
+	span = reach * 2.7
+	dirty = true
+
+
+func _marked(entry: Dictionary) -> bool:
+	if is_same(entry, selected) or entry.kind == "flagship":
+		return true
+	if not route.is_empty():
+		return entry.tab == 0
+	if filtering and entry.tab == 3:
+		return matches.has(entry.number)
+	return show_markers[entry.tab]
 
 
 func start(index: Catalog, flight_stage) -> void:
@@ -98,7 +173,7 @@ func _loop(lines: ImmediateMesh, pos: Vector2, radius: float, color: Color, dash
 
 
 func reset() -> void:
-	selected = {}
+	unfocus()
 	center = Vector3.ZERO
 	yaw = 0.
 	pitch = 1.04
@@ -107,6 +182,9 @@ func reset() -> void:
 
 
 func focus(entry: Dictionary) -> void:
+	if selected.is_empty():
+		previous_view = _snapshot()
+	route.clear()
 	selected = entry
 	center = entry.point
 	var sun := -center.normalized()
@@ -146,7 +224,7 @@ func _refresh() -> void:
 	eye.far = maxf(280000., distance + catalog.extent * 5.)
 	eye.observer = center
 	eye.travel = eye.global_position / 4900.
-	guides.visible = span > 450. and (selected.is_empty() or selected.tab != 0 or span > selected.radius * 7.)
+	guides.visible = show_orbits and span > 450. and (selected.is_empty() or selected.tab != 0 or span > selected.radius * 7.)
 	stage.sync(catalog.sim, eye)
 	queue_redraw()
 
@@ -175,6 +253,7 @@ func _pan(delta: Vector2) -> void:
 
 func _pointer(id: int, at: Vector2, down: bool) -> void:
 	if down:
+		touched.emit()
 		pointers[id] = at
 		moved = pointers.size() > 1 or id == -2
 		press = at
@@ -238,25 +317,77 @@ func _notification(what: int) -> void:
 
 
 func _pick(at: Vector2) -> void:
+	if at.distance_to(Vector2(size.x - 43. * unit, 43. * unit)) < 32. * unit:
+		yaw = 0.
+		pitch = PI / 2.
+		dirty = true
+		return
 	for label in labels:
 		if label.rect.has_point(at):
 			picked.emit(label.entry)
 			return
-	var best := INF
-	var hit := {}
+	var hits := []
 	for item in points:
 		var gap: float = item.at.distance_to(at)
-		if gap > maxf(item.radius, 14. * unit):
+		if gap > maxf(item.radius, 15. * unit):
 			continue
-		# Tiny debris near a planet must not steal taps on the disc.
-		var score := gap / maxf(item.radius, 4. * unit)
-		if item.entry.tab == 0 and gap <= item.radius:
-			score -= 1.
-		if score < best:
-			hit = item.entry
-			best = score
-	if not hit.is_empty():
-		picked.emit(hit)
+		# Large discs and labels should still be one-tap destinations.
+		var direct: bool = gap <= item.radius and (item.entry.tab == 0 or item.radius >= 12. * unit)
+		var score := gap / maxf(item.radius, 4. * unit) if direct else gap / unit
+		hits.append({"entry": item.entry, "score": score - 100. if direct else score})
+	if hits.is_empty():
+		return
+	hits.sort_custom(func(a, b): return a.score < b.score)
+	if hits.size() == 1 or hits[0].score < 0.:
+		picked.emit(hits[0].entry)
+		return
+	# Keep all overlapping contacts accessible, including the smallest deposits.
+	crowded.emit(hits.map(func(hit): return hit.entry))
+
+
+func _draw_route() -> void:
+	for i in range(1, route.size()):
+		var a := route[i-1]
+		var b := route[i]
+		if eye.is_position_behind(a) or eye.is_position_behind(b):
+			continue
+		var start := eye.unproject_position(a) - global_position
+		var end := eye.unproject_position(b) - global_position
+		draw_line(start, end, Color("001424dc"), 5. * unit, true)
+		draw_dashed_line(start, end, Catalog.JADE, 2. * unit, 8. * unit)
+		if i < route.size() - 1:
+			draw_circle(end, 4. * unit, Catalog.GOLD)
+		if start.distance_to(end) > 45. * unit:
+			var tip := start.lerp(end, .46)
+			var v := start.direction_to(end) * 7. * unit
+			draw_polyline([tip-v+v.orthogonal(), tip, tip-v-v.orthogonal()], Catalog.JADE, 2. * unit, true)
+
+
+func _instruments() -> void:
+	# Scale at the camera pivot, measured across the chart in screen space.
+	var per_pixel := -eye.to_local(center).z / _focal()
+	if per_pixel <= 0. or not is_finite(per_pixel):
+		return
+	var limit := 104. * unit * per_pixel
+	var base := pow(10., floor(log(maxf(.001, limit)) / log(10.)))
+	var metres: float = base * (5. if limit >= 5. * base else 2. if limit >= 2. * base else 1.)
+	var start := Vector2(18. * unit, size.y - 17. * unit)
+	var end := start + Vector2.RIGHT * metres / per_pixel
+	var tick := Vector2.UP * 5. * unit
+	draw_rect(Rect2(start - Vector2(8., 28.) * unit, Vector2(maxf(end.x - start.x, 62. * unit) + 16. * unit, 38. * unit)), Color("03101ecc"))
+	draw_polyline([start+tick, start, end, end+tick], Catalog.CYAN, 1.6 * unit, true)
+	draw_string(ThemeKit.CONSOLE, start + tick * 1.9, "%d m" % roundi(metres), HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(15 * unit), Color.WHITE)
+	var hub := Vector2(size.x - 43. * unit, 43. * unit)
+	var needle := Vector2.from_angle(yaw - PI * .5)
+	var side := needle.orthogonal()
+	draw_circle(hub, 31. * unit, Color("03101ee6"))
+	draw_circle(hub, 30. * unit, Color("46869a"), false, 1.3 * unit, true)
+	for i in 24:
+		var axis := needle.rotated(i * TAU / 24.)
+		draw_line(hub + axis * (24. if i % 6 == 0 else 27.) * unit, hub + axis * 30. * unit, Catalog.CYAN, unit, true)
+	for sign_value in [-1., 1.]:
+		draw_colored_polygon([hub + needle * 19. * unit * sign_value, hub + side * 5. * unit, hub - side * 5. * unit], Catalog.GOLD if sign_value > 0 else Color("578496"))
+	draw_circle(hub, 2.4 * unit, Color.WHITE)
 
 
 func _draw() -> void:
@@ -267,8 +398,12 @@ func _draw() -> void:
 	reserved.clear()
 	var bounds := Rect2(Vector2.ZERO, size)
 	var focal := _focal()
+	reserved.append(Rect2(size.x - 78.*unit, 0, 78.*unit, 78.*unit))
+	reserved.append(Rect2(0, size.y - 50.*unit, 135.*unit, 50.*unit))
 	var inverse := eye.global_transform.affine_inverse()
 	for entry in catalog.entries:
+		if not _marked(entry):
+			continue
 		var local: Vector3 = inverse * entry.point
 		if local.z >= -eye.near:
 			continue
@@ -282,6 +417,7 @@ func _draw() -> void:
 		if body or entry.kind in ["flagship", "station", "city"]:
 			var reach := maxf(radius, 7. * unit)
 			reserved.append(Rect2(at - Vector2.ONE * reach, Vector2.ONE * 2. * reach))
+	_draw_route()
 	# Plot the symbols first. Text goes on last, clear of the actual globes.
 	var candidates := []
 	for item in points:
@@ -292,10 +428,13 @@ func _draw() -> void:
 		var pixel_radius: float = item.pixels
 		var active := is_same(entry, selected)
 		var tint: Color = entry.tint
+		var highlighted := filtering and matches.has(entry.number)
 		if entry.kind in ["node", "asteroid"]:
+			if highlighted and not active:
+				draw_circle(at, maxf(3.5 * unit, radius + unit), Catalog.GOLD, false, 1.5 * unit, true)
 			if pixel_radius < 3. * unit:
 				draw_circle(at, clampf(pixel_radius, .95 * unit, 2. * unit), Color(tint, .74))
-			if not active:
+			if not active and not (highlighted and matches.size() < 15):
 				continue
 		elif (not body and pixel_radius < 14. * unit) or (entry.tab == 1 and entry.kind not in ["city", "station"]):
 			_symbol(at, entry, tint)
@@ -303,20 +442,29 @@ func _draw() -> void:
 			var r := maxf(radius + 4. * unit, 9. * unit)
 			for i in 4:
 				draw_arc(at, r, i * PI/2. + .42, i * PI/2. + 1.15, 18, Color(tint, .84), 1.6 * unit, true)
-		if active or (entry.kind != "moon" and entry.tab <= 1) or entry.kind == "flagship" or span < 8500.:
-			if not active and not body and span > 8500. and minf(size.x, size.y) < 360. * unit:
+		if not show_names:
+			continue
+		if not route.is_empty() and not (active or entry.kind == "flagship"):
+			continue
+		if active or (highlighted and matches.size() < 15) or (entry.kind != "moon" and entry.tab <= 1) or entry.kind == "flagship" or span < 8500.:
+			if not active and not body and route.is_empty() and span > 8500. and minf(size.x, size.y) < 360. * unit:
 				continue
-			if selected.is_empty() or active or span > 8000. or entry.tab == 0:
+			if selected.is_empty() or active or not route.is_empty() or span > 8000. or entry.tab == 0:
 				candidates.append(item)
 	for item in candidates:
 		_label(item.entry, item.at, item.radius, bounds)
+	_instruments()
 	draw_rect(bounds, Color("31526b"), false, 1.5)
 
 
 func _symbol(at: Vector2, entry: Dictionary, tint: Color) -> void:
 	var r := (6. if entry.tab == 1 else 4.) * unit
 	if entry.tab == 2:
-		var dir := Vector2.from_angle(float(entry.source.get("rot", 0.)) + yaw)
+		var ahead := Eye.world(Vector2.from_angle(float(entry.source.get("rot", 0.))))
+		var projected: Vector3 = eye.global_basis.inverse() * ahead
+		var dir := Vector2(projected.x, -projected.y).normalized()
+		if dir.is_zero_approx():
+			dir = Vector2.UP
 		draw_colored_polygon([at + dir * r * 1.6, at - dir * r + dir.orthogonal() * r, at - dir * r - dir.orthogonal() * r], tint)
 	else:
 		var x := Vector2.RIGHT * r

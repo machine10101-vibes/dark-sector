@@ -754,7 +754,20 @@ func _open_compass() -> void:
 		_close_compass()
 		get_parent().approach_planet(id)
 	)
+	compass.navigate.connect(_compass_course)
 	compass.open(Game.sim, sector.stage)
+
+
+func _compass_course(mark: Dictionary) -> void:
+	# Only an explicit course command may change the helm or targeting.
+	if compass == null or mark.is_empty() or Game.sim == null:
+		return
+	var sim := Game.sim
+	if sim.hail_open or sim.gather.active or not sim.player.alive or sim.player.get("hurt_cd", 0.) > 0.:
+		return
+	_close_compass()
+	sim.focus = mark
+	HelmAssist.set_course(sim)
 
 
 func _close_compass() -> void:

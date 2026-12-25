@@ -81,7 +81,7 @@ func _hull_radius(unit: Dictionary) -> float:
 func _add(tab: int, kind: String, source: Dictionary, pos: Vector2, radius: float, tint: Color, height := 0.) -> Dictionary:
 	var point := Vector3(pos.x, height, pos.y)
 	var entry := {
-		"tab": tab, "kind": kind, "title": str(source.get("name", kind.capitalize())),
+		"number": entries.size(), "tab": tab, "kind": kind, "title": str(source.get("name", kind.capitalize())),
 		"point": point, "radius": radius, "tint": tint, "source": source,
 		"distance": pos.distance_to(sim.player.pos),
 	}
@@ -110,7 +110,7 @@ func category(entry: Dictionary) -> String:
 func facts(entry: Dictionary) -> Array:
 	var data: Dictionary = entry.source
 	var pos := Vector2(entry.point.x, entry.point.z)
-	var rows := [["Position", "X  %d     Z  %d    /    %d m from ship" % [pos.x, pos.y, entry.distance]]]
+	var rows := [["Position", "X  %d     Z  %d    /    %d m from ship" % [roundi(pos.x), roundi(pos.y), roundi(entry.distance)]]]
 	match entry.kind:
 		"planet":
 			var features := PackedStringArray()
@@ -174,3 +174,30 @@ func facts(entry: Dictionary) -> Array:
 			rows.append(["Radius", "%d m" % entry.radius])
 	rows.append(["Local space", sim.zone_label(sim.zone_at(pos))])
 	return rows
+
+
+# Use the same kinds and IDs as SectorSim.point_at. Transient effects and
+# unmineable scenery have no matching helm destination.
+func destination(entry: Dictionary) -> Dictionary:
+	var kind: String = entry.kind
+	var data: Dictionary = entry.source
+	if kind not in ["planet", "city", "station", "node", "wreck", "beacon"]:
+		return {}
+	var mark := {
+		"kind": "latch" if kind == "station" else kind,
+		"id": str(data.get("id", "beacon")), "name": entry.title,
+		"pos": Vector2(entry.point.x, entry.point.z), "radius": entry.radius,
+	}
+	if kind == "beacon":
+		mark.radius = 0.
+		return mark
+	return sim._live_mark(mark)
+
+
+func survey_count(entry: Dictionary) -> int:
+	var known := 0
+	var layers: Dictionary = sim.scans.get(entry.source.id, {}).get("layers", {})
+	for key in entry.source.layers:
+		if layers.get(key, {}).get("known", false):
+			known += 1
+	return known

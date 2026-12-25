@@ -87,6 +87,33 @@ func _run() -> void:
 		atlas._overview()
 		await process_frame
 		await process_frame
+	# At ship scale the Latch and the flagship overlap. Resolve the group
+	# without locking or starting a course.
+	var home: Vector2 = map.eye.unproject_position(catalog.ship.point)
+	click(home, ScreenKit.wants_touch())
+	check(atlas.cluster.has(catalog.ship) and atlas.cluster.size() >= 2, "Overlapping contact picker")
+	var nearby: Array = atlas.cluster
+	atlas._inspect(catalog.ship)
+	key(KEY_BACKSPACE)
+	check(is_same(atlas.cluster, nearby), "Back lost the nearby contacts")
+	atlas._clear_crowd()
+	atlas.switches[2].button_pressed = false
+	atlas.switches[4].button_pressed = false
+	await process_frame
+	await process_frame
+	check(map.points.all(func(point): return point.entry.tab != 3), "Hidden resources still pickable")
+	check(not map.guides.visible, "Orbit switch did not update")
+	atlas._overview()
+	atlas.expand.pressed.emit()
+	await process_frame
+	await process_frame
+	check(not atlas.ledger.visible and map.size.x == atlas.size.x, "Map only layout")
+	click(map.global_position + Vector2(map.size.x - 43. * map.unit, 43. * map.unit))
+	check(is_equal_approx(map.pitch, PI / 2.) and map.yaw == 0., "North-up reset")
+	atlas.expand.pressed.emit()
+	atlas._overview()
+	await process_frame
+	await process_frame
 	var basis: Basis = map.eye.global_basis
 	map._pointer(0, Vector2(100, 150), true)
 	map._drag(0, Vector2(185, 200))
@@ -99,12 +126,30 @@ func _run() -> void:
 	map._pointer(1, Vector2(400, 200), false)
 	map._pointer(0, Vector2(185, 200), false)
 	check(map.selected.is_empty(), "Drag selected a target")
+	var view: Dictionary = map._snapshot()
+	atlas._inspect(catalog.groups[0].front())
+	key(KEY_RIGHT)
+	check(map.selected.title == "Mire", "Next object")
+	var close_up: Dictionary = map._snapshot()
+	atlas.preview.pressed.emit()
+	await process_frame
+	await process_frame
+	check(map.route.size() >= 2 and sim.helm.course.is_empty(), "Preview changed flight")
+	for point in map.route:
+		check(map.get_global_rect().has_point(map.eye.unproject_position(point)), "Route outside map")
+	atlas.preview.pressed.emit()
+	check(map._snapshot() == close_up, "Route did not return to close-up")
+	key(KEY_BACKSPACE)
+	check(map._snapshot() == view, "Index did not restore pan, zoom and orbit")
 	atlas._browse(3)
 	atlas.search.text = "The Slat"
 	atlas.search.text_changed.emit(atlas.search.text)
 	check(atlas._group().size() == sim.asteroids.size(), "Belt search")
+	check(map.filtering and map.matches.size() == sim.asteroids.size(), "Search highlights")
 	atlas._inspect(atlas._group().back())
 	check(map.selected.kind == "asteroid" and atlas.page > 0, "Filtered index pages")
+	key(KEY_BACKSPACE)
+	check(atlas.search.text == "The Slat" and map.filtering and atlas.page == 0, "Filtered index restoration")
 	atlas._overview()
 	check(atlas.tab == 0 and atlas.search.text.is_empty(), "Search did not reset")
 	atlas._inspect(catalog.ship)
@@ -122,12 +167,19 @@ func _run() -> void:
 	check(hud.compass != null and hud.compass.chart.selected.is_empty(), "Keyboard reopen")
 	if hud.compass != null:
 		atlas = hud.compass
+		var node: Dictionary = atlas.catalog.groups[3].filter(func(e): return e.kind == "node" and e.distance > 2000.).front()
+		atlas._inspect(node)
+		atlas.action.pressed.emit()
+		check(hud.compass == null and sim.helm.course.get("id") == node.source.id, "Resource course handoff")
+		sim.helm.course = {}
+		hud._open_compass()
+		atlas = hud.compass
 		var mire: Dictionary = atlas.catalog.groups[0].filter(func(e): return e.title == "Mire").front()
 		atlas._inspect(mire)
 		await process_frame
 		await process_frame
 		check(sim.helm.course.is_empty(), "Inspecting a planet started navigation")
-		atlas.rows.get_child(3).pressed.emit()
+		atlas.action.pressed.emit()
 		check(hud.compass == null and sim.helm.course.get("id") == "mire", "Planet course handoff")
 		sim.helm.course = {}
 		sim.player.pos = sim.planet("cinder").pos + Vector2(1500,0)
@@ -135,7 +187,7 @@ func _run() -> void:
 		hud._open_compass()
 		atlas = hud.compass
 		atlas._inspect(atlas.catalog.groups[0].front())
-		atlas.rows.get_child(3).pressed.emit()
+		atlas.action.pressed.emit()
 		check(game.mode == "surface" and main.expedition != null and hud.compass == null, "Landing map handoff")
 		if main.expedition != null:
 			main._leave_surface()
