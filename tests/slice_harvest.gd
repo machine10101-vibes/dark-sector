@@ -21,6 +21,8 @@ func _init() -> void:
 	_fabricate()
 	_roundtrip()
 	_industry()
+	_ore_order()
+	_boss_plans()
 	_clutter()
 	_spindle()
 	if fails == 0:
@@ -579,3 +581,97 @@ func _first(sim: SectorSim, mat_id: String, kind: String) -> Dictionary:
 		if str(node.kind) == kind and str(node.material) == mat_id and int(node.loads.get(mat_id, 0)) > 0:
 			return node
 	return {}
+
+
+func _ore_order() -> void:
+	var sim := make("kestrel")
+	var fighter := PlasmaHarvest._craft_recipe(sim,"fighter")
+	sim.player.cargo = {"alloy_billet": 1, "copper": 2, "gold": 1}
+	var quote := PlasmaHarvest.plan(sim, fighter)
+	check(quote.need == {"iron": 2, "aluminum": 1} and quote.seconds == 23.5, "partial stock reduces pour time and ore")
+	var before: Dictionary = sim.player.cargo.duplicate()
+	check(PlasmaHarvest.start_craft(sim,"fighter") == "cost" and sim.player.cargo == before, "failed order charges nothing")
+	var first: Dictionary = sim.nodes[0]
+	var second: Dictionary = sim.nodes[1]
+	sim.nodes = [first,second]
+	first.pos = sim.player.pos + Vector2(130,0)
+	second.pos = sim.player.pos + Vector2(250,0)
+	first.material = "gold"
+	first.loads = {"gold":2, "iron":1}
+	second.loads = {"iron":4,"aluminum":2}
+	check(PlasmaHarvest.source(sim,fighter) == "ok", "source starts in range")
+	for i in 4:
+		PlasmaHarvest.step(sim,4.)
+	check(first.loads.gold == 2 and first.loads.iron == 0 and second.loads == {"iron":3,"aluminum":1}, "cuts only requested ore and switches seams")
+	check(not sim.gather.active and PlasmaHarvest.plan(sim,fighter).need.is_empty(), "cutter stops at the exact bill")
+	check(PlasmaHarvest.start_craft(sim,"fighter") == "" and sim.player.cargo.is_empty(), "reserved ore and stock enter one job")
+	check(PlasmaHarvest.start_craft(sim,"fighter") == "busy", "second order cannot race a reserved job")
+	PlasmaHarvest.step(sim,6.)
+	check(sim.commission("anvil") and not sim.works.active, "reservation stays behind with the paying ship")
+	var copy := SectorSim.new(defs)
+	copy.from_dict(JSON.parse_string(JSON.stringify(sim.to_dict())))
+	check(copy.adopt("kestrel") and copy.works.active, "reactivating the paying ship resumes the job")
+	var total := copy.craft.size()
+	PlasmaHarvest.step(copy,17.)
+	check(copy.craft.size() == total and copy.works.active, "reload preserves remaining build time")
+	PlasmaHarvest.step(copy,.6)
+	PlasmaHarvest.step(copy,50.)
+	check(copy.craft.size() == total+1 and copy.player.cargo.is_empty(), "one fighter is delivered, no duplicated materials")
+	var far := make()
+	far.nodes = [second]
+	second.pos = far.player.pos + Vector2(600,0)
+	check(PlasmaHarvest.source(far,fighter) == "marked" and not far.gather.active, "deposit out of range only gets marked")
+	far.player.cargo = {"gold":Fit.stats(defs,far.player).cargo_cap}
+	check(PlasmaHarvest.source(far,fighter) == "full", "guided cutting respects cargo limits")
+
+
+func _boss_plans() -> void:
+	var sim := make("kestrel")
+	var stock := {"iron":8, "aluminum":4, "copper":4, "gold":3, "wreck_plate":4}
+	sim.player.cargo = stock.duplicate()
+	check(PlasmaHarvest.fabricate(sim,"ember_relic") == "locked" and PlasmaHarvest.start_craft(sim,"ember_wing") == "locked", "rare plans require discovery")
+	check(sim.player.cargo == stock, "locked plans reserve nothing")
+	var raider: Dictionary = sim.actors.filter(func(a): return a.agent_id == "agent:red_keel:0")[0]
+	var cutter: Dictionary = sim.actors.filter(func(a): return a.agent_id == "agent:vellum_compact:0")[0]
+	var reaver := Raiders.spawn(sim,"reaver","Old Grudge",sim.nest_pos,true)
+	var brood := Raiders.spawn(sim,"brood","Mother Rust",sim.nest_pos,true)
+	var sources := {"ember":raider, "prism":cutter, "grudge":reaver, "rust":brood}
+	sim.arena = true
+	PlasmaHarvest.recover_print(sim,brood)
+	sim.arena = false
+	raider.ai.duel = true
+	PlasmaHarvest.recover_print(sim,raider)
+	raider.ai.erase("duel")
+	check(sim.discovery.is_empty(),"practice fights never unlock campaign gear")
+	for key in sources:
+		sim.damage_unit(sources[key],9999.,sim.player.agent_id)
+		check(sim.discovery.get("key") == key,"rare print from " + key)
+		sim.discovery = {}
+		PlasmaHarvest.recover_print(sim,sources[key])
+		check(sim.discovery.is_empty(), "no repeat unlock for " + key)
+	var doc: Dictionary = JSON.parse_string(JSON.stringify(sim.to_dict()))
+	for key in sources:
+		var copy := SectorSim.new(defs)
+		copy.from_dict(doc)
+		check(PlasmaHarvest.fabricate(copy,key+"_relic") == "", "restored plan opens " + key)
+		PlasmaHarvest.step(copy,80.)
+		check(copy.player.modules.has(key+"_relic"),"rare fitting completed " + key)
+		copy.player.cargo = stock.duplicate()
+		check(PlasmaHarvest.start_craft(copy,key+"_wing") == "", "elite hull from " + key)
+		PlasmaHarvest.step(copy,90.)
+		var boat: Dictionary = copy.craft.back()
+		check(boat.get("blueprint") == key+"_wing" and boat.max_hp == defs.craft[boat.def_id].hp+12, "upgraded craft delivered " + key)
+		if key == "ember":
+			check(Fit.stats(defs,copy.player).gun.damage == defs.ships.kestrel.gun.damage+12, "Ember Coil modifies real damage")
+			check(CraftOrders.launch(copy,"fighter",boat.uid) == "" and boat.state != "docked" and boat.gun.damage == 8,"launch selected elite fighter")
+			boat.state = "lost"
+			copy.player.cargo = stock.duplicate()
+			var size_before := copy.craft.size()
+			check(PlasmaHarvest.start_craft(copy,"ember_wing") == "", "lost elite can be rebuilt")
+			PlasmaHarvest.step(copy,90.)
+			check(copy.craft.size() == size_before and boat.state == "docked" and boat.gun.damage == 8, "rebuild preserves identity without stacking perks")
+	doc.quest_flags.erase("foundry_log")
+	doc.quest_flags.erase("print_grudge")
+	var legacy := SectorSim.new(defs)
+	legacy.from_dict(doc)
+	check(legacy.quest_flags.get("print_grudge",false), "older saves recover the boss plan from a wreck")

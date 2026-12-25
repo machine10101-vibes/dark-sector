@@ -10,13 +10,17 @@ static func word(value: float) -> String:
 	return "wanted"
 
 
+static func pardon_cost(heat: float) -> int:
+	return int(ceil(heat)) * 3 if heat > .5 else 0
+
+
 static func pardon(sim, faction_id: String) -> String:
 	if sim.zone_at(sim.player.pos) != "pocket":
 		return "A pardon is written inside Hollow Latch."
 	var heat := float(sim.heat.get(faction_id, 0.0))
 	if heat <= 0.5:
 		return "That slate is already clean."
-	var cost := int(ceil(heat)) * 3
+	var cost := pardon_cost(heat)
 	if int(sim.player.get("scrip", 0)) < cost:
 		return "A pardon for %.0f heat wants %d scrip." % [heat, cost]
 	sim.player.scrip = int(sim.player.scrip) - cost
@@ -35,6 +39,8 @@ static func lines(sim, defs: Dictionary) -> Array:
 		var cool := _cool_rate(faction_id, zone)
 		var until := heat / cool if cool > 0.01 and heat > 0.5 else 0.0
 		out.append({
+			"id": faction_id,
+			"cost": pardon_cost(heat),
 			"name": faction.name,
 			"kind": faction.kind,
 			"temper": faction.temper,

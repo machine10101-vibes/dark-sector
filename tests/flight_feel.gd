@@ -85,6 +85,20 @@ func _lead() -> void:
 	var lead: Vector2 = solved.lead
 	check(float(solved.lead_m) > 20.0, "a moving hull gets a lead")
 	check(lead.y > foe.pos.y + 10.0, "the lead sits ahead of the skiff")
+	sim.player.vel = foe.vel
+	check(sim.solution().lead.is_equal_approx(foe.pos), "no drift correction with matched velocity")
+	sim.player.vel = Vector2(-65, -81)
+	var gun: Dictionary = Fit.stats(defs, sim.player).gun
+	var time := HelmAssist.intercept_time(foe.pos - sim.player.pos, foe.vel - sim.player.vel, sim.player.get("muzzle", 28.), gun)
+	var point: Vector2 = sim.solution().lead
+	sim.try_fire(sim.player, gun, sim.player.pos.direction_to(point))
+	var shot: Dictionary = sim.projectiles.back()
+	var miss: float = (shot.pos + shot.vel * time).distance_to(foe.pos + foe.vel * time)
+	check(is_finite(time) and miss < .05, "predicted shot accounts for muzzle and inherited velocity")
+	var slow := {"speed": 100., "ttl": 1.}
+	check(is_inf(HelmAssist.intercept_time(Vector2(80, 0), Vector2(100, 0), 20, slow)), "no false lead when receding at shot speed")
+	check(is_equal_approx(HelmAssist.intercept_time(Vector2(80, 0), Vector2(-100, 0), 20, slow), .3), "closing at shot speed handles linear case")
+	check(is_inf(HelmAssist.intercept_time(Vector2(150, 0), Vector2.ZERO, 20, slow)), "sight rejects expired shot")
 
 
 func _weapons() -> void:

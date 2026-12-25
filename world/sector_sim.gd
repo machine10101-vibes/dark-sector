@@ -30,6 +30,8 @@ var wrecks: Array = []
 var nodes: Array = []
 var belt_marks: Array = []
 var gather: Dictionary = {}
+var discovery := {}
+var sourcing := {}
 var works: Dictionary = {}
 var beacon: Dictionary = {}
 var aim := Vector2.ZERO
@@ -77,6 +79,8 @@ func new_game(class_id: String) -> void:
 	scans = {}
 	wrecks = []
 	gather = PlasmaHarvest.fresh_gather()
+	discovery = {}
+	sourcing = {}
 	works = PlasmaHarvest.fresh_works()
 	beacon = {}
 	aim = Vector2.ZERO
@@ -352,6 +356,7 @@ func interact(pos: Vector2, verb: String) -> void:
 		if bool(gather.get("active", false)):
 			gather.active = false
 			gather.target = ""
+			sourcing = {}
 			say("Plasma gatherer stowed.")
 		return
 	focus = hit
@@ -553,6 +558,7 @@ func _live_mark(mark: Dictionary) -> Dictionary:
 				next.max_hp = int(actor.max_hp)
 				next.screen = float(actor.get("screen", 0.0))
 				next.max_screen = float(actor.get("max_screen", 0.0))
+				next.ion = float(actor.get("ion", 0.0))
 				next.vel = actor.vel
 				next.radius = float(actor_stats.hit_radius)
 				found = true
@@ -828,6 +834,7 @@ func lock_actor(id: String) -> void:
 			"screen": float(actor.get("screen", 0.0)),
 			"max_screen": float(actor.get("max_screen", 0.0)),
 			"vel": actor.vel,
+			"ion": float(actor.get("ion", 0.0)),
 		}
 		say(_inspect_line(focus))
 		return
@@ -843,19 +850,14 @@ func solution() -> Dictionary:
 	var bearing := 0.0
 	if dist > 1.0:
 		bearing = wrapf((there - player.pos).angle() - float(player.rot), -PI, PI)
-	var closing := 0.0
-	if dist > 1.0:
-		closing = -float(player.vel.dot((there - player.pos) / dist))
+	var relative: Vector2 = focus.get("vel", Vector2.ZERO) - player.vel
+	var closing := -relative.dot(player.pos.direction_to(there))
 	var lead := there
-	var lead_m := 0.0
-	if str(focus.get("kind", "")) == "actor" and float(gun.speed) > 1.0:
-		var travel: Vector2 = focus.get("vel", Vector2.ZERO)
-		if travel.length() > 8.0:
-			var flight := clampf(dist / float(gun.speed), 0.0, float(gun.get("ttl", 1.1)))
-			lead = there + travel * flight
-			flight = clampf(player.pos.distance_to(lead) / float(gun.speed), 0.0, float(gun.get("ttl", 1.1)))
-			lead = there + travel * flight
-			lead_m = lead.distance_to(there)
+	if str(focus.get("kind", "")) == "actor":
+		var aim_point := HelmAssist.lead_point(player, focus, gun)
+		if aim_point.is_finite():
+			lead = aim_point
+	var lead_m := lead.distance_to(there)
 	var reach := float(gun.range)
 	var hp := int(focus.get("hp", 0))
 	var max_hp := int(focus.get("max_hp", hp))
@@ -920,7 +922,7 @@ static func gun_style(unit: Dictionary) -> String:
 	var modules: Array = Fit.live_modules(unit)
 	if modules.has("shard_lance"):
 		return "lance"
-	if modules.has("coil_cannon"):
+	if modules.has("coil_cannon") or modules.has("ember_relic"):
 		return "coil"
 	if modules.has("gun_sponson"):
 		return "sponson"
@@ -1095,6 +1097,7 @@ func _note_blast(unit: Dictionary, scale: float = 1.0, style: String = "pulse") 
 		"age": 0.0,
 		"life": (3.1 if boss else 2.55) if scale == 1.0 else 1.2 * scale,
 		"power": float(unit.get("max_hp", 40.0)) * scale,
+		"altitude": float(unit.get("altitude", 0.0)),
 		"boss": boss,
 		"team": str(unit.get("team", "")),
 		"style": style,
@@ -1131,11 +1134,29 @@ func stash() -> void:
 	active_berth = class_id
 
 
+# The reservation belongs to the ship that paid for it. Stow its clock
+# with the inactive berth and resume it only when that keel launches.
+func _change_yard(next: Dictionary) -> void:
+	if active_berth == next.class_id:
+		return
+	for berth in berths:
+		if berth.class_id == active_berth:
+			if works.get("active", false):
+				berth.ship.bay_job = PlasmaHarvest.works_out(self)
+			else:
+				berth.ship.erase("bay_job")
+	works = PlasmaHarvest.works_in(next.get("bay_job", {}))
+	next.erase("bay_job")
+	gather = PlasmaHarvest.fresh_gather()
+	sourcing = {}
+
+
 func adopt(class_id: String) -> bool:
 	stash()
 	for row in berths:
 		if str(row.class_id) != class_id:
 			continue
+		_change_yard(row.ship)
 		player = (row.ship as Dictionary).duplicate(true)
 		if active_berth != class_id:
 			salvo.shield = 0.0
@@ -1160,6 +1181,7 @@ func commission(class_id: String) -> bool:
 	fresh.slots = hull.slots.duplicate()
 	fresh.crew = hull.crew.duplicate(true)
 	_ensure_fab_slots(fresh)
+	_change_yard(fresh)
 	player = fresh
 	salvo.shield = 0.0
 	salvo.boost = 0.0
@@ -1206,7 +1228,7 @@ func to_dict() -> Dictionary:
 		"heat": heat.duplicate(true),
 		"memory": memory.duplicate(true),
 		"heat_log": heat_log.duplicate(true),
-		"quest_flags": quest_flags.duplicate(true),
+		"quest_flags": quest_flags.merged({"foundry_log": true}),
 		"market": market.duplicate(true),
 		"market_clock": market_clock,
 		"claim": claim.duplicate(true),
@@ -1288,6 +1310,13 @@ func from_dict(data: Dictionary) -> void:
 	hold_npc = false
 	gather = PlasmaHarvest.fresh_gather()
 	works = PlasmaHarvest.works_in(data.get("works", {}))
+	discovery = {}
+	sourcing = {}
+	# Older campaigns may already have cleared a non-respawning flagship.
+	if not quest_flags.has("foundry_log"):
+		for wreck in wrecks:
+			PlasmaHarvest.recover_print(self, wreck, false)
+		quest_flags.foundry_log = true
 	beacon = _beacon_in(data.get("beacon", {}))
 	aim = Vector2.ZERO
 	aim_id = ""
@@ -1735,6 +1764,8 @@ func _kill(unit: Dictionary, attacker: String, style: String = "pulse") -> void:
 		"name": unit.name,
 	}
 	wrecks.append(wreck)
+	if attacker == str(player.agent_id):
+		PlasmaHarvest.recover_print(self, unit)
 	PlasmaHarvest.spawn_battle_debris(self, unit)
 	sfx("destroyed")
 	if str(unit.team) == "red_keel":

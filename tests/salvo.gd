@@ -10,8 +10,10 @@ func _init() -> void:
 	_patterns()
 	_impacts()
 	_beam_and_guns()
+	_arc_path()
 	_rules()
 	_defense()
+	_perfect()
 	_incoming()
 	_duel()
 	_sweep()
@@ -105,6 +107,37 @@ func _impacts() -> void:
 	check(copy.salvo.active.is_empty() and copy.salvo.remaining.broadside == 0, "old logs clear stale combat state")
 
 
+func _arc_path() -> void:
+	var sim := make()
+	var ship: Dictionary = sim.actors.front()
+	var start: Vector2 = sim.player.pos
+	var target := start + Vector2(410, 0)
+	ship.pos = start + Vector2(250, 0)
+	ship.hp = 150
+	ship.max_hp = 150
+	sim.actors = [ship]
+	var rounds := []
+	for offset in [Vector2(100, 4), Vector2(170, -8), Vector2(335, 0), Vector2(-5, 0), Vector2(60, 20), Vector2(60, 0), Vector2(70, 0)]:
+		var missile := sim.salvo.launch_seeker(sim, ship, sim.player.id, {})
+		missile.pos = start + offset
+		rounds.append(missile)
+	rounds[5].team = sim.player.team
+	rounds[6].team = "pilot"
+	var sight := sim.salvo.arc_path(sim, start, target, sim.player.team, true)
+	check(sight.hit == ship and sight.end.x < ship.pos.x and sight.swept.size() == 2, "Arc sight stops at the first hull and finds two threats")
+	check(not rounds[0].has("dead") and sim.salvo.active.is_empty(), "preview does not mutate the fight")
+	var cmd := {"attack":"arc", "target":target, "charge":Salvo.ION_CHARGE - .01}
+	sim.salvo.attack(sim, cmd, {})
+	check(not rounds[0].has("dead"), "tap cannot cut down missiles")
+	sim.salvo.cool(4.)
+	cmd.charge = Salvo.ION_CHARGE
+	sim.salvo.attack(sim, cmd, {})
+	check(sim.salvo.active.back().target.is_equal_approx(sight.end), "Arc discharge and sight agree")
+	for i in rounds.size():
+		check(rounds[i].get("dead", false) == (i < 2), "Arc respects range, hulls and friendly missiles %d" % i)
+	check(sim.salvo.arc_path(sim, start, target, sim.player.team, true).swept.is_empty(), "spent threats are not counted again")
+
+
 func _beam_and_guns() -> void:
 	var sim := make()
 	var near: Dictionary = sim.actors[1]
@@ -177,6 +210,29 @@ func _defense() -> void:
 	sim.damage_unit(sim.player, 1000.0, "world")
 	sim.tick(0.01, {"attack": "arc", "target": foe.pos, "aegis": true, "boost": true})
 	check(sim.salvo.shield == 0 and sim.salvo.boost == 0 and sim.salvo.active.is_empty(), "wrecks cannot attack or defend")
+
+
+func _perfect() -> void:
+	var sim := make()
+	sim.tick(.01, {"aegis": true})
+	var guard := sim.salvo
+	guard.cool(.25)
+	var initial := float(guard.remaining.aegis)
+	check(not guard.intercept(sim, Vector2.LEFT, true) and not guard.perfect_block, "no reward from the stern")
+	check(guard.intercept(sim, Vector2.RIGHT, true) and guard.perfect_block, "timed frontal block")
+	var reduced := initial - Salvo.PERFECT_REFUND
+	check(is_equal_approx(guard.remaining.aegis, reduced), "refund once on a perfect block")
+	guard.intercept(sim, Vector2.RIGHT, false)
+	check(is_equal_approx(guard.remaining.aegis, reduced), "rapid fire cannot stack the refund")
+	var loaded := Salvo.new()
+	loaded.restore(guard.to_dict())
+	loaded.intercept(sim, Vector2.RIGHT, true)
+	check(is_equal_approx(loaded.remaining.aegis, reduced), "reload cannot repeat the refund")
+	guard.cool(9.)
+	sim.tick(.01, {"aegis": true})
+	guard.cool(Salvo.PERFECT_WINDOW + .01)
+	var late := float(guard.remaining.aegis)
+	check(guard.intercept(sim, Vector2.RIGHT, true) and not guard.perfect_block and is_equal_approx(guard.remaining.aegis, late), "later blocks protect without refund")
 
 
 func _incoming() -> void:

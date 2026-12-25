@@ -13,6 +13,8 @@ var pitch := PITCH
 var chase_yaw := 0.0
 var framing := Vector2.ZERO
 var battle_span := 0.0
+var mining_offset := Vector3.ZERO
+var mining_distance := 0.
 var cam_span := 300.0
 
 
@@ -113,6 +115,21 @@ func _aim(ship: Dictionary, zoom: float, delta: float) -> void:
 			target += world(forward) * clampf(72.0 + speed * 0.2, 90, 340) / zoom
 		tilt = lerpf(tilt, atan2(1.0, BACK), chart)
 		reach = lerpf(reach, span, chart)
+	# Widen the orbit just enough to see both ends of the beam on narrow screens.
+	var shift := Vector3.ZERO
+	var extra := 0.
+	var view := get_viewport().get_visible_rect().size
+	if Game.sim != null and Game.sim.gather.get("active",false) and mode == "orbit" and Game.view == "classic" and view.y > view.x:
+		var ore := PlasmaHarvest.by_id(Game.sim, Game.sim.gather.target)
+		if not ore.is_empty():
+			shift = (world(ore.pos) - target) * .5
+			var width := shift.length() + maxf(55., float(ore.size))
+			extra = maxf(0., width * view.y / view.x / tan(deg_to_rad(fov * .5)) * 1.15 - reach)
+	var k := 1. if delta <= 0. else 1. - exp(-5.*delta)
+	mining_offset = mining_offset.lerp(shift,k)
+	mining_distance = lerpf(mining_distance,extra,k)
+	target += mining_offset
+	reach += mining_distance
 	var offset := Vector3(sin(angle) * cos(tilt), sin(tilt), cos(angle) * cos(tilt))
 	look_at_from_position(target + offset * reach, target, Vector3.UP)
 

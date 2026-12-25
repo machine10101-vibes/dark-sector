@@ -106,11 +106,13 @@ Choose a weapon on the lower right or press its number. Aim anywhere in space wi
 | 1 · Pivot | Hold to fire the fitted gun toward the pointer. Space still fires straight ahead. |
 | 2 · Broadside | Place a sweeping line of six missiles across a flight path. |
 | 3 · Starfall | Place six missiles in a tight cluster. Aim ahead: the solid marker stays fixed even if the ship moves. |
-| 4 · Arc | Hold to charge for up to 1.15 s. Release to hit the first hull along the beam. A full charge ionises the target for 2.2 s: its guns and drives go quiet. |
+| 4 · Arc | Hold to charge for up to 1.15 s. Release to hit the first hull along the beam. At 95% charge the sight turns blue and marks hostile seekers and torpedoes in the beam. Release to destroy them and disable the first NPC hull’s guns and drives for 2.2 s. Rounds behind that hull are safe. |
 | 5 · Seeker | Four homing rounds. They need a lock, or a hostile near the pointer. |
-| 6 · Flak | A short cone that clears missiles and mites. |
+| 6 · Flak | Aim and fire to clear missiles and mites. Press 6 or tap Flak again to counter the next incoming volley, or the closest hostile homing round in range. A second press with no threat costs no cooldown. |
 
-Tab cycles locks. **Aegis** (`F`) covers the forward 120° for 2.2 seconds. Turn into incoming fire before it hits, or **Boost** (Shift) out of the marked area. Boost follows your thrust, retro or strafe input; with no input it pushes forward. On a phone, use the stick to steer and the arrows to strafe. Each ability has its own recharge meter.
+Tab cycles locks. With Pivot selected, aim at the gold diamond to lead a moving target. It turns mint when the sight lines up. The diamond and Track account for your ship's velocity and the target's, assuming both keep their current courses.
+
+**Aegis** (`F`) covers the forward 120° for 2.2 seconds. Block a frontal hit during the first 0.35 seconds to take 1.5 seconds off the cooldown. The gold rim marks this window. Only the first successful block per activation earns the reduction. Turn into incoming fire before it hits, or **Boost** (Shift) out of the marked area. Boost follows your thrust, retro or strafe input; with no input it pushes forward. On a phone, use the stick to steer and the arrows to strafe. Each ability has its own recharge meter.
 
 A **screen** is a second meter over the hull. It takes the hit first, and comes back only after a few quiet seconds. Reavers and brood barges carry one. Your keel does once a Screen Projector is fitted.
 
@@ -158,7 +160,22 @@ A boat that runs short of hull, battery or torpedoes comes home, rearms, and goe
 | Hold, or Esc | Pause. Write or read the log from that card |
 | F5 / F9 | Write / read the log without pausing |
 
-The bay fabricator spends iron, aluminum, copper, gold, and wreck plate on a coil cannon, ion booster, or plated armor. The refinery pours those into alloy billet, circuit lace, and hull resin, which the Latch will also buy for scrip when the keel is inside Hollow Latch. Circuit lace and alloy make a shard lance. Hull resin and alloy make a composite belt. The boat yard lays a pathfinder and a prospector from that stock. Those parts change the silhouette and do not come off. Ore rocks, large asteroids, and torn plate clutter the Reach, including the dark around Hollow Latch. Rust Arc, Pale Shelf, Copper Vein, and King's Drift are the dense belts. Left-click looks; right-click uses. A fresh wreck also throws torn plate the beam can cut; the tender's keel-salvage is separate.
+### Gathering and shipbuilding
+
+Open **Build** (B) to browse upgrades, fleet ships and refinery jobs. Arrows or the mouse wheel cycle plans. **Outfit** retains your starting fittings, repairs and the Hollow Latch market. Fitted modules are permanent.
+
+**Find ore** targets the nearest deposit holding a missing material. In range, the cutter extracts only what the plan needs and moves to the next local seam. For a distant mark, choose Course, then Gather when in range. Tap Stop to disengage. Right-click a deposit to mine normally. Rust Arc, Pale Shelf, Copper Vein and King's Drift are the main belts. Wreck plate also comes from battle debris.
+
+Jobs use stored billets, lace and resin first. If short, the yard includes the raw ingredients and refining time in the same job. The reservation and clock survive a save. Changing motherships pauses that ship’s job until you return. The Spindle still handles city-only metal recipes. Lost ships can be rebuilt from their own plan. Select a ship in the hangar to launch that exact vessel.
+
+| Campaign boss | Upgrade | Fleet variant |
+| --- | --- | --- |
+| Red Keel 1 | Ember Coil | Ember Fighter |
+| Vellum Cutter 1 | Prism Belt | Prism Picket |
+| Old Grudge | Grudge Drive | Grudge Maul |
+| Mother Rust | Rust Loom | Rust Mender |
+
+A captain or wing kill unlocks the boss's rare blueprint permanently in that campaign. Each of these limited encounters guarantees its own plan. Previous saves with a surviving boss wreck recover its blueprint once on load. Practice fights give no campaign unlocks. Rare ships gain 12 hull and 15% speed. The fighter and picket also gain two damage per shot. The Rust Loom accelerates the plasma cutter by 50% while operational.
 
 Homestead (K), inside Hollow Latch: print a Claim Core from cinder-ore, plant it, raise the ash dome, sow ember kale, stock an ash hen and feed her kale. A stake turret wants keel salvage. If a Red Keel sits on an undefended core, the homestead freezes and the ship stays.
 

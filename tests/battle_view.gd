@@ -54,6 +54,9 @@ func _run() -> void:
 		check(screen_bounds.grow(-40).has_point(projected), "Both duel ships start inside the camera frame")
 		check(view.cam.pick(projected, []).distance_to(hull.pos) < .1, "Targeting round-trips through the tilted camera")
 	check(game.duel and bar.visible and not hud.cluster.visible, "Clean duel HUD")
+	check(view.stage.arena_globe != null and view.stage.arena_globe.position.y < -3500., "Arena globe stays below the flight plane")
+	check(view.stage.arena_ring.position.is_equal_approx(view.stage.arena_globe.position), "Rings follow the practice globe")
+	check(view.stage.distant.instance_count > 0 and sim.nodes.is_empty(), "Backdrop rocks do not create mineable deposits")
 	check(sim.focus.hp == sim.focus.max_hp, "Lock uses the duelist's actual armor")
 	check(game.write_save().begins_with("Duels"), "Practice cannot replace a save")
 	for action in bar.slots:
@@ -87,6 +90,15 @@ func _run() -> void:
 	hud._toggle_pause()
 	await process_frame
 	check(view.director.pointer == -2 and sim.salvo.remaining.arc == 0, "Pause cancels charge")
+	var flak: Vector2 = bar.slots.flak.get_center() * bar.unit
+	tap(flak, true)
+	tap(flak, true)
+	await process_frame
+	check(view.director.weapon == "flak" and sim.salvo.remaining.flak == 0., "empty counter leaves manual Flak ready")
+	sim.salvo._launch("starfall", sim.actors[0], sim.player.pos, true)
+	tap(flak, true)
+	await process_frame
+	check(view.director.weapon == "pivot" and sim.salvo.flak_kills == 6, "second touch intercepts a volley")
 	var last_eye: Transform3D = view.cam.global_transform
 	sim.damage_unit(sim.actors[0], 1000, "agent:captain")
 	await process_frame
@@ -97,13 +109,22 @@ func _run() -> void:
 	sim.time += 1.3
 	await process_frame
 	check(hud.results.visible and game.paused, "Duel ends")
+	check(screen_bounds.encloses(hud.results.get_global_rect()), "entire flight report on screen")
+	for button in [hud.results.retry, hud.results.switch_mode, hud.results.leave]:
+		check(button.is_visible_in_tree() and screen_bounds.encloses(button.get_global_rect()), "visible report action")
+	check(hud.results.values[2] == "6", "report counts the intercepted volley")
+	hud.results.switch_mode.pressed.emit()
+	await process_frame
+	check(not game.sim.gauntlet.is_empty() and not hud.results.visible, "flight report opens Gauntlet")
 	main.start_duel()
 	await process_frame
+	check(hud.battle.visible and hud.hold_button.visible and game.sim.salvo.flak_kills == 0, "new fight restores controls and resets score")
 	check(not hud.results.visible and game.sim.actors[0].alive and not game.paused, "Clean rematch")
 	hud._menu()
 	main.menu._choose("vesper")
 	await process_frame
 	check(not game.duel and not game.combat and hud.cluster.visible, "Normal campaign unaffected")
+	check(view.stage.arena_globe == null, "Practice scenery stays out of the campaign")
 	hud.combat_button.pressed.emit()
 	await process_frame
 	check(game.combat and bar.visible, "Campaign combat switch")

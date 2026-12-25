@@ -12,10 +12,19 @@ var root_box: VBoxContainer
 var mast: Label
 var preview: HBoxContainer
 var preview_label: Label
+var preview_stats: Label
 var select_box: Control
-var login_box: VBoxContainer
-var ships_box: VBoxContainer
-var worlds_box: VBoxContainer
+const Departure := preload("res://ui/departure.gd")
+var dock := Departure.new()
+var login_plate: Control
+var ships_box: Control
+var worlds_box: Control
+var selected_class := "kestrel"
+var selected_id := ""
+var fly: Button
+var commission: Button
+var sign_out: Button
+var world_back: Button
 var register: Control
 var chart: Control
 var continue_button: Button
@@ -25,7 +34,7 @@ var password_edit: LineEdit
 var confirm_edit: LineEdit
 var auth_status: Label
 var ships_status: Label
-var ships_list: HBoxContainer
+var ships_list: VBoxContainer
 var worlds_status: Label
 var worlds_list: VBoxContainer
 var chosen_ship := ""
@@ -34,20 +43,10 @@ var waiting := ""
 var select_row: GridContainer
 var select_scroll: ScrollContainer
 var select_spacer: Control
-var chrome: Panel
-var login_mark: VBoxContainer
-var ships_mark: VBoxContainer
-var sign_out_button: Button
 var creating_account := false
 var sign_in_button: Button
 var create_button: Button
 var login_back: Button
-var login_plate: Panel
-var email_caption: Label
-var password_caption: Label
-var confirm_caption: Label
-var login_title: Label
-
 
 var backdrop: Control
 var root: Control
@@ -81,10 +80,7 @@ func _ready() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.theme = ThemeKit.build()
 	add_child(root)
-	chrome = Panel.new()
-	chrome.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	chrome.add_theme_stylebox_override("panel", ThemeKit.glass())
-	root.add_child(chrome)
+	root.add_child(dock)
 	root_box = VBoxContainer.new()
 	root_box.add_theme_constant_override("separation", 10)
 	root.add_child(root_box)
@@ -95,6 +91,15 @@ func _ready() -> void:
 	root_box.add_child(mast)
 	var space := Control.new()
 	space.custom_minimum_size.y = 14
+	space.draw.connect(func():
+		var mid := space.size.y * .5
+		var edge := space.size.x
+		space.draw_line(Vector2(0, mid), Vector2(edge, mid), Color("5283a1"), 1.)
+		space.draw_line(Vector2(0, mid), Vector2(edge * .23, mid), Color("70e4fa"), 3.)
+		for i in 4:
+			var at := Vector2(edge - 3 - 8 * i, mid)
+			space.draw_line(at + Vector2(-2, 4), at + Vector2(2, -4), Color("88daec"), 2., true)
+	)
 	root_box.add_child(space)
 	var enter := ThemeKit.primary("Enter the Reach")
 	enter.pressed.connect(_enter_reach)
@@ -152,10 +157,6 @@ func _ready() -> void:
 	_build_login()
 	_build_ships()
 	_build_worlds()
-	login_mark = _wordmark()
-	root.add_child(login_mark)
-	ships_mark = _wordmark()
-	root.add_child(ships_mark)
 	Online.finished.connect(_on_online)
 	register = preload("res://ui/fleet_register.gd").new()
 	register.closed.connect(_show_root)
@@ -166,7 +167,7 @@ func _ready() -> void:
 	chart.hide()
 	root.add_child(chart)
 	# Wrapped labels report a one-character-wide minimum until the first layout.
-	for box in [root_box, select_box, register, login_box, ships_box, worlds_box]:
+	for box in [root_box, select_box, register]:
 		box.minimum_size_changed.connect(_fit, CONNECT_DEFERRED)
 	_show_root()
 	get_viewport().size_changed.connect(_fit)
@@ -184,20 +185,26 @@ func _fit() -> void:
 	root.position = Vector2.ZERO
 	root.size = screen
 	_touch_menu()
-	_scale_marks()
 	var touch := ScreenKit.wants_touch()
 	var portrait := screen.aspect() < 1.15
 	stage_host.stretch_shrink = 2 if touch and screen.y > 1300 else 1
 	var mark_y := 18.0
+	var compact := touch and not portrait and ScreenKit.view_per_window() > 1.25
 	var menu_w := screen.x * .86 if portrait else 374.0
-	mast.text = "DARK SECTOR" if portrait else "DARK\nSECTOR"
-	mast.add_theme_font_size_override("font_size", int(menu_w * (.116 if portrait else .201)))
+	if compact:
+		menu_w = minf(screen.x * .36, 249. * ScreenKit.view_per_window())
+	mast.text = "DARK SECTOR" if portrait or compact else "DARK\nSECTOR"
+	mast.add_theme_font_size_override("font_size", int(menu_w * (.116 if portrait or compact else .201)))
 	mast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if portrait else HORIZONTAL_ALIGNMENT_LEFT
 	var menu_h := root_box.get_combined_minimum_size().y
-	root_box.position = Vector2(screen.x * .07, screen.y * .92 - menu_h if portrait else (screen.y - menu_h) * .5)
+	var fit := minf(1., screen.y * .95 / maxf(menu_h, 1.))
+	root_box.scale = Vector2.ONE * fit
+	root_box.position = Vector2(screen.x * .07, screen.y * .92 - menu_h * fit if portrait else (screen.y - menu_h * fit) * .5)
 	root_box.size = Vector2(menu_w, menu_h)
+	backdrop.show_region = root_box.position.y > 61. * minf(2.5, ScreenKit.view_per_window())
 	var scale := _slot_scale()
-	preview.size = Vector2(minf(screen.x * .91, 410 * scale), 48 * scale)
+	preview_stats.visible = (root_box.position.y > screen.y * .43 if portrait else screen.y > 550.)
+	preview.size = Vector2(minf(screen.x * .91, 434 * scale), (72 if preview_stats.visible else 48) * scale)
 	preview.position = Vector2((screen.x - preview.size.x) * .5, root_box.position.y - preview.size.y - 32) if portrait else screen - preview.size - Vector2(44, 36)
 	select_box.position = Vector2(28, 18)
 	select_box.size = screen - Vector2(56, 32)
@@ -210,38 +217,8 @@ func _fit() -> void:
 		if select_scroll != null:
 			select_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL if stacked else Control.SIZE_SHRINK_END
 			select_scroll.custom_minimum_size = Vector2(0, 0 if stacked else select_row.get_combined_minimum_size().y)
-	if login_plate != null:
-		login_plate.visible = login_box != null and login_box.visible
-	if login_box != null:
-		var login_w := minf(460.0, screen.x * 0.9)
-		if touch:
-			login_w = minf(screen.x * 0.86, 460.0 * ScreenKit.view_per_window())
-		var login_h := maxf(280.0, login_box.get_combined_minimum_size().y)
-		login_h = minf(login_h, screen.y - 150.0)
-		login_box.size = Vector2(login_w, login_h)
-		var login_top := (mark_y + login_mark.size.y + 12.0) if touch else 108.0
-		login_box.position = Vector2((screen.x - login_w) * 0.5, maxf(login_top, (screen.y - login_h) * 0.42))
-		if login_plate != null:
-			login_plate.position = login_box.position - Vector2(18, 16)
-			login_plate.size = login_box.size + Vector2(36, 32)
-	if login_mark != null:
-		var mark_w := screen.x * 0.72 if touch else minf(420.0, screen.x * 0.8)
-		login_mark.size = Vector2(mark_w, 110.0 if touch else 72.0)
-		login_mark.position = Vector2((screen.x - login_mark.size.x) * 0.5, mark_y)
-	if ships_box != null:
-		var ships_top := (mark_y + 156.0) if touch else 96.0
-		ships_box.position = Vector2(24, ships_top)
-		ships_box.size = Vector2(screen.x - 48, screen.y - ships_top - 72.0)
-	if ships_mark != null:
-		var ships_mark_w := screen.x * 0.72 if touch else minf(420.0, screen.x * 0.8)
-		ships_mark.size = Vector2(ships_mark_w, 110.0 if touch else 72.0)
-		ships_mark.position = Vector2((screen.x - ships_mark.size.x) * 0.5, mark_y)
-	if worlds_box != null:
-		var world_w := minf(520.0, screen.x * 0.9)
-		var world_h := minf(maxf(280.0, worlds_box.get_combined_minimum_size().y), screen.y - 80.0)
-		worlds_box.size = Vector2(world_w, world_h)
-		worlds_box.position = Vector2((screen.x - world_w) * 0.5, maxf(36.0, (screen.y - world_h) * 0.5))
-	_place_chrome()
+	if dock.visible:
+		dock.fit(screen)
 	var register_scale := minf(screen.x / 750.0, ScreenKit.view_per_window()) if portrait else 1.0
 	register.position = Vector2(36, 36)
 	register.scale = Vector2.ONE * register_scale
@@ -260,34 +237,28 @@ func _fit() -> void:
 			if portrait:
 				select_box.position.y = mark_y
 				select_box.size.y = screen.y - mark_y - 14
-			if login_mark != null and login_mark.visible:
-				login_mark.position.y = mark_y
-			if ships_mark != null and ships_mark.visible:
-				ships_mark.position.y = mark_y
-			if login_box != null and login_box.visible:
-				login_box.position.y = maxf(login_box.position.y, mark_y + login_mark.size.y + 12.0)
-				if login_plate != null:
-					login_plate.position = login_box.position - Vector2(18, 16)
-			if ships_box != null and ships_box.visible:
-				ships_box.position.y = mark_y + ships_mark.size.y + 32.0
-				ships_box.size.y = screen.y - ships_box.position.y - 72.0
 	backdrop.queue_redraw()
-
-
-func _scale_marks() -> void:
-	if not ScreenKit.wants_touch():
-		return
-	var finger := ScreenKit.finger()
-	for mark in [login_mark, ships_mark]:
-		if mark != null:
-			_touch_branch(mark, finger)
 
 
 func _touch_menu() -> void:
 	if not ScreenKit.wants_touch():
+		# Restore the title controls when a browser widens past the touch breakpoint.
+		for button in root_box.get_children():
+			if button is Button and button.has_meta("base_font"):
+				var primary: bool = button.get_meta("base_font") == 22
+				button.custom_minimum_size.y = 58 if primary else 48
+				button.add_theme_font_size_override("font_size", int(button.get_meta("base_font")))
+				for state in ["normal", "hover", "pressed"]:
+					var plate: StyleBox = button.get_theme_stylebox(state)
+					var inset := 70. if primary else 62.
+					if plate.content_margin_left != inset:
+						plate.content_margin_left = inset
+		for label in [preview_label, preview_stats]:
+			if label.has_meta("base_font"):
+				label.add_theme_font_size_override("font_size", int(label.get_meta("base_font")))
 		return
 	var finger := ScreenKit.finger()
-	for box in [root_box, preview, select_box, login_box, ships_box, worlds_box]:
+	for box in [root_box, preview, select_box]:
 		if box == null:
 			continue
 		_touch_branch(box, finger)
@@ -301,6 +272,12 @@ func _touch_branch(node: Node, finger: float) -> void:
 		button.custom_minimum_size = Vector2(button.custom_minimum_size.x, finger * 0.78)
 		if not button.has_meta("base_font"):
 			button.set_meta("base_font", button.get_theme_font_size("font_size"))
+		if button.get_parent() == root_box:
+			for state in ["normal", "hover", "pressed"]:
+				var plate := button.get_theme_stylebox(state)
+				var inset := roundf(finger * 1.04)
+				if plate.content_margin_left != inset:
+					plate.content_margin_left = inset
 		var button_font := int(button.get_meta("base_font"))
 		button.add_theme_font_size_override("font_size", maxi(int(round(button_font * ScreenKit.view_per_window())), int(finger * 0.26)))
 	elif node is Label:
@@ -336,17 +313,11 @@ func show_worlds() -> void:
 func _hide_pages() -> void:
 	root_box.hide()
 	preview.hide()
-	chrome.hide()
+	dock.hide()
 	select_box.hide()
-	login_box.hide()
-	if login_plate != null:
-		login_plate.hide()
+	login_plate.hide()
 	ships_box.hide()
 	worlds_box.hide()
-	if login_mark != null:
-		login_mark.hide()
-	if ships_mark != null:
-		ships_mark.hide()
 	register.hide()
 	chart.hide()
 
@@ -359,7 +330,6 @@ func _show_root() -> void:
 	backdrop.queue_redraw()
 	stage.set_mode("title")
 	_stage_live(true)
-	_place_chrome()
 
 
 func _show_select() -> void:
@@ -369,7 +339,6 @@ func _show_select() -> void:
 	backdrop.queue_redraw()
 	stage.set_mode("select")
 	_stage_live(true)
-	_place_chrome()
 
 
 func _enter_reach() -> void:
@@ -383,108 +352,122 @@ func _enter_reach() -> void:
 
 
 func _build_login() -> void:
-	login_plate = Panel.new()
-	login_plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	login_plate.add_theme_stylebox_override("panel", ThemeKit.login_panel())
-	login_plate.visible = false
-	root.add_child(login_plate)
-	login_box = _panel()
-	login_box.custom_minimum_size = Vector2(400, 240)
-	login_box.add_theme_constant_override("separation", 8)
-	login_title = ThemeKit.heading("LOG IN TO YOUR ACCOUNT", 15)
-	login_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	login_box.add_child(login_title)
-	email_caption = ThemeKit.label("EMAIL", 12, Color("9eb4c0"))
-	login_box.add_child(email_caption)
-	email_edit = _field("Email", false)
-	password_caption = ThemeKit.label("PASSWORD", 12, Color("9eb4c0"))
+	login_plate = dock.page()
+	email_edit = _field("Email address", false)
 	password_edit = _field("Password", true)
-	confirm_caption = ThemeKit.label("CONFIRM PASSWORD", 12, Color("9eb4c0"))
 	confirm_edit = _field("Confirm password", true)
-	login_box.add_child(email_edit)
-	login_box.add_child(password_caption)
-	login_box.add_child(password_edit)
-	login_box.add_child(confirm_caption)
-	login_box.add_child(confirm_edit)
-	auth_status = ThemeKit.label("", 14, Color("ffb4a2"))
-	auth_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	login_box.add_child(auth_status)
+	email_edit.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_EMAIL_ADDRESS
+	dock.put(login_plate, email_edit, Rect2(0, 146, 480, 54), 22)
+	dock.put(login_plate, password_edit, Rect2(0, 245, 480, 54), 22)
+	dock.put(login_plate, confirm_edit, Rect2(0, 344, 480, 54), 22)
+	auth_status = ThemeKit.label("", 16, Color("ffbe9c"))
+	auth_status.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	sign_in_button = ThemeKit.primary("Sign in")
 	sign_in_button.pressed.connect(_submit_login)
+	dock.put(login_plate, sign_in_button, Rect2(0, 383, 480, 61), 25)
+	_primary_icon(sign_in_button)
 	create_button = ThemeKit.button("Create account")
 	create_button.pressed.connect(_begin_create)
 	login_back = ThemeKit.button("Back")
 	login_back.pressed.connect(_login_back)
-	login_box.add_child(sign_in_button)
-	login_box.add_child(create_button)
-	login_box.add_child(login_back)
-	password_edit.text_submitted.connect(func(_text): _submit_login() if not creating_account else _submit_register())
+	email_edit.text_submitted.connect(func(_text): password_edit.grab_focus())
+	password_edit.text_submitted.connect(func(_text): confirm_edit.grab_focus() if creating_account else _submit_login())
 	confirm_edit.text_submitted.connect(func(_text): _submit_register())
-	root.add_child(login_box)
 	_set_create_mode(false)
 
 
-func _build_ships() -> void:
-	ships_box = _panel()
-	ships_box.custom_minimum_size = Vector2(640, 360)
-	ships_box.add_theme_constant_override("separation", 10)
-	ships_status = ThemeKit.label("", 14, Color("d5e7ef"))
-	ships_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	ships_box.add_child(ships_status)
+func _list(page: Control, frame: Rect2) -> VBoxContainer:
 	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	ships_box.add_child(scroll)
-	ships_list = HBoxContainer.new()
-	ships_list.alignment = BoxContainer.ALIGNMENT_CENTER
-	ships_list.add_theme_constant_override("separation", 14)
-	ships_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	ships_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.add_child(ships_list)
-	sign_out_button = ThemeKit.button("Sign out")
-	sign_out_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	sign_out_button.custom_minimum_size = Vector2(180, 36)
-	sign_out_button.pressed.connect(_sign_out)
-	ships_box.add_child(sign_out_button)
-	root.add_child(ships_box)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true
+	dock.put(page, scroll, frame)
+	var list := VBoxContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(list)
+	return list
+
+
+func _build_ships() -> void:
+	ships_box = dock.page()
+	ships_status = ThemeKit.label("", 18, Color("bad6e9"))
+	ships_status.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	ships_status.max_lines_visible = 1
+	ships_status.autowrap_mode = TextServer.AUTOWRAP_OFF
+	ships_status.clip_text = true
+	dock.put(ships_box, ships_status, Rect2(0, 99, 480, 34), 18)
+	ships_list = _list(ships_box, Rect2(0, 141, 480, 252))
+	fly = ThemeKit.primary("Fly")
+	fly.clip_text = true
+	fly.pressed.connect(func(): _pick_ship(selected_id))
+	_primary_icon(fly)
+	commission = ThemeKit.button("+   Commission ship")
+	commission.pressed.connect(func():
+		creating_ship = true
+		_show_select()
+	)
+
+	sign_out = ThemeKit.button("Sign out")
+	sign_out.pressed.connect(_sign_out)
+	_ship_layout(0)
+
+
+func _list_height(count: int) -> float:
+	return maxf(0., mini(count, 3) * 86 - 6)
+
+
+func _ship_layout(count: int) -> void:
+	dock.put(ships_box, ships_list.get_parent(), Rect2(0, 141, 480, _list_height(count)))
+	var y := 149 + mini(3, count)*86
+	dock.put(ships_box, fly, Rect2(0, y, 480, 55), 24)
+	if count > 0:
+		y += 67
+	dock.put(ships_box, commission, Rect2(0, y, 304, 50), 20)
+	dock.put(ships_box, sign_out, Rect2(316, y, 164, 50), 20)
 
 
 func _build_worlds() -> void:
-	worlds_box = _panel()
-	worlds_box.add_child(ThemeKit.label("DEPARTURE", 13, Color("5ad7f0")))
-	worlds_box.add_child(ThemeKit.heading("Worlds", 28))
-	worlds_box.add_child(ThemeKit.label("World 1 is open. More worlds will list here later.", 14, Color("b7d7e2")))
-	worlds_status = ThemeKit.label("", 14, Color("ffb4a2"))
-	worlds_box.add_child(worlds_status)
-	worlds_list = VBoxContainer.new()
-	worlds_list.add_theme_constant_override("separation", 8)
-	worlds_box.add_child(worlds_list)
-	var back := ThemeKit.button("Motherships")
-	back.pressed.connect(_show_ships)
-	worlds_box.add_child(back)
-	root.add_child(worlds_box)
+	worlds_box = dock.page()
+	worlds_list = _list(worlds_box, Rect2(0, 155, 480, 252))
+	worlds_status = ThemeKit.label("", 18, Color("ffbe9c"))
+	world_back = ThemeKit.button("Back to motherships")
+	world_back.pressed.connect(_show_ships)
+	_world_layout(0)
 
 
-func _panel() -> VBoxContainer:
-	var box := VBoxContainer.new()
-	box.custom_minimum_size = Vector2(460, 280)
-	box.add_theme_constant_override("separation", 10)
-	box.visible = false
-	return box
+func _world_layout(count: int) -> void:
+	dock.put(worlds_box, worlds_list.get_parent(), Rect2(0, 155, 480, _list_height(count)))
+	var y := 155 + mini(3, count)*86
+	dock.put(worlds_box, worlds_status, Rect2(0, y, 480, 54), 18)
+	dock.put(worlds_box, world_back, Rect2(0, y+58, 480, 53), 21)
 
 
-func _place_chrome() -> void:
-	chrome.visible = worlds_box.visible
-	if not chrome.visible:
-		return
-	chrome.position = worlds_box.position - Vector2(16, 14)
-	chrome.size = worlds_box.size + Vector2(32, 28)
+func _primary_icon(button: Button) -> void:
+	var icon := NavGlyph.new()
+	icon.symbol = "depart"
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	button.add_child(icon)
+	icon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 
 func _navigation(button: Button, icon: String) -> void:
 	button.custom_minimum_size.y = 58 if icon == "launch" else 48
 	button.add_theme_font_size_override("font_size", 22 if icon == "launch" else 19)
+	var accent := Color("ffbb72") if icon == "duel" else (Color("cda2ff") if icon == "wing" else Color("7ce3ff"))
+	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	for state in ["normal", "hover", "pressed"]:
+		var plate := button.get_theme_stylebox(state).duplicate() as StyleBoxFlat
+		if plate == null:
+			continue
+		if icon != "launch":
+			plate.bg_color = Color("071628ed").lerp(accent, .04 if state == "normal" else .24)
+			plate.border_color = Color(accent, .52 if state == "normal" else 1.)
+			plate.set_border_width_all(1)
+			plate.border_width_left = 3
+			plate.corner_radius_bottom_right = 12
+		plate.content_margin_left = 70. if icon == "launch" else 62.
+		button.add_theme_stylebox_override(state, plate)
 	var glyph := NavGlyph.new()
+	glyph.accent = accent
 	glyph.symbol = icon
 	glyph.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	button.add_child(glyph)
@@ -499,6 +482,9 @@ func _build_preview() -> void:
 	var panel := PanelContainer.new()
 	var glass := ThemeKit.glass()
 	glass.set_content_margin_all(6)
+	glass.border_width_top = 2
+	glass.border_color = Color("56bacf")
+	glass.bg_color = Color("071728ed")
 	panel.add_theme_stylebox_override("panel", glass)
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	preview_label = ThemeKit.label("", 15, Color("c6edff"))
@@ -506,7 +492,15 @@ func _build_preview() -> void:
 	preview_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	preview_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	preview_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	panel.add_child(preview_label)
+	var stack := VBoxContainer.new()
+	stack.alignment = BoxContainer.ALIGNMENT_CENTER
+	stack.add_theme_constant_override("separation", 2)
+	panel.add_child(stack)
+	stack.add_child(preview_label)
+	preview_stats = ThemeKit.label("", 14, Color("76daed"))
+	preview_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	preview_stats.add_theme_font_override("font", ThemeKit.CONSOLE)
+	stack.add_child(preview_stats)
 	for step in [-1, 1]:
 		var arrow := ThemeKit.button("<" if step < 0 else ">")
 		arrow.tooltip_text = "Previous mothership" if step < 0 else "Next mothership"
@@ -525,6 +519,8 @@ func _cycle_preview(step: int) -> void:
 	var id: String = Yard.HULLS[index]
 	var ship: Dictionary = Game.defs.ships[id]
 	stage.feature(id)
+	var stats := Fit.stats(Game.defs, {"class_id": id, "modules": []})
+	preview_stats.text = "HULL  %d   /   YAW %.0f°/s   /   GUN %d" % [stats.hp_max, stats.yaw_deg, stats.gun.damage]
 	preview_label.text = "%s   /   %s" % [str(ship.callsign).to_upper(), str(ship.class_name).to_upper()]
 
 
@@ -544,6 +540,13 @@ func _field(hint: String, secret: bool) -> LineEdit:
 	var node := LineEdit.new()
 	node.placeholder_text = hint
 	node.secret = secret
+	var icon := Departure.FieldIcon.new()
+	icon.secret = secret
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	node.add_child(icon)
+	icon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	node.focus_entered.connect(icon.queue_redraw)
+	node.focus_exited.connect(icon.queue_redraw)
 	node.custom_minimum_size = Vector2(0, 36)
 	node.focus_mode = Control.FOCUS_ALL
 	node.add_theme_color_override("font_color", Color("e7f7ff"))
@@ -551,33 +554,41 @@ func _field(hint: String, secret: bool) -> LineEdit:
 	return node
 
 
-func _show_login() -> void:
+func _open_step(page: Control, step: int) -> void:
 	_hide_pages()
-	login_box.show()
-	login_plate.show()
-	login_mark.show()
+	dock.step = step
+	dock.show()
+	page.show()
 	backdrop.wash = "cinema"
 	backdrop.queue_redraw()
-	stage.set_mode("login")
+	stage.set_mode("title")
 	_stage_live(true)
-	_place_chrome()
+	_preview_ship(selected_class if step > 0 else stage.featured)
+	dock.fit(get_viewport().get_visible_rect().size)
+
+
+func _preview_ship(id: String) -> void:
+	dock.show_hull(id)
+	if selected_id == "":
+		dock.ship_name = dock.hull.callsign
+	stage.preview_hull(id)
+
+
+func _show_login() -> void:
+	_open_step(login_plate, 0)
 	_set_create_mode(false)
 	auth_status.text = ""
-	password_edit.text = ""
-	confirm_edit.text = ""
-	call_deferred("_fit")
+	password_edit.clear()
+	confirm_edit.clear()
 
 
 func _show_ships() -> void:
 	creating_ship = false
-	_hide_pages()
-	ships_box.show()
-	ships_mark.show()
-	backdrop.wash = "cinema"
-	backdrop.queue_redraw()
-	stage.set_mode("hangar")
-	_stage_live(true)
-	_place_chrome()
+	_clear_choices(ships_list)
+	fly.hide()
+	commission.hide()
+	_ship_layout(0)
+	_open_step(ships_box, 1)
 	ships_status.text = "Loading motherships…"
 	waiting = "/api/motherships"
 	Online.list_motherships()
@@ -586,16 +597,19 @@ func _show_ships() -> void:
 func _show_worlds() -> void:
 	if chosen_ship == "":
 		chosen_ship = Online.mothership_id
-	_hide_pages()
-	worlds_box.show()
-	backdrop.wash = "cinema"
-	backdrop.queue_redraw()
-	stage.set_mode("hangar")
-	_stage_live(true)
-	_place_chrome()
+	_clear_choices(worlds_list)
+	_world_layout(0)
+	_open_step(worlds_box, 2)
 	worlds_status.text = "Loading worlds…"
 	waiting = "/api/worlds"
 	Online.list_worlds()
+
+
+func _clear_choices(list: VBoxContainer) -> void:
+	for child in list.get_children():
+		list.remove_child(child)
+		child.queue_free()
+	list.get_parent().scroll_vertical = 0
 
 
 func _submit_login() -> void:
@@ -616,6 +630,9 @@ func _submit_register() -> void:
 func _sign_out() -> void:
 	Online.logout()
 	chosen_ship = ""
+	dock.ship_name = ""
+	selected_id = ""
+	selected_class = "kestrel"
 	_show_root()
 
 
@@ -653,113 +670,63 @@ func _on_online(path: String, ok: bool, data: Dictionary) -> void:
 
 
 func _fill_ships(ok: bool, data: Dictionary) -> void:
-	for child in ships_list.get_children():
-		child.queue_free()
+	_clear_choices(ships_list)
+	fly.hide()
+	commission.hide()
 	if not ok:
-		ships_status.text = str(data.get("error", "Could not load motherships."))
+		ships_status.text = str(data.get("error","Could not load motherships."))
 		return
 	var rows: Array = data.get("motherships", [])
-	ships_status.text = Online.email if Online.email != "" else "Choose a mothership"
+	ships_status.text = Online.email if Online.email != "" else "Select a ship to preview its hull."
+	_ship_layout(rows.size())
+	commission.visible = rows.size() < 8
 	if rows.is_empty():
-		ships_status.text = "No motherships yet. Commission one to enter World 1."
-	for row in rows:
-		ships_list.add_child(_ship_card(row))
-	if rows.size() < 8:
-		ships_list.add_child(_empty_slot())
-	_touch_menu()
-	call_deferred("_fit")
+		ships_status.text = "Commission a mothership to get started."
+		return
+	var active: Departure.Choice
+	for ship in rows:
+		var id := str(ship.get("class_id","vesper"))
+		if not Yard.HULLS.has(id):
+			id = "vesper"
+		var hull: Dictionary = Game.defs.ships[id]
+		var button := Departure.Choice.new()
+		var uid := str(ship.get("id",""))
+		button.ship_id = uid
+		button.class_id = id
+		button.title = str(ship.get("name", hull.callsign))
+		button.subtitle = str(hull.class_name)
+		button.art = Silhouette.portrait(id)
+		button.badge = "SAVED" if ship.get("has_save", false) else "NEW"
+		button.tooltip_text = button.title + "   /   " + button.subtitle
+		button.disabled = uid == ""
+		button.fit(dock.unit)
+		button.pressed.connect(_select_ship.bind(button))
+		ships_list.add_child(button)
+		if not button.disabled and (active == null or uid == selected_id):
+			active = button
+	if active != null:
+		_select_ship(active)
+		var scroll := ships_list.get_parent() as ScrollContainer
+		scroll.call_deferred("ensure_control_visible", active)
 
 
-func _ship_card(ship: Dictionary) -> PanelContainer:
-	var class_id := str(ship.get("class_id", "vesper"))
-	if not Game.defs.ships.has(class_id):
-		class_id = "vesper"
-	var hull: Dictionary = Game.defs.ships[class_id]
-	var card := PanelContainer.new()
-	card.custom_minimum_size = _slot_size()
-	card.add_theme_stylebox_override("panel", ThemeKit.slot(Color(str(hull.get("accent", "#3ec8e0")))))
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 6)
-	card.add_child(box)
-	var title := ThemeKit.heading(str(ship.get("name", hull.callsign)), 18)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(title)
-	var art_h := 124.0 * _slot_scale()
-	var plate := HullPlate.new()
-	plate.custom_minimum_size.y = art_h
-	plate.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.add_child(plate)
-	var art := _portrait(class_id, art_h)
-	plate.add_child(art)
-	art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var klass := ThemeKit.label("%s  ·  %s" % [hull.callsign, hull.class_name], 13, Color("5ad7f0"))
-	klass.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(klass)
-	var saved := bool(ship.get("has_save", false))
-	var log := ThemeKit.label("Saved flight" if saved else "New keel", 14, Color("9fd0c8"))
-	log.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(log)
-	var spec := ThemeKit.label("BASE HULL  %d     HOLD  %d" % [hull.hp, hull.cargo], 15, Color("f4cf94"))
-	spec.add_theme_font_override("font", ThemeKit.CONSOLE)
-	spec.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(spec)
-	var take := ThemeKit.primary("Fly")
-	take.pressed.connect(_pick_ship.bind(str(ship.get("id", ""))))
-	box.add_child(take)
-	return card
+func _select_ship(button: Departure.Choice) -> void:
+	selected_class = button.class_id
+	selected_id = button.ship_id
+	for item in ships_list.get_children():
+		item.selected = button == item
+		item.queue_redraw()
+	dock.ship_name = button.title
+	fly.text = "Fly " + button.title
+	fly.tooltip_text = button.title
+	fly.show()
+	_preview_ship(selected_class)
 
 
 func _slot_scale() -> float:
 	if ScreenKit.wants_touch():
 		return clampf(ScreenKit.view_per_window(), 1.0, 2.4)
 	return 1.0
-
-
-func _slot_size() -> Vector2:
-	var scale := _slot_scale()
-	return Vector2(270.0 * scale, 340.0 * scale)
-
-
-func _empty_slot() -> PanelContainer:
-	var card := PanelContainer.new()
-	card.custom_minimum_size = _slot_size()
-	card.add_theme_stylebox_override("panel", ThemeKit.slot(Color("3a5560")))
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 8)
-	card.add_child(box)
-	var title := ThemeKit.heading("Commission", 17, Color("d5e7ef"))
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(title)
-	var plus := ThemeKit.label("+", 64, Color("8ec4d4"))
-	plus.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	plus.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	plus.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	box.add_child(plus)
-	var hint := ThemeKit.label("Add a mothership", 13, Color("9eb4c0"))
-	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(hint)
-	var add := ThemeKit.button("Commission a mothership")
-	add.pressed.connect(func():
-		creating_ship = true
-		_show_select()
-	)
-	box.add_child(add)
-	return card
-
-
-func _wordmark() -> VBoxContainer:
-	var mark := VBoxContainer.new()
-	mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	mark.add_theme_constant_override("separation", 0)
-	mark.visible = false
-	var title := ThemeKit.heading("DARK SECTOR", 30)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var sub := ThemeKit.label("A S H E N    R E A C H", 14, Color("8ec4d4"))
-	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	mark.add_child(title)
-	mark.add_child(sub)
-	return mark
 
 
 func _begin_create() -> void:
@@ -781,28 +748,24 @@ func _login_back() -> void:
 
 func _set_create_mode(on: bool) -> void:
 	creating_account = on
-	if login_title != null:
-		login_title.text = "CREATE YOUR ACCOUNT" if on else "LOG IN TO YOUR ACCOUNT"
-	if confirm_caption != null:
-		confirm_caption.visible = on
-	if confirm_edit != null:
-		confirm_edit.visible = on
-	if sign_in_button != null:
-		sign_in_button.visible = not on
-	if create_button != null:
-		create_button.text = "Create account"
-		if on:
-			for state in ["normal", "hover", "pressed"]:
-				create_button.add_theme_stylebox_override(state, sign_in_button.get_theme_stylebox(state))
-			for key in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
-				create_button.add_theme_color_override(key, sign_in_button.get_theme_color(key))
-		else:
-			for state in ["normal", "hover", "pressed"]:
-				create_button.remove_theme_stylebox_override(state)
-			for key in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
-				create_button.remove_theme_color_override(key)
-	if login_back != null:
-		login_back.text = "Back to sign in" if on else "Back"
+	dock.creating = on
+	dock.queue_redraw()
+	dock.put(login_plate, auth_status, Rect2(0, 401 if on else 304, 480, 57), 17)
+	dock.put(login_plate, create_button, Rect2(0, 465, 302, 59), 21)
+	dock.put(login_plate, login_back, Rect2(314, 465, 166, 59), 20)
+	confirm_edit.visible = on
+	sign_in_button.visible = not on
+	if on:
+		for state in ["normal", "hover", "pressed"]:
+			create_button.add_theme_stylebox_override(state, sign_in_button.get_theme_stylebox(state))
+		for key in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
+			create_button.add_theme_color_override(key, sign_in_button.get_theme_color(key))
+	else:
+		for state in ["normal", "hover", "pressed"]:
+			create_button.remove_theme_stylebox_override(state)
+		for key in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
+			create_button.remove_theme_color_override(key)
+	login_back.text = "Back to sign in" if on else "Back"
 
 
 func _pick_ship(ship_id: String) -> void:
@@ -812,19 +775,26 @@ func _pick_ship(ship_id: String) -> void:
 
 
 func _fill_worlds(ok: bool, data: Dictionary) -> void:
-	for child in worlds_list.get_children():
-		child.queue_free()
+	_clear_choices(worlds_list)
 	if not ok:
 		worlds_status.text = str(data.get("error", "Could not load worlds."))
 		return
-	worlds_status.text = ""
-	for row in data.get("worlds", []):
-		var world: Dictionary = row
+	var rows: Array = data.get("worlds", [])
+	_world_layout(rows.size())
+	worlds_status.text = "No worlds available." if rows.is_empty() else ""
+	for world in rows:
+		var id := str(world.get("id",""))
+		var status := str(world.get("status",""))
 		var pilots := int(world.get("pilots", 0))
-		var button := ThemeKit.button("%s  ·  %s  ·  %d aboard" % [world.get("name", "World"), world.get("status", ""), pilots])
-		var open := str(world.get("status", "")) == "available"
-		button.disabled = not open or chosen_ship == ""
-		button.pressed.connect(_enter_listed.bind(str(world.get("id", ""))))
+		var button := Departure.Choice.new()
+		button.world = true
+		button.title = str(world.get("name","World"))
+		button.subtitle = "%d pilot%s aboard" % [pilots,"" if pilots == 1 else "s"]
+		button.badge = status.to_upper()
+		button.art = SectorArt.texture("vellum")
+		button.disabled = status != "available" or chosen_ship == "" or id == ""
+		button.fit(dock.unit)
+		button.pressed.connect(_enter_listed.bind(id))
 		worlds_list.add_child(button)
 
 
@@ -855,8 +825,6 @@ func _choose(class_id: String) -> void:
 		creating_ship = false
 		_show_ships()
 		ships_status.text = "Commissioning…"
-		for child in ships_list.get_children():
-			child.queue_free()
 		Online.create_mothership(class_id)
 		return
 	start_game.emit(class_id)
@@ -890,22 +858,35 @@ func _card(class_id: String) -> PanelContainer:
 	return card
 
 
-class HullPlate extends Control:
-	func _draw() -> void:
-		var board := Rect2(Vector2.ZERO, size).grow(-4)
-		Silhouette.drafting_grid(self, board, 32)
-		draw_arc(board.get_center(), minf(size.x, size.y) * .4, 0, TAU, 96, Color("5ad7f044"), 1.3, true)
-
-
 class NavGlyph extends Control:
 	var symbol: String
+	var accent: Color
 
 	func _draw() -> void:
-		var col := Color("052337") if symbol == "launch" else Color("88d9ee")
+		var col := Color("052337") if symbol in ["launch","depart"] else accent
 		var k := size.y / 54.0
-		draw_set_transform(Vector2(29 * k, size.y / 2), 0, Vector2.ONE * k)
+		var tag := ""
 		match symbol:
-			"launch":
+			"launch": tag = "ONLINE"
+			"duel": tag = "1 VS 1"
+			"wing": tag = "%d WAVES" % Gauntlet.WAVES.size()
+		if not tag.is_empty():
+			var button := get_parent() as Button
+			var font := button.get_theme_font("font")
+			var title_end := button.get_theme_stylebox("normal").content_margin_left + font.get_string_size(button.text, HORIZONTAL_ALIGNMENT_LEFT, -1, button.get_theme_font_size("font_size")).x
+			var px := roundi(14 * k)
+			var width := ThemeKit.CONSOLE.get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x + 18 * k
+			var box := Rect2(size.x - 43 * k - width, size.y * .5 - 10 * k, width, 20 * k)
+			if box.position.x > title_end + 6 * k:
+				draw_rect(box, Color(col, .09))
+				draw_rect(box, Color(col, .35), false, 1.)
+				draw_string(ThemeKit.CONSOLE, box.position + Vector2(0., 15 * k), tag, HORIZONTAL_ALIGNMENT_CENTER, width, px, col)
+		draw_set_transform(Vector2(29 * k, size.y / 2), 0, Vector2.ONE * k)
+		draw_circle(Vector2.ZERO, 19., Color(col, .09))
+		draw_arc(Vector2.ZERO, 19., .4, 5.89, 42, Color(col, .45), 1., true)
+		draw_line(Vector2(31, -11), Vector2(31, 11), Color(col, .40), 1.3, true)
+		match symbol:
+			"launch","depart":
 				draw_polyline(PackedVector2Array([Vector2(-10, 9), Vector2(0, -10), Vector2(10, 9), Vector2(0, 4), Vector2(-10, 9)]), col, 2, true)
 			"duel":
 				draw_arc(Vector2.ZERO, 8, 0, TAU, 32, col, 1.7, true)
@@ -934,6 +915,7 @@ class NavGlyph extends Control:
 
 class Backdrop extends Control:
 	var wash := "left"
+	var show_region := true
 	var fade := GradientTexture2D.new()
 
 	func _init() -> void:
@@ -958,6 +940,8 @@ class Backdrop extends Control:
 		draw_set_transform(Vector2.ZERO)
 		if not portrait:
 			draw_texture_rect(fade, Rect2(0, 0, size.x * .56, size.y), false)
+		if not show_region:
+			return
 		var k := minf(2.5, ScreenKit.view_per_window())
 		draw_set_transform(Vector2(size.x * .07, 42 * k), 0, Vector2.ONE * k)
 		var amber := Color("ffc076")

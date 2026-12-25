@@ -2,6 +2,8 @@ shader_type spatial;
 
 uniform sampler2D relief : source_color, filter_linear_mipmap;
 uniform bool distant;
+uniform vec3 contact;
+uniform float cut = 0.0;
 varying vec3 rock_pos;
 varying vec3 weights;
 
@@ -22,4 +24,13 @@ void fragment() {
 	ALBEDO = (basalt + stone * .18) * (1. - fault * .27) * (distant ? COLOR.rgb : vec3(1.0));
 	ROUGHNESS = .94 - .29 * strata;
 	EMISSION = vec3(.06, .13, .22) * edge * (distant ? COLOR.b * .32 : .62);
+	if (cut > 0.) {
+		vec3 local = (rock_pos - .5) / .215;
+		float d = distance(normalize(local), contact);
+		float hot = 1. - smoothstep(.0, .73 + .49 * cut, d);
+		float split = 1. - smoothstep(.006, .037, abs(strata - .33 + .08 * local.y));
+		float pulse = 1. - smoothstep(.005, .06, abs(d - 1.65 * cut));
+		EMISSION += vec3(1., .26, .035) * hot * (.44 + 2.1 * split);
+		EMISSION += vec3(.07, .7, 1.) * pulse * (.22 + strata);
+	}
 }

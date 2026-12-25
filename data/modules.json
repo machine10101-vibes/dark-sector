@@ -1,4 +1,8 @@
 {
+  "ember_relic": {"id": "ember_relic", "name": "Ember Coil", "family": "hull", "slot": "Weapon", "shape": "coil", "blurb": "A Red Keel winding adds 12 damage per shot.", "effects": {"mass": 8, "power_draw": 8, "gun_damage": 12, "radius": 4}},
+  "prism_relic": {"id": "prism_relic", "name": "Prism Belt", "family": "hull", "slot": "Plate", "shape": "composite", "blurb": "Vellum laminates reinforce the hull by 84.", "effects": {"mass": 12, "power_draw": 4, "hp": 84, "radius": 6}},
+  "grudge_relic": {"id": "grudge_relic", "name": "Grudge Drive", "family": "hull", "slot": "Drive", "shape": "booster", "blurb": "Reaver turbines add 54 thrust and 12 lateral thrust.", "effects": {"mass": 5, "power_draw": 6, "thrust": 54, "strafe": 12}},
+  "rust_relic": {"id": "rust_relic", "name": "Rust Loom", "family": "hull", "slot": "Hangar", "shape": "", "blurb": "Mother Rust\u2019s rig cuts ore 50% faster and adds 28 cargo.", "effects": {"mass": 3, "power_draw": 3, "cargo": 28, "sensor": 100}},
   "bond_plate": {
     "id": "bond_plate",
     "name": "Bond Plate",

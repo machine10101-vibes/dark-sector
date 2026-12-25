@@ -153,12 +153,16 @@ func _send_live() -> void:
 			_pending_events.append(event)
 
 
-func _live_done(_result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+func _live_done(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
 	_live_busy = false
-	var parsed = JSON.parse_string(body.get_string_from_utf8())
-	var data: Dictionary = parsed if typeof(parsed) == TYPE_DICTIONARY else {}
-	if code < 200 or code >= 300:
+	# A timeout or an empty response carries no new world snapshot. Preserve
+	# the last sequence and pilots so the next poll can resume from there.
+	if result != HTTPRequest.RESULT_SUCCESS or code < 200 or code >= 300 or body.is_empty():
 		return
+	var packet := JSON.new()
+	if packet.parse(body.get_string_from_utf8()) != OK or typeof(packet.data) != TYPE_DICTIONARY:
+		return
+	var data: Dictionary = packet.data
 	_since = int(data.get("seq", _since))
 	if data.has("pilots"):
 		pilots = data.pilots

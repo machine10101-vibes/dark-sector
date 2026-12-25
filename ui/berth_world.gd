@@ -17,6 +17,7 @@ var gantry: Node3D
 var pod: Node3D
 var beacon: MeshInstance3D
 var planet: MeshInstance3D
+var title_ring: MeshInstance3D
 var debris: Array = []
 var traffic: Node3D
 var hulls: Dictionary = {}
@@ -25,6 +26,9 @@ var meshes := {}
 
 func _ready() -> void:
 	_sky()
+	title_ring = SectorArt.orbit_band(Vector3(-.23, 1., .34), Vector3(-.86, .52, -.47), true)
+	title_ring.scale = Vector3.ONE * 34.
+	add_child(title_ring)
 	planet = SectorArt.globe(34.0)
 	add_child(planet)
 	_debris()
@@ -44,8 +48,10 @@ func set_mode(next: String) -> void:
 	if planet != null:
 		planet.scale = Vector3.ONE
 		SectorArt.light_globe(planet, "vellum" if mode == "login" else "cinder", Vector3(-.86, .52, -.47))
+		title_ring.visible = mode == "title"
 		if mode == "title":
 			planet.position = Vector3(56, 28, -88)
+			title_ring.position = planet.position
 		elif mode == "login":
 			planet.scale = Vector3.ONE * 1.25
 			planet.position = Vector3(2, -67, -58)
@@ -221,6 +227,11 @@ func _stage_hangar() -> void:
 
 func feature(id: String) -> void:
 	featured = id
+	preview_hull(id)
+
+
+## Previewing a pilot's ship must not change the title screen's duel selection.
+func preview_hull(id: String) -> void:
 	var escorts := HULLS.duplicate()
 	escorts.erase(id)
 	hub.position = Vector3(7, 20, -55)

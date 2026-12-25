@@ -21,6 +21,18 @@ func _run() -> void:
 	for i in 6:
 		await process_frame
 	var game = root.get_node("Game")
+	var online = root.get_node("Online")
+	online._since = 8
+	for response in [[HTTPRequest.RESULT_TIMEOUT, 0, ""], [0, 200, ""], [0, 503, "Down"], [0, 200, "{"]]:
+		online._live_busy = true
+		online._live_done(response[0],response[1],PackedStringArray(),response[2].to_utf8_buffer())
+		if online._live_busy or online._since != 8:
+			_fail("A missed world poll must release the request and keep the last sequence")
+			return
+	online._live_done(0,200,PackedStringArray(),JSON.stringify({"seq":9,"pilots":[]}).to_utf8_buffer())
+	if online._since != 9:
+		_fail("A valid world snapshot after a timeout must still apply")
+		return
 	var view = main.sector
 	var hud = main.hud
 	if not is_equal_approx(float(game.zoom), 0.9) or str(game.view) != "classic":
@@ -40,6 +52,40 @@ func _run() -> void:
 		return
 	if hud.menu_wheel(Vector2(24, 24), false):
 		_fail("The wheel off the menu should be free to zoom")
+		return
+	var yard = hud.foundry
+	for page in ["module","craft","refine"]:
+		yard._page(page)
+		for i in yard.count:
+			yard._step(1)
+			if yard.recipe.has("print") and not yard.action.disabled:
+				_fail("A locked blueprint is actionable")
+				return
+	yard.choose("craft","fighter")
+	game.sim.player.cargo = {"iron":4,"aluminum":2,"copper":2,"gold":1}
+	game.sim.hold_npc = true
+	yard.refresh()
+	if yard.action.disabled or yard.bill.seconds != 29. or not hud.panel.get_global_rect().encloses(yard.action.get_global_rect()):
+		_fail("Fighter button must fit and include three pours")
+		return
+	yard.action.pressed.emit()
+	await process_frame
+	if not game.sim.works.active or not game.sim.player.cargo.is_empty() or not yard.action.disabled:
+		_fail("Build action reserves a single job")
+		return
+	var total: int = game.sim.craft.size()
+	hud._toggle("hangar")
+	PlasmaHarvest.step(game.sim,30.)
+	await process_frame
+	if hud.hangar_rows.size() != total+1:
+		_fail("The hangar updates on delivery")
+		return
+	hud._toggle("bay")
+	await process_frame
+	yard.outfit_requested.emit()
+	await process_frame
+	if not hud.install_button.is_visible_in_tree():
+		_fail("Outfit must keep the original yard fittings available")
 		return
 	hud.install_button.pressed.emit()
 	await process_frame

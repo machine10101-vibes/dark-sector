@@ -29,6 +29,7 @@ var bar := Rect2()
 var chips: Array = []
 var font: Font
 var braking := -2
+var portraits := {}
 ## Where the touch rows start. Off to the right when the stick needs the left.
 var left := 12.0
 
@@ -108,16 +109,18 @@ func _helm_keys() -> Array:
 func _lay_touch(armed: bool) -> void:
 	var x := left
 	var y := roster.position.y
+	var spread := not battle and size.y > size.x
+	var step := (size.x / unit - 2 * x + 3.) / 5 if spread else 77.
 	if armed:
 		for row in ORDERS:
-			_chip(Rect2(x, y, 74, 34), "wing", row[1], row[0])
-			x += 77
+			_chip(Rect2(x, y, step - 3, 34), "wing", row[1], row[0])
+			x += step
 		y += 38
 	x = left
 	for row in _helm_keys():
-		_chip(Rect2(x, y, 74, 34), row[1], row[2], row[0])
-		x += 77
-	_chip(Rect2(x, y, 100, 34), "power", "next", "Bus")
+		_chip(Rect2(x, y, step - 3, 34), row[1], row[2], row[0])
+		x += step
+	_chip(Rect2(x, y, step - 3 if spread else 100., 34), "power", "next", "Bus")
 
 
 func _chip(rect: Rect2, kind: String, value: String, label: String, key := "") -> void:
@@ -265,21 +268,23 @@ func _boat(sim, rect: Rect2, uid: String) -> void:
 		var hot := not touch and rect.has_point(get_local_mouse_position() / unit)
 		draw_rect(rect, Color("12374a") if hot else (Color("0c2737") if out else Color("081a27")))
 		draw_rect(Rect2(rect.position, Vector2(3, rect.size.y)), WARN if lost else (TEAL if out else Color("2c5369")))
-		var art := Silhouette.texture(str(item.def_id))
+		if not portraits.has(item.def_id):
+			portraits[item.def_id] = Silhouette.portrait(item.def_id)
+		var art: Texture2D = portraits[item.def_id]
 		if art != null:
-			var room := Vector2(36, 24)
+			var room := Vector2(43, 29)
 			var fit_to := art.get_size() * minf(room.x / art.get_width(), room.y / art.get_height())
-			draw_texture_rect(art, Rect2(rect.position + Vector2(9, 4) + (room - fit_to) * 0.5, fit_to), false, Color(1, 1, 1, 0.3 if lost else 1.0))
-		var ink := MUTED if lost or not out else PALE
-		_text(rect.position + Vector2(52, 14), str(item.name), ink, 13)
+			draw_texture_rect(art, Rect2(rect.position + Vector2(6, 1) + (room - fit_to) * 0.5, fit_to), false, Color(1, 1, 1, 0.3 if lost else 1.0))
+		var ink := MUTED if lost else PALE
+		_text(rect.position + Vector2(52, 14), str(item.name), ink, 13, 106)
 		var word := state_word(sim, item)
-		if hot and not lost:
+		if hot and not lost and float(item.get("rearm",0)) <= 0 and state != "returning":
 			word = "RECALL" if out else "LAUNCH"
-		_text(rect.position + Vector2(0, 14), word, CYAN if hot else (WARN if lost else (TEAL if out else MUTED)), 11, rect.size.x - 7, HORIZONTAL_ALIGNMENT_RIGHT)
+		_text(rect.position + Vector2(0, 14), word, CYAN if hot else (WARN if lost else (TEAL if out else CYAN)), 11, rect.size.x - 7, HORIZONTAL_ALIGNMENT_RIGHT)
 		var hull := float(item.hp) / maxf(1.0, float(item.max_hp))
 		var charge := float(item.battery) / maxf(1.0, float(item.max_battery))
-		_gauge(Rect2(rect.position + Vector2(52, 20), Vector2(84, 3)), hull, CYAN if hull > 0.4 else WARN)
-		_gauge(Rect2(rect.position + Vector2(140, 20), Vector2(82, 3)), charge, AMBER)
+		_gauge(Rect2(rect.position + Vector2(52, 20), Vector2(84, 5)), hull, CYAN if hull > 0.4 else WARN)
+		_gauge(Rect2(rect.position + Vector2(140, 20), Vector2(82, 5)), charge, AMBER)
 		return
 
 
@@ -310,13 +315,15 @@ func _button(sim, chip: Dictionary) -> void:
 	var on := _lit(sim, chip)
 	var hot := not touch and rect.has_point(get_local_mouse_position() / unit)
 	var tint := AMBER if chip.kind == "power" else CYAN
-	draw_rect(rect, Color("061420d9"))
+	draw_rect(rect, Color("08192df5"))
+	draw_line(rect.position + Vector2(3, 1), rect.position + Vector2(rect.size.x * .35, 1), Color(tint, .85 if on else .38), 2.)
 	if on or hot:
 		draw_rect(rect, Color(tint, 0.24 if on else 0.1))
 	draw_rect(rect, Color(tint, 0.95 if on else (0.6 if hot else 0.26)), false, 1)
 	var label := str(chip.label)
 	if chip.value == "next":
-		label = "Bus: %s" % {"balanced": "even"}.get(str(sim.helm.power), str(sim.helm.power))
+		var bus := str({"balanced": "even"}.get(str(sim.helm.power), str(sim.helm.power)))
+		label = bus.to_upper() if rect.size.x < 90 else "Bus: %s" % bus
 	var ink := tint if on or hot else PALE
 	var pixels := 11 if chip.kind == "power" else 13
 	var key := str(chip.key)

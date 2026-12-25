@@ -313,7 +313,11 @@
       "id": "ready_rack",
       "module": "ready_rack",
       "cost": { "aluminum": 2, "iron": 1 }
-    }
+    },
+    {"id": "ember_relic", "module": "ember_relic", "print": "ember", "seconds": 10, "cost": {"alloy_billet": 2, "circuit_lace": 1}},
+    {"id": "prism_relic", "module": "prism_relic", "print": "prism", "seconds": 10, "cost": {"alloy_billet": 1, "circuit_lace": 1, "hull_resin": 1}},
+    {"id": "grudge_relic", "module": "grudge_relic", "print": "grudge", "seconds": 10, "cost": {"alloy_billet": 2, "hull_resin": 1, "iron": 2}},
+    {"id": "rust_relic", "module": "rust_relic", "print": "rust", "seconds": 10, "cost": {"alloy_billet": 1, "hull_resin": 1, "circuit_lace": 1}}
   ],
   "forge": [
     {
@@ -390,6 +394,10 @@
       "craft": "mender",
       "seconds": 11.0,
       "cost": { "alloy_billet": 1, "hull_resin": 1, "copper": 1 }
-    }
+    },
+    {"id": "ember_wing", "craft": "fighter", "print": "ember", "name": "Ember Fighter", "seconds": 14, "cost": {"alloy_billet": 2, "circuit_lace": 1, "gold": 1}},
+    {"id": "prism_wing", "craft": "picket", "print": "prism", "name": "Prism Picket", "seconds": 14, "cost": {"alloy_billet": 1, "circuit_lace": 1, "hull_resin": 1, "gold": 1}},
+    {"id": "grudge_wing", "craft": "maul", "print": "grudge", "name": "Grudge Maul", "seconds": 14, "cost": {"alloy_billet": 2, "hull_resin": 1, "iron": 2, "gold": 1}},
+    {"id": "rust_wing", "craft": "mender", "print": "rust", "name": "Rust Mender", "seconds": 14, "cost": {"alloy_billet": 1, "hull_resin": 1, "circuit_lace": 1, "gold": 1}}
   ]
 }
