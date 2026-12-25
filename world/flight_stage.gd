@@ -715,14 +715,17 @@ func sync(sim, cam: Eye) -> void:
 		var shadow := dust_shadows[i]
 		shadow.position = rock.position + Vector3(-3.38, -.52, 3.38) * rock.scale.y
 	targets.clear()
+	# On the compass, keep the path to the inspected point clear instead
+	# of cutting away a globe because the ship happens to sit behind it.
+	var pivot := cam.observer if cam.mode == "compass" else Eye.world(sim.player.pos)
 	for body in sim.planets:
 		var globe: MeshInstance3D = planets[body.id]
 		globe.material_override.set_shader_parameter("weather", weather)
 		globe.rotation.y = sim.time * body.spin * 0.16
 		# The simulated flight plane passes through each planet. Never bury
 		# the keel (or the eye) inside an opaque globe during a flyby.
-		var nearest := Geometry3D.get_closest_point_to_segment(globe.position, cam.global_position, Eye.world(sim.player.pos))
-		globe.visible = nearest.distance_to(globe.position) > body.radius
+		var nearest := Geometry3D.get_closest_point_to_segment(globe.position, cam.global_position, pivot)
+		globe.visible = nearest.distance_to(globe.position) > body.radius or (cam.mode == "compass" and pivot.distance_to(globe.position) < body.radius)
 		if ring_bands.has(body.id):
 			ring_bands[body.id].visible = globe.visible
 		if globe.visible:
@@ -741,8 +744,8 @@ func sync(sim, cam: Eye) -> void:
 		_target(sim.city_pos, city.position, float(sim.defs.system.city.radius), 220.0)
 	_target(sim.pocket_pos, station.position + Vector3.UP * 36, 22, 45)
 	var sun_r: float = sim.defs.system.star.radius
-	var closest := Geometry3D.get_closest_point_to_segment(Vector3.ZERO, cam.global_position, Eye.world(sim.player.pos))
-	sun.visible = closest.length() > sun_r
+	var closest := Geometry3D.get_closest_point_to_segment(Vector3.ZERO, cam.global_position, pivot)
+	sun.visible = closest.length() > sun_r or (cam.mode == "compass" and pivot.length() < sun_r)
 	if sun.visible:
 		sun.rotation.y = sim.time * .012
 		sun.material_override.set_shader_parameter("phase", sim.time * .26)
@@ -777,7 +780,7 @@ func _sync_fields(sim, cam: Eye) -> void:
 	var close := {}
 	var eye := cam.global_position
 	var keel := Eye.world(sim.player.pos)
-	var chart := Game.zoom < 0.28 or cam.mode == "tactical"
+	var chart := Game.zoom < 0.28 or cam.mode in ["tactical", "compass"]
 	var viewport := get_viewport().get_visible_rect()
 	for node in sim.nodes:
 		var size := float(node.size)
@@ -790,7 +793,7 @@ func _sync_fields(sim, cam: Eye) -> void:
 		var margin := 1.8 * size * viewport.size.y / maxf(distance, 1)
 		if not viewport.grow(margin).has_point(screen):
 			continue
-		if distance < size * 55 and Geometry3D.get_closest_point_to_segment(pos, eye, keel).distance_to(pos) < size * 0.92:
+		if cam.mode != "compass" and distance < size * 55 and Geometry3D.get_closest_point_to_segment(pos, eye, keel).distance_to(pos) < size * 0.92:
 			# Keep the keel visible when the eye swings past a foreground rock.
 			if pos.distance_to(keel) > size or distance < size:
 				continue

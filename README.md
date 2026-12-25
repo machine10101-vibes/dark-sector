@@ -2,6 +2,15 @@
 
 Third-person 3D spaceflight in Ashen Reach. The online game opens on the landing page, then email and password, then the motherships saved on that account, then **World 1**. Open **Fleet register** from the landing page for annotated three-quarter portraits and overhead views of all eighteen vessel types. Use **Next hull** under Local Traffic to inspect both Vellum cutters and all three Red Keel skiffs.
 
+## Universe compass
+
+In campaign flight, choose **Compass** at the helm, tap a blank part of the radar or press **M**. The opening view frames the whole playable Ashen Reach. Your ship, stations, planets, moon, star, belts, chart additions, deployed craft, traffic, wrecks and resource sites use the current sector positions. Contacts on the radar still lock targets. Local flight pauses while you browse. Other online pilots can keep playing.
+
+* Drag to orbit through 360°. Right-drag or choose **Pan** to move across the chart. Pinch or use the wheel and **− / +** to zoom. Two fingers also pan.
+* Select a globe, label or index row to center the 3D camera. The **Worlds** tab includes planet profiles, physical radii, landing sites and survey records. Flight chart distances use the game's compressed scale. Probe and surface discoveries fill in the survey log as you play.
+* Choose **Set course** to approach a distant world or **Choose landing site** when in shuttle range. Browsing alone leaves your course and probe progress intact.
+* Browse **Places**, **Fleet** and **Salvage** to find overlapping contacts. Search salvage by name or material. **My ship** centers the flagship. **Overview** or Home restores the complete chart. **Return to ship**, M or Escape closes it.
+
 ## Galaxy view
 
 Choose **Galaxy** beside **Full screen** on the title screen to fly over the spiral arms without loading a save. Drag to orbit and use the wheel or zoom buttons to change distance. **Back to menu** returns to the berth.

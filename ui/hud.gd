@@ -46,6 +46,7 @@ var view_group := ButtonGroup.new()
 var zoom_out_button: Button
 var zoom_in_button: Button
 var to_ship := ThemeKit.button("Return to ship")
+var compass: Control
 var galaxy := ThemeKit.button("Galaxy  [N]")
 var helm_readout := preload("res://ui/flight_badge.gd").new()
 var cluster
@@ -338,6 +339,10 @@ const ORDER_KEYS := {
 
 
 func _process(_delta: float) -> void:
+	if compass != null:
+		if Game.mode != "sector" or Game.sim == null or not Game.sim.player.alive or Game.sim.hail_open:
+			_close_compass()
+		return
 	if Game.mode != "sector" or Game.sim == null:
 		return
 	var ended := _duel_ended()
@@ -411,6 +416,8 @@ func _process(_delta: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if compass != null:
+		return
 	if Game.mode != "sector" or not (event is InputEventMouseButton) or not event.pressed:
 		return
 	var button := event as InputEventMouseButton
@@ -452,10 +459,17 @@ func _over(node: Control, screen_pos: Vector2) -> bool:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if compass != null:
+		get_viewport().set_input_as_handled()
+		return
 	if Game.mode != "sector" or not (event is InputEventKey) or not event.pressed or event.echo:
 		return
 	var key: Key = (event as InputEventKey).keycode
 	if results.visible or finish_at >= 0:
+		get_viewport().set_input_as_handled()
+		return
+	if key == KEY_M and not Game.duel:
+		_open_compass()
 		get_viewport().set_input_as_handled()
 		return
 	if key == KEY_V and return_view.visible:
@@ -723,8 +737,40 @@ func _show_plan(id: String) -> void:
 	foundry.choose("craft", id)
 
 
+func _open_compass() -> void:
+	if compass != null or Game.duel or Game.combat or Game.paused or Game.sim == null:
+		return
+	if panel.visible or options_box.visible or return_view.visible or Game.sim.hail_open or not Game.sim.player.alive:
+		return
+	var sector = get_parent().sector
+	sector.set_mapping(true)
+	Game.paused = true
+	touch_pad.clear_helm()
+	root.hide()
+	compass = preload("res://ui/universe_compass.gd").new()
+	add_child(compass)
+	compass.dismissed.connect(_close_compass)
+	compass.approach.connect(func(id: String):
+		_close_compass()
+		get_parent().approach_planet(id)
+	)
+	compass.open(Game.sim, sector.stage)
+
+
+func _close_compass() -> void:
+	var sector = get_parent().sector
+	sector.set_mapping(false)
+	compass.hide()
+	compass.queue_free()
+	compass = null
+	root.show()
+	Game.paused = false
+
+
 func _on_cluster(action: String, id: String) -> void:
 	match action:
+		"compass":
+			_open_compass()
 		"options":
 			_toggle_options()
 		"cycle":
@@ -1362,6 +1408,8 @@ func _claim_act(action: String) -> void:
 
 
 func reset_overlays() -> void:
+	if compass != null:
+		_close_compass()
 	if touch_pad.get_parent() != root:
 		touch_pad.reparent(root,false)
 	root.show()
