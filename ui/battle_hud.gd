@@ -111,7 +111,9 @@ func _draw() -> void:
 	var mark: Dictionary = sim.focus
 	if mark.get("kind") == "actor":
 		var veil := float(mark.get("max_screen", 0.0))
-		var target_box := Rect2(14, 12, 234, 92 if veil > 0.0 else 78)
+		var breach := str(mark.get("breach", ""))
+		var extra := 22 if breach != "" else 0
+		var target_box := Rect2(14, 12, 234, (92 if veil > 0.0 else 78) + extra)
 		var ion := float(mark.get("ion", 0.0))
 		_glass(target_box, CYAN if ion > 0 else WARN)
 		var center := Vector2(43, 49)
@@ -136,6 +138,10 @@ func _draw() -> void:
 		if veil > 0.0:
 			_text(Vector2(26, 94), "SCREEN", SCREEN, 11)
 			_gauge(Vector2(74, 85), 157, float(mark.get("screen", 0.0)) / veil, SCREEN)
+		if breach != "":
+			var exposed := bool(mark.get("exposed", false))
+			var note := breach + ("   /   +20% HULL" if exposed else "   /   BREACH")
+			_text(Vector2(28, target_box.end.y - 10), note, WARN if exposed else MUTED, 13)
 	else:
 		_text(Vector2(24, 32), "NO LOCK", MUTED)
 	var warning: Dictionary = sim.salvo.next_volley()
@@ -153,7 +159,7 @@ func _draw() -> void:
 		if tall and not sim.gauntlet.is_empty():
 			notice.y = 280 if touch else 176
 		var alert: bool = sim.salvo.notice_time > 0 or hull < 0.25
-		var ink := WARN if alert else CYAN
+		var ink := WARN if alert and not message.begins_with("IONISED") else CYAN
 		var span := font.get_string_size(message.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x * 0.5 + 18
 		_glass(Rect2(notice - Vector2(span, 16), Vector2(span * 2, 32)), ink)
 		for side in [-1, 1]:
@@ -313,12 +319,17 @@ func _key(action: String, key: String, gun: bool) -> void:
 	if action == "flak" and left <= 0. and not sim.salvo.counter_direction(sim.player).is_zero_approx():
 		ink = Color("7effd3")
 		selected = true
+	var combo: bool = action in ["broadside", "seeker"] and left <= 0. and sim.focus.get("primed", false)
+	if combo:
+		ink = Color("74faff")
 	var hot := not touch and box.has_point(get_local_mouse_position() / unit)
 	var cooling := left > 0. and active <= 0. and action != "pivot"
 	var face := box.grow(-1.)
-	_glass(face, MUTED if cooling else ink, selected or hot)
-	if selected:
-		Silhouette.light(self, face, Color(ink, .25))
+	_glass(face, MUTED if cooling else ink, selected or hot or combo)
+	if selected or combo:
+		Silhouette.light(self, face, Color(ink, .36 if selected else .22))
+	if combo:
+		_text(box.position + Vector2(box.size.x - 18, 16), "+10", ink, 11, true)
 	var duration: float = sim.defs.ships[sim.player.class_id].gun.cooldown if action == "pivot" else sim.salvo.COOLDOWN.get(action, 1.)
 	var progress := clampf(1. - left / maxf(.001, duration), 0., 1.)
 	if active > 0.:
@@ -337,6 +348,12 @@ func _key(action: String, key: String, gun: bool) -> void:
 		var hub := at - Vector2(0, 8)
 		draw_circle(hub, 19., Color("031226b8"))
 		draw_arc(hub, 19., 0, TAU, 32, Color(ink, .22), 2., true)
+		if selected:
+			for i in 4:
+				var angle := i * PI * .5
+				draw_arc(hub, 23., angle - .27, angle + .27, 8, ink, 2., true)
+		elif cooling:
+			draw_circle(hub, 18., Color("020e1bb0"))
 		if progress > 0.:
 			draw_arc(hub, 19., -PI/2, TAU * progress - PI/2, 36, Color(ink, 1. if selected or cooling else .65), 2. if selected or cooling else 1., true)
 		_icon(action, hub, MUTED if cooling else ink)

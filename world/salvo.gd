@@ -171,7 +171,7 @@ func attack(sim, cmd: Dictionary, gun: Dictionary) -> void:
 		return
 	remaining[kind] = COOLDOWN[kind]
 	player.fire_angle = offset.angle()
-	player.flash = 1.0
+	player.flash = 0. if kind == "arc" else 1.
 	player.recoil = 1.0
 	Ownership.on_captain_shot(sim, player.pos)
 	sim.sfx(kind)
@@ -300,8 +300,9 @@ func _beam(sim, volley: Dictionary) -> void:
 		# A full charge leaves the bus ringing: no drive, no guns.
 		if charged and hit.get("controller") == "npc" and bool(hit.alive):
 			hit.ion = ION_TIME
+			hit.primed = true
 			if notice != "INCOMING MISSILES":
-				_notify("%s IONISED" % str(hit.name).to_upper(), 1.1)
+				_notify("IONISED   /   BROADSIDE OR SEEKER", 1.1)
 		sim._note_blast({"pos": volley.target, "team": hit.team}, 0.35, "arc")
 
 

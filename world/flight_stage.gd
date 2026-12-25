@@ -60,8 +60,11 @@ var fighting := false
 
 
 func _ready() -> void:
+	var vapor := SectorArt.vapor()
 	var sky_mat := ShaderMaterial.new()
 	sky_mat.shader = preload("res://world/reach.gdshader")
+	sky_mat.set_shader_parameter("vapor", vapor)
+	sky_mat.set_shader_parameter("in_flight", true)
 	sky_mat.set_shader_parameter("nebula", SectorArt.texture("reach"))
 	var env := Environment.new()
 	env.background_mode = Environment.BG_SKY
@@ -84,6 +87,8 @@ func _ready() -> void:
 	var battle_sky := ShaderMaterial.new()
 	battle_sky.shader = preload("res://world/umbra.gdshader")
 	battle_sky.set_shader_parameter("nebula", SectorArt.texture("reach"))
+	battle_sky.set_shader_parameter("vapor", vapor)
+	battle_sky.set_shader_parameter("ember", Game.sim != null and not Game.sim.gauntlet.is_empty())
 	void_sky.sky_material = battle_sky
 	void_sky.radiance_size = Sky.RADIANCE_SIZE_32
 	space.environment = env
@@ -197,7 +202,7 @@ func build(sim) -> void:
 			rock.rotation = Vector3(i, i * 3.5, i * 1.7)
 			rocks.append(rock)
 			var shadow := _instance(self, dust)
-			shadow.scale = Vector3(1.85, 1., 3.8) * rock.scale.y
+			shadow.scale = Vector3(1.5, 1., 5.25) * rock.scale.y
 			shadow.rotation.y = -.78
 			shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			dust_shadows.append(shadow)
@@ -267,6 +272,7 @@ func build(sim) -> void:
 	add_child(dots)
 	if Game.duel:
 		_arena_belt(sim.player.pos)
+		_shingle()
 
 
 # Keep the lit limb high and clear of the opening lock on narrow displays.
@@ -295,6 +301,32 @@ func _arena_belt(origin: Vector2) -> void:
 		var basis := Basis(Vector3.UP, rng.randf_range(0., TAU)).scaled(Vector3(1.55, .8, 1.) * radius)
 		distant.set_instance_transform(i, Transform3D(basis, pos))
 		distant.set_instance_color(i, Color("7386aa").lerp(Color("b29e9b"), rng.randf()))
+
+
+# Fine debris scattered in fans off the shelf. One static batch per arena.
+func _shingle() -> void:
+	var batch := MultiMesh.new()
+	batch.transform_format = MultiMesh.TRANSFORM_3D
+	batch.use_colors = true
+	batch.mesh = distant.mesh
+	batch.instance_count = 384
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4138
+	for i in batch.instance_count:
+		var rock := rocks[i % rocks.size()]
+		var offset := Vector3(rng.randfn(), rng.randfn() * .36, rng.randfn())
+		offset *= rock.scale.y * 2.4
+		offset.x += offset.z * .83
+		var spin := Basis(Vector3.UP, rng.randf() * TAU)
+		var radius := .31 + 1.86 * pow(rng.randf(), 4.)
+		var point := rock.position + offset
+		point.y = minf(-32., point.y)
+		batch.set_instance_transform(i, Transform3D(spin.scaled(Vector3(1.45, .8, 1.) * radius), point))
+		batch.set_instance_color(i, Color("638491").lightened(rng.randf() * .4))
+	var chips := MultiMeshInstance3D.new()
+	chips.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	chips.multimesh = batch
+	add_child(chips)
 
 
 func _raise_city(sim) -> void:
@@ -645,15 +677,15 @@ func sync(sim, cam: Eye) -> void:
 	if fighting != Game.combat:
 		fighting = Game.combat
 		space.environment.sky = void_sky if fighting else chart_sky
-		space.environment.ambient_light_energy = 0.23 if fighting else 0.32
-		var lamps := [1.07, 0.91] if fighting else [1.18, 0.74]
+		space.environment.ambient_light_energy = 0.18 if fighting else 0.26
+		var lamps := [.88, .69] if fighting else [1.02, .66]
 		for child in get_children():
 			if child is DirectionalLight3D:
 				var key := lamps.size() == 2
 				child.light_energy = lamps.pop_front()
 				if key:
 					child.light_color = Color("ffdfba") if fighting else Color("ffdfbd")
-					child.rotation_degrees = Vector3(-34,-46,0) if fighting else Vector3(-37,-38,0)
+					child.rotation_degrees = Vector3(-24,-46,0) if fighting else Vector3(-37,-38,0)
 				else:
 					child.light_color = Color("66bcff") if fighting else Color("77bdff")
 	if arena_globe != null:
@@ -664,7 +696,7 @@ func sync(sim, cam: Eye) -> void:
 		rock.position.x = wrapf(rock.position.x - sim.player.pos.x, -550, 550) + sim.player.pos.x
 		rock.position.z = wrapf(rock.position.z - sim.player.pos.y, -580, 240) + sim.player.pos.y
 		var shadow := dust_shadows[i]
-		shadow.position = rock.position + Vector3(-2.35, -.65, 2.35) * rock.scale.y
+		shadow.position = rock.position + Vector3(-3.38, -.52, 3.38) * rock.scale.y
 	targets.clear()
 	for body in sim.planets:
 		var globe: MeshInstance3D = planets[body.id]
@@ -795,12 +827,14 @@ func _body(node: Dictionary) -> MeshInstance3D:
 	if not meshes.has(id):
 		meshes[id] = _rock(id)
 	var obj := _instance(self, meshes[id], Vector3.ZERO, size)
+	var relief := _relief(id)
 	for cluster in node.visual.ore:
 		var offset: Vector2 = cluster.pos / size
-		var height := sqrt(1.0 - offset.length_squared()) * 0.78
-		var deposit := _instance(obj, model(cluster.mat), Eye.world(offset, height))
+		var height := sqrt(maxf(.01, 1.0 - offset.length_squared()))
+		var normal := Eye.world(offset, height)
+		var deposit := _instance(obj, model(cluster.mat), _stone_point(normal, relief) * .93)
+		deposit.quaternion = Quaternion(Vector3.UP, normal) * Quaternion(Vector3.UP, cluster.rot)
 		_mineral(deposit, cluster.mat)
-		deposit.rotation.y = cluster.rot
 		deposit.set_meta("cluster", cluster.merged({"width": cluster.width / size}, true))
 	return obj
 
@@ -818,7 +852,7 @@ func _mineral(deposit: MeshInstance3D, id: String) -> void:
 			var mat := ShaderMaterial.new()
 			mat.shader = preload("res://world/mineral.gdshader")
 			mat.set_shader_parameter("base", coat.albedo_color if coat else Color(spec.albedo))
-			mat.set_shader_parameter("vein", Color(spec.vein))
+			mat.set_shader_parameter("vein", SectorArt.ore_light(id, Color(spec.vein)))
 			mat.set_shader_parameter("gloss", float(spec.gloss))
 			minerals[key] = mat
 		deposit.set_surface_override_material(i, minerals[key])
@@ -833,9 +867,7 @@ func _rock(id: String, segments := 32) -> Mesh:
 	var arrays := sphere.get_mesh_arrays()
 	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
-	var noise := FastNoiseLite.new()
-	noise.seed = id.hash()
-	noise.frequency = 1.85
+	var noise := _relief(id)
 	for i in points.size():
 		var n := points[i].normalized()
 		points[i] = _stone_point(n, noise)
@@ -852,16 +884,28 @@ func _rock(id: String, segments := 32) -> Mesh:
 	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	var stone := ShaderMaterial.new()
 	stone.shader = preload("res://world/rock.gdshader")
+	stone.set_shader_parameter("grain", SectorArt.vapor())
 	stone.set_shader_parameter("relief", SectorArt.texture(id))
 	stone.set_shader_parameter("distant", segments < 32)
 	result.surface_set_material(0, stone)
 	return result
 
 
+func _relief(id: String) -> FastNoiseLite:
+	var noise := FastNoiseLite.new()
+	noise.seed = id.hash()
+	noise.frequency = 1.85
+	return noise
+
+
 func _stone_point(direction: Vector3, noise: FastNoiseLite) -> Vector3:
 	var n := direction.normalized()
-	var ridge := absf(noise.get_noise_3dv(n * 2.6))
-	return n * (.93 + .29 * noise.get_noise_3dv(n) - .12 * ridge) * Vector3(1.04, .94, .98)
+	var ridge := absf(noise.get_noise_3dv(n * 2.2))
+	var seam := 1. - smoothstep(.01, .14, ridge)
+	var radius := .93 + .26 * noise.get_noise_3dv(n * .67) - .096 * seam
+	# Sheared plates interrupt the rounded outline.
+	radius = minf(radius, .79 / maxf(.1, absf(n.dot(Vector3(.82,.48,.31)))))
+	return n * (radius - .09 * ridge) * Vector3(1.1, .96, .97)
 
 
 func _dress_hub() -> void:
@@ -1169,13 +1213,15 @@ func _sync_fire(sim, cam: Camera3D) -> void:
 		var pos := Eye.world(blast.pos, 18. + float(blast.get("altitude", 0.)))
 		if not cam.is_position_in_frustum(pos):
 			continue
-		var intensity := 2.2 * exp(-blast.age * 10.)
+		var intensity := 3.1 * exp(-blast.age * 8.)
 		if blast.life >= 1.:
 			intensity += 5.5 * exp(-blast.age * 2.) + 3. * exp(-absf(blast.age - .56) * 12.)
+		if blast.style == "arc" and blast.life < 1.:
+			intensity *= .52
 		if intensity > peak:
 			peak = intensity
 			flash_light.position = pos
-			flash_light.light_color = Color("68caff") if blast.style in ["arc","aegis"] and blast.life < 1. else Color("ff993e")
+			flash_light.light_color = Color("68caff") if blast.style in ["arc","aegis","discharge"] and blast.life < 1. else Color("ff993e")
 	flash_light.visible = peak > .07
 	flash_light.light_energy = peak
 	while spark_pool.size() < sim.impacts.size():
@@ -1357,7 +1403,7 @@ func _bolt_look(style: String) -> Dictionary:
 			return {"color": Color("ffd27a"), "length": 6.0, "radius": 0.3, "ring": false, "twin": false, "flicker": 28.0}
 		"keelgun":
 			return {"color": Color("ff5a2c"), "length": 30.0, "radius": 0.6, "ring": true, "twin": false, "flicker": 40.0}
-		"screen":
+		"screen", "discharge":
 			return {"color": Color("6fb8ff"), "length": 8.0, "radius": 0.3, "ring": false, "twin": false, "flicker": 30.0}
 		"scrape":
 			return {"color": Color("c47a55"), "length": 3.5, "radius": 0.9, "ring": false, "twin": false, "flicker": 6.0}
@@ -1486,13 +1532,14 @@ func _place_blast(node: Dictionary, blast: Dictionary, cam: Camera3D) -> void:
 	var boss := bool(blast.get("boss", false))
 	var style := str(blast.get("style", "pulse"))
 	var reach := clampf((28.0 + power * 0.62) * (0.4 + k * 1.25), 22.0, 150.0)
-	var warhead := style in ["broadside", "starfall", "arc", "aegis", "flak", "seeker", "torpedo"] and life < 1.0
+	var electric := life < 1. and style in ["arc", "aegis", "discharge"]
+	var warhead := electric or (style in ["broadside", "starfall", "flak", "seeker", "torpedo"] and life < 1.)
 	if warhead:
 		reach *= 0.65
 	if boss:
 		reach *= 1.25
 	var hull_break := life >= 1.0
-	var tint := Color("ff801e") if hull_break else _weapon_color(style)
+	var tint := Color("ff620a") if hull_break else _weapon_color(style)
 	var root: Node3D = node.root
 	root.position = Eye.world(blast.pos, maxf(2., blast.get("altitude", 0.)) + k * 4.)
 	var bloom := reach * (0.28 + smoothstep(0.0, 0.22, k) * 0.62)
@@ -1518,9 +1565,9 @@ func _place_blast(node: Dictionary, blast: Dictionary, cam: Camera3D) -> void:
 		var phase := k
 		if hull_break:
 			phase = (k - i * .066) / (1.0 - i * .066)
-			var travel := reach * (.08 + .34 * smoothstep(0., .6, phase))
+			var travel := reach * (.10 + .41 * smoothstep(0., .36, phase))
 			card.position = Vector3(cos(ang) * travel, 2. + i * 1.4, sin(ang) * travel)
-		card.visible = phase >= 0.0
+		card.visible = phase >= 0.0 and not electric
 		_face(card, cam)
 		card.rotate_object_local(Vector3.BACK, float(i) * 0.85 + k)
 		var layers: Array[float] = [0.46, 0.72, 0.95, 1.18]
@@ -1540,7 +1587,7 @@ func _place_blast(node: Dictionary, blast: Dictionary, cam: Camera3D) -> void:
 		mat.set_shader_parameter("tint", tint.lerp(Color("fff1d4"), 0.55 if i == 0 else 0.12))
 		mat.set_shader_parameter("heat", heat * (1.05 if i < 2 else 0.5) * (0.25 if style == "scrape" else 1.0))
 		if hull_break:
-			mat.set_shader_parameter("heat", heat * (.88 + .55 * exp(-absf(phase - .068) * 25.)))
+			mat.set_shader_parameter("heat", heat * (.74 + .44 * exp(-absf(phase - .068) * 25.)))
 		mat.set_shader_parameter("age", maxf(0., phase))
 		mat.set_shader_parameter("seed", float(i) * 2.1 + power * 0.01)
 		i += 1
@@ -1560,13 +1607,13 @@ func _place_blast(node: Dictionary, blast: Dictionary, cam: Camera3D) -> void:
 			wave = clampf((k - .12) / .29, 0., 1.)
 			card.visible = i == 0 and wave > 0. and wave < 1.
 			card.scale = Vector3.ONE * reach * (.24 + 1.25 * (1.0 - pow(1.0 - wave, 2.0)))
-			mat.set_shader_parameter("heat", sin(PI * wave) * .87)
+			mat.set_shader_parameter("heat", sin(PI * wave) * .19)
 		mat.set_shader_parameter("seed", float(i) * 1.7 + power * 0.01)
 		i += 1
 	i = 0
 	for smoke in node.smokes:
 		var card: MeshInstance3D = smoke.node
-		var ang := TAU * float(i) / 5.0 + 0.4
+		var ang := TAU * float(i) / 6.0 + 0.4 + power
 		var lift := k * reach * (0.28 + float(i) * 0.04)
 		card.position = Vector3(cos(ang) * reach * 0.28 * k, reach * 0.08 + lift, sin(ang) * reach * 0.28 * k)
 		_face(card, cam)
@@ -1578,15 +1625,15 @@ func _place_blast(node: Dictionary, blast: Dictionary, cam: Camera3D) -> void:
 		# Keep individual smoke puffs apart as the hull comes apart. Five
 		# overlapping alpha layers would bury the fire and wreck underneath.
 		card.scale = Vector3.ONE * reach * (0.15 + k * 0.18 if life >= 1.0 else 0.36 + k * 0.55)
-		card.visible = k > 0.08
+		card.visible = k > 0.08 and not electric
 		if hull_break:
 			# Stretch expanding soot columns toward the ejected armour.
 			var out := Vector3(cos(ang), .25 + .18 * sin(i * 5.2), sin(ang))
-			var stream := reach * (1.0 - exp(-3.2 * k)) * (.48 + .19 * sin(i * 8.))
+			var stream := reach * (1.0 - exp(-3.2 * k)) * (.94 + .23 * sin(i * 8.))
 			card.position = out * stream * .65 + Vector3.UP * (4.0 + k * 7.0)
 			var axis := cam.global_basis.inverse() * out
 			card.global_basis = cam.global_basis * Basis(Vector3.BACK, atan2(axis.y, axis.x))
-			card.scale = Vector3(stream * 1.12, reach * (.09 + .21 * k), 1.)
+			card.scale = Vector3(stream * 1.16, reach * (.084 + .24 * k), 1.)
 		var mat: ShaderMaterial = smoke.mat
 		mat.set_shader_parameter("tint", tint)
 		mat.set_shader_parameter("heat", 1.0 - k)
@@ -1616,7 +1663,7 @@ func _place_blast(node: Dictionary, blast: Dictionary, cam: Camera3D) -> void:
 		var mote: MeshInstance3D = cinder.node
 		mote.position = Vector3(cos(ang) * fly, sin(float(i) + k * 4.0) * reach * 0.06, sin(ang) * fly)
 		mote.scale = Vector3.ONE * (0.55 + float(i % 3) * 0.25) * (1.15 - k * 0.7)
-		mote.visible = style != "scrape"
+		mote.visible = style != "scrape" and not electric
 		var mat: ShaderMaterial = cinder.mat
 		mat.set_shader_parameter("tint", tint)
 		mat.set_shader_parameter("heat", (1.0 - k) * 0.85)
@@ -1624,8 +1671,8 @@ func _place_blast(node: Dictionary, blast: Dictionary, cam: Camera3D) -> void:
 	i = 0
 	for plate in node.plates:
 		var ang := TAU * float(i) / 6.0 + 0.4 + power
-		var ease := 1.0 - pow(1.0 - k, 2.0)
-		var fly := reach * (0.08 + ease * 0.72) * (0.7 + float(i % 4) * 0.08)
+		var ease := 1.0 - pow(1.0 - k, 3.6 if hull_break else 2.0)
+		var fly := reach * (0.08 + ease * (1.26 if hull_break else .72)) * (0.7 + float(i % 4) * 0.08)
 		var chunk: MeshInstance3D = plate.plate
 		chunk.position = Vector3(cos(ang) * fly, sin(ang * 2.0) * reach * 0.08 * ease, sin(ang) * fly)
 		chunk.rotation = Vector3(k * (2.2 + float(i) * 0.3), ang + k * 1.4, k * 0.8)

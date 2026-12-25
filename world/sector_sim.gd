@@ -1,6 +1,9 @@
 class_name SectorSim
 extends RefCounted
 
+const ARMOR_FACES := ["FRONT", "STARBOARD", "AFT", "PORT"]
+const BREACH_MULTIPLIER := 1.2
+const DISCHARGE_DAMAGE := 10.
 const LATCH_RADIUS := 110.0
 ## How hard each weapon leans on a screen before the hull is touched.
 const SCREEN_BITE := {
@@ -442,7 +445,7 @@ func point_at(pos: Vector2) -> Dictionary:
 			"radius": reach,
 			"team": team,
 			"team_name": team_name,
-			"hp": int(actor.hp),
+			"hp": ceili(actor.hp),
 			"max_hp": int(Fit.stats(defs, actor).hp_max),
 		}, reach + slop)
 	for item in craft:
@@ -554,11 +557,14 @@ func _live_mark(mark: Dictionary) -> Dictionary:
 					return {}
 				next.pos = actor.pos
 				var actor_stats := Fit.stats(defs, actor)
-				next.hp = int(actor.hp)
+				next.hp = ceili(actor.hp)
 				next.max_hp = int(actor.max_hp)
 				next.screen = float(actor.get("screen", 0.0))
 				next.max_screen = float(actor.get("max_screen", 0.0))
 				next.ion = float(actor.get("ion", 0.0))
+				next.primed = primed(actor)
+				next.exposed = exposed(actor, player.pos - actor.pos) and next.screen <= 0.
+				next.breach = actor.get("breach", "") if actor.hp <= actor.max_hp * .7 else ""
 				next.vel = actor.vel
 				next.radius = float(actor_stats.hit_radius)
 				found = true
@@ -829,7 +835,7 @@ func lock_actor(id: String) -> void:
 			"radius": float(stats.hit_radius),
 			"team": team,
 			"team_name": team_name,
-			"hp": int(actor.hp),
+			"hp": ceili(actor.hp),
 			"max_hp": int(actor.max_hp),
 			"screen": float(actor.get("screen", 0.0)),
 			"max_screen": float(actor.get("max_screen", 0.0)),
@@ -859,6 +865,7 @@ func solution() -> Dictionary:
 			lead = aim_point
 	var lead_m := lead.distance_to(there)
 	var reach := float(gun.range)
+	var damage := float(gun.damage) * (BREACH_MULTIPLIER if focus.get("exposed", false) else 1.)
 	var hp := int(focus.get("hp", 0))
 	var max_hp := int(focus.get("max_hp", hp))
 	return {
@@ -869,7 +876,7 @@ func solution() -> Dictionary:
 		"bearing": bearing,
 		"in_range": dist <= reach,
 		"in_arc": absf(bearing) < 0.35 and dist <= reach,
-		"damage": float(gun.damage),
+		"damage": damage,
 		"range": reach,
 		"cooldown": float(player.get("fire_cd", 0.0)),
 		"cool_max": float(gun.cooldown),
@@ -879,7 +886,7 @@ func solution() -> Dictionary:
 		"closing": closing,
 		"lead": lead,
 		"lead_m": lead_m,
-		"shots": int(ceil(float(hp) / float(gun.damage))) if float(gun.damage) > 0.0 and hp > 0 else 0,
+		"shots": ceili(float(hp) / damage) if damage > 0.0 and hp > 0 else 0,
 	}
 
 
@@ -1000,7 +1007,25 @@ func try_fire(unit: Dictionary, gun: Dictionary, dir := Vector2.ZERO) -> bool:
 	return true
 
 
+static func armor_face(unit: Dictionary, incoming: Vector2) -> String:
+	if incoming.is_zero_approx():
+		return ""
+	var angle := wrapf(incoming.angle() - float(unit.rot), -PI, PI)
+	return ARMOR_FACES[posmod(roundi(angle * 2 / PI), 4)]
+
+
+static func exposed(unit: Dictionary, incoming: Vector2) -> bool:
+	return (unit.get("controller") == "npc" and unit.hp <= unit.max_hp * .7
+		and not incoming.is_zero_approx() and armor_face(unit, incoming) == unit.get("breach", ""))
+
+
+static func primed(unit: Dictionary) -> bool:
+	return float(unit.get("ion", 0.)) > 0. and unit.get("primed", false)
+
+
 func damage_unit(unit: Dictionary, amount: float, attacker: String, style: String = "pulse", incoming := Vector2.ZERO) -> void:
+	if amount <= 0. or not is_finite(amount):
+		return
 	if unit.has("state"):
 		if str(unit.state) == "docked" or str(unit.state) == "lost":
 			return
@@ -1019,13 +1044,29 @@ func damage_unit(unit: Dictionary, amount: float, attacker: String, style: Strin
 		amount = _soak(unit, amount, style, incoming)
 		if amount <= 0.0:
 			return
+	# Bonuses are only for captain fire that got through the screen. Keep
+	# the ion stun independent of the one-use charge on a multi-hit salvo.
+	var face := armor_face(unit, incoming)
+	var report := ""
+	if attacker == player.agent_id and style != "scrape" and unit.get("controller") == "npc":
+		if exposed(unit, incoming):
+			amount *= BREACH_MULTIPLIER
+			report = face + " CRITICAL"
+		if style in ["broadside", "seeker"] and primed(unit):
+			unit.primed = false
+			amount += DISCHARGE_DAMAGE
+			report = "DISCHARGE"
+			if salvo.notice.begins_with("IONISED"):
+				salvo._notify("DISCHARGE   +10", .75)
+			_note_blast(unit, .59, "discharge")
+			sfx("intercept")
 	unit.hp = float(unit.hp) - amount
 	unit.hurt_cd = 0.4
 	if unit.hp > 0 and unit.hp <= unit.max_hp * 0.7 and unit.hp + amount > unit.max_hp * 0.7:
-		# Store the breach relative to the hull so its fire follows subsequent turns.
-		var angle := wrapf(incoming.angle() - float(unit.rot), -PI, PI) if not incoming.is_zero_approx() else 0.0
-		unit.breach = ["FRONT", "STARBOARD", "AFT", "PORT"][posmod(roundi(angle * 2 / PI), 4)]
-	_note_impact(unit, amount, style)
+		unit.breach = face if face != "" else "FRONT"
+		if report == "":
+			report = unit.breach + " BREACH"
+	_note_impact(unit, amount, style, report, incoming)
 	if float(unit.hp) > 0.0:
 		_keel_shear(unit, amount)
 	if str(unit.get("controller", "")) == "pilot":
@@ -1050,7 +1091,7 @@ func _soak(unit: Dictionary, amount: float, style: String, incoming: Vector2) ->
 	unit.screen_dir = incoming.angle() if not incoming.is_zero_approx() else float(unit.rot)
 	var held := minf(left, amount * bite)
 	unit.screen = left - held
-	_note_impact(unit, held, "screen")
+	_note_impact(unit, held, "screen", "SCREEN DOWN" if unit.screen <= 0. else "SCREEN", incoming)
 	if float(unit.screen) > 0.0:
 		return 0.0
 	unit.screen_down = 1.0
@@ -1073,11 +1114,14 @@ func _tend_screen(unit: Dictionary, dt: float, rate: float) -> void:
 		unit.screen = minf(full, float(unit.get("screen", 0.0)) + full * 0.1 * rate * dt)
 
 
-func _note_impact(unit: Dictionary, amount: float, style: String = "pulse") -> void:
+func _note_impact(unit: Dictionary, amount: float, style: String = "pulse", report := "", incoming := Vector2.ZERO) -> void:
 	if amount <= 0.0 or not unit.has("pos"):
 		return
 	var cap := float(unit.get("max_hp", amount))
 	impacts.append({
+		"unit": unit.get("id", ""),
+		"report": report,
+		"bearing": incoming.angle() - float(unit.get("rot", 0.)) if not incoming.is_zero_approx() else 0.,
 		"pos": unit.pos,
 		"amount": amount,
 		"age": 0.0,
@@ -1735,6 +1779,9 @@ func _bump_circle(ship: Dictionary, center: Vector2, radius: float, dmg: float) 
 
 
 func _kill(unit: Dictionary, attacker: String, style: String = "pulse") -> void:
+	if primed(unit) and salvo.notice.begins_with("IONISED"):
+		salvo.notice_time = 0.
+		salvo.notice = ""
 	unit.alive = false
 	unit.hp = 0.0
 	unit.thrusting = false

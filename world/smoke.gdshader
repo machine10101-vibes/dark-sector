@@ -32,8 +32,8 @@ void fragment() {
 	float detail = fbm(uv * 9.6 + n * 4. - age * 3.);
 	float radius = .21 + n * .52 + detail * .3;
 	float body = 1. - smoothstep(.31 * radius, radius, r);
-	vec3 soot = mix(vec3(.009,.013,.016), vec3(.15,.16,.17), n * detail);
+	vec3 soot = mix(vec3(.009,.013,.016), vec3(.09,.1,.11), n * detail);
 	float fire = smoothstep(.52, .87, detail + n * .24) * pow(heat, 3.);
 	ALBEDO = mix(soot, tint, fire);
-	ALPHA = body * smoothstep(.05, .26, age) * (1. - smoothstep(.61, 1., age)) * .95;
+	ALPHA = body * smoothstep(.04, .19, age) * (1. - smoothstep(.61, 1., age)) * .95;
 }

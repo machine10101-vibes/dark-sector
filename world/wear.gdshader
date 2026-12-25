@@ -30,11 +30,11 @@ void fragment() {
 	float scorch = smoothstep(0.70 - wear * 0.46, 0.98 - wear * 0.26, n);
 	float seam = smoothstep(0.455, 0.5, abs(fract(local_pos.x * 0.37 + n2 * 0.4) - 0.5));
 	float crack = seam * smoothstep(0.12, 0.7, wear);
-	float hot = crack * (0.45 + wear) + hit * (0.25 + scorch);
+	float hot = crack * (0.45 + wear) + hit * (0.12 + .64 * scorch);
 	vec3 ember = mix(vec3(0.62, 0.16, 0.04), vec3(1.0, 0.9, 0.7), clamp(hit, 0.0, 1.0));
 	// Unshaded passes drop EMISSION, so the glow has to go in with the colour.
 	float rim = smoothstep(0.12, 0.4, scorch) * (1.0 - smoothstep(0.4, 0.75, scorch)) * wear;
 	ALBEDO = mix(vec3(0.07, 0.04, 0.035), vec3(0.012, 0.01, 0.01), scorch)
 			+ ember * (hot * (1.1 + hit) + rim * 0.7);
-	ALPHA = clamp(scorch * (0.55 + wear * 0.34) + crack * 0.6 + hit * 0.5, 0.0, 0.94);
+	ALPHA = clamp(scorch * (0.55 + wear * 0.34) + crack * 0.6 + hit * 0.27, 0.0, 0.94);
 }

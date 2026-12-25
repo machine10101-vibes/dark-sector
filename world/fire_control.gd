@@ -204,8 +204,7 @@ func _arc_sight(sim, start: Vector2, target: Vector2, valid: bool) -> void:
 				for i in 4:
 					var angle := PI * .5 * i
 					draw_arc(m, 14. * scale, angle, angle + 1., 8, ink, 2. * scale, true)
-	var muzzle := start.move_toward(target, minf(28., start.distance_to(target) * .4))
-	var a := cam.unproject_position(Eye.world(muzzle, 5.))
+	var a := cam.unproject_position(Eye.world(start, 6.))
 	var normal := a.direction_to(contact).orthogonal() * scale
 	draw_line(a, contact, Color(ink, .12), 10. * scale, true)
 	for side in [-1., 1.]:

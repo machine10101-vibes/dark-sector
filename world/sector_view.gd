@@ -96,7 +96,7 @@ func _process(delta: float) -> void:
 		cam.follow(Game.sim.player, Game.zoom, delta)
 	stage.sync(Game.sim, cam)
 	director.queue_redraw()
-	effects.sync(Game.sim, cam, stage.fleet)
+	effects.sync(Game.sim, cam, stage.fleet, stage.fields)
 	queue_redraw()
 
 
@@ -319,35 +319,100 @@ func _battle_hull(ship: Dictionary, ink: Color) -> void:
 	var player: bool = ship == Game.sim.player
 	var lit := Color("65eaff") if player else Color("ff5338")
 	var frac := clampf(float(ship.hp) / maxf(ship.max_hp, 1.0), 0, 1)
-	# Project the reticle onto the same plane as the fire-control solution.
-	var rim := PackedVector2Array()
-	for i in 81:
-		var ray := Vector2.from_angle(i * TAU / 80.0)
-		var point := cam.unproject_position(center + Eye.world(ray * radius))
-		rim.append(point)
-		if player and i % 10 == 0 and i < 80:
-			draw_line(point, point.lerp(at, .065 if i % 20 else .16), Color(ink, .65), 1, true)
-	draw_polyline(rim, Color(lit, .47 if player else .29), 1, true)
-	var status := PackedVector2Array()
-	for i in 41:
-		var ray := Vector2.from_angle(0.56 + i * 0.051 * frac)
-		status.append(cam.unproject_position(center + Eye.world(ray * radius * 0.89)))
-	draw_polyline(status, Color(lit, .14), 5, true)
-	draw_polyline(status, Color(lit, .92), 1.5, true)
+	# Every segment lies on the flight plane. Keep the missing plate dark
+	# and leave room at the top for the heading and skill indicator.
+	var scale_ui := clampf(pixels / 75., .77, 1.3)
+	var track := _plane_arc(center, radius, 0., TAU, 64)
+	draw_polyline(track, Color(lit, .37 if player else .21), 1., true)
+	var sweep := PI * 1.39
+	var total := 20 if pixels > 54 else 12
+	var step := sweep / total
+	var start := (PI - sweep) * .5
+	var band := radius * .86
+	draw_polyline(_plane_arc(center, band, start, sweep, 48), Color("071722bd"), 3.7 * scale_ui, true)
+	var heat := float(ship.get("hurt_cd", 0.)) * 2.5
+	for i in total:
+		var fill := clampf(frac * total - i, 0., 1.)
+		if fill <= 0.:
+			break
+		var piece := _plane_arc(center, band, start + i * step, step * .91 * fill, 4)
+		draw_polyline(piece, Color(lit,.18), 7. * scale_ui, true)
+		draw_polyline(piece, lit.lerp(Color.WHITE, .27 + .43 * heat), 2.2 * scale_ui, true)
 	if player:
 		var nose := Eye.world(Vector2.from_angle(ship.rot) * radius)
-		_line(center + nose * .95, center + nose * 1.12, lit, 2)
-	if float(ship.get("max_screen", 0.0)) > 0.0:
-		var veil := clampf(float(ship.screen) / float(ship.max_screen), 0, 1)
-		var shield := PackedVector2Array()
-		for i in 41:
-			var ray := Vector2.from_angle(0.56 + i * 0.051)
-			shield.append(cam.unproject_position(center + Eye.world(ray * radius * 1.08)))
-		draw_polyline(shield, Color("1d3550"), 3, true)
-		if veil > 0.0:
-			draw_polyline(shield.slice(0, 1 + ceili(40 * veil)), Color("6fb4ff"), 2.2, true)
-	if float(ship.get("ion", 0.0)) > 0.0:
-		_text(at + Vector2(-26, pixels + 24), "IONISED", Color("8fdcff"))
+		_line(center + nose * .92, center + nose * 1.11, lit, 2.)
+		for i in 4:
+			var tick := Eye.world(Vector2.from_angle(i * PI * .5) * radius)
+			_line(center + tick * .94, center + tick * 1.045, Color(ink,.83), 1.)
+	var veil := float(ship.get("screen", 0.)) / maxf(1., ship.get("max_screen", 0.))
+	if veil > 0.:
+		draw_polyline(_plane_arc(center, radius * .93, start, sweep * veil, 42), Color("62aeff"), 2., true)
+	if frac <= .70 and ship.has("breach"):
+		var open := SectorSim.ARMOR_FACES.find(ship.breach)
+		if open >= 0:
+			var angle: float = ship.rot + open * PI * .5
+			var weak := _plane_arc(center, radius * 1.025, angle - .43, .86, 12)
+			draw_polyline(weak, Color("ff902e50"), 8., true)
+			draw_polyline(weak, Color("ffb541"), 2.4, true)
+	if player or ship.id == Game.sim.focus.get("id"):
+		_damage_report(ship, cam.unproject_position(center + Vector3.BACK * radius), scale_ui)
+
+
+func _plane_arc(center: Vector3, radius: float, start: float, span: float, samples: int) -> PackedVector2Array:
+	var points := PackedVector2Array()
+	for i in samples + 1:
+		var ray := Vector2.from_angle(start + span * i / samples)
+		points.append(cam.unproject_position(center + Eye.world(ray * radius)))
+	return points
+
+
+# Aggregate the salvo on the affected ship. A late splash should not hide a
+# discharge or a breach, and screen damage never counts towards hull loss.
+func _damage_report(ship: Dictionary, at: Vector2, scale_ui: float) -> void:
+	var hull := 0.
+	var screen := 0.
+	var report := ""
+	var bearing := 0.
+	var age := 1.15
+	# Only combine hits close enough to be part of the same volley.
+	for i in range(Game.sim.impacts.size() - 1, -1, -1):
+		var hit: Dictionary = Game.sim.impacts[i]
+		if hit.get("unit") != ship.id:
+			continue
+		if hull + screen == 0.:
+			age = hit.age
+			bearing = hit.bearing
+		elif hit.age - age > .36:
+			break
+		if hit.style == "screen":
+			screen += hit.amount
+		else:
+			hull += hit.amount
+		if hit.report == "DISCHARGE" or (hit.report != "" and report in ["", "SCREEN"]):
+			report = hit.report
+	var color := Color("ffcf73") if hull > 0. else Color("80e2ff")
+	if hull > 0.:
+		if report in ["", "SCREEN"]:
+			report = "HULL"
+		elif report == "SCREEN DOWN":
+			report = "SCREEN DOWN   /   HULL"
+		report += "   −%d" % ceili(hull)
+	elif screen > 0.:
+		report += "   −%d" % ceili(screen)
+	else:
+		return
+	color.a = 1. - smoothstep(.82, 1.15, age)
+	if age < .53:
+		var radius := maxf(34., Silhouette.bounds(Silhouette.hull_of(ship)).size.x * .75)
+		var sector := _plane_arc(Eye.world(ship.pos), radius, ship.rot + bearing - .35, .7, 12)
+		draw_polyline(sector, Color(color, .9 * (1. - age / .53)), 3., true)
+	var font_size := roundi(14. * maxf(.92, scale_ui) * clampf(ScreenKit.view_per_window(), 1., 1.55))
+	var width := ThemeKit.CONSOLE.get_string_size(report, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	var pos := (at + Vector2(-width * .5, font_size + 6. - age * 4.)).round()
+	if pos.y > get_viewport_rect().size.y - 88.:
+		pos = (cam.unproject_position(Eye.world(ship.pos)) + Vector2(-width * .5, -30.)).round()
+	draw_string_outline(ThemeKit.CONSOLE, pos, report, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 5, Color(Color("031120"), color.a))
+	draw_string(ThemeKit.CONSOLE, pos, report, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
 
 
 ## Warnings drawn on the flight plane, where the captain is already looking.
@@ -628,6 +693,8 @@ func _pointer(mark: Dictionary, color: Color) -> void:
 			center = Stage.field_center(node)
 	if cam.is_position_behind(center):
 		return
+	if not node.is_empty() and Game.sim.gather.active and mark.id == Game.sim.gather.target:
+		return
 	var radius := _pixels(center, mark.radius) + 7
 	draw_arc(cam.unproject_position(center), radius, 0, TAU, 96, color, 1.4, true)
 	if not node.is_empty() and not Game.sim.gather.active:
@@ -661,7 +728,8 @@ func _gather(sim) -> void:
 	var charge := float(sim.gather.progress)
 	var heat := Color("ff9b42")
 	var plasma := Color("3edbff")
-	var edge := Color(PlasmaHarvest.material_of(sim,PlasmaHarvest.yield_for(sim,pose.node)).vein).lightened(.28)
+	var mineral := PlasmaHarvest.yield_for(sim, pose.node)
+	var edge := SectorArt.ore_light(mineral, Color(PlasmaHarvest.material_of(sim, mineral).vein))
 	var burst := 1. + float(sim.gather.flash)
 	var r := (22. + 10. * charge) * burst
 	draw_line(from,tip,Color(plasma,.10),17.,true)
@@ -676,7 +744,12 @@ func _gather(sim) -> void:
 	for i in 8:
 		var t := fposmod(age*.91 + i*.125, 1.)
 		var point := tip.lerp(from,t) + side * 13. * sin(t*PI) * sin(i*7. + age*4.)
-		draw_line(point,point + delta*.045,Color(edge,.85),3.,true)
+		# Faceted fragments travel down the intake stream.
+		var axis := Vector2.from_angle(age * 4. + i) * (2.1 + 1.5 * sin(t * PI))
+		var wing := axis.orthogonal() * .8
+		Silhouette.light(self, Rect2(point - Vector2.ONE * 10., Vector2.ONE * 20.), Color(edge,.6))
+		draw_colored_polygon(PackedVector2Array([point + axis, point + wing, point - axis, point - wing]), edge)
+		draw_line(point + axis, point + wing, Color.WHITE, 1.3, true)
 	Silhouette.light(self,Rect2(tip-Vector2.ONE*r,Vector2.ONE*r*2.),Color(heat,.96))
 	for i in 24:
 		var t := fposmod(age * (1.7 + i%4*.24) + i*.37, 1.)
@@ -687,7 +760,8 @@ func _gather(sim) -> void:
 	if not cam.is_position_behind(center):
 		var at := cam.unproject_position(center)
 		var radius := _pixels(center, pose.node.size) + 12.
-		draw_arc(at,radius,-PI/2,-PI/2+TAU*charge,86,plasma,3.,true)
+		draw_arc(at, radius, -PI/2, -PI/2 + TAU * charge, 86, Color(edge,.23), 8., true)
+		draw_arc(at, radius, -PI/2, -PI/2 + TAU * charge, 86, edge, 2.5, true)
 		for i in 32:
 			var radial := Vector2.from_angle(i * TAU / 32. - PI/2)
 			draw_line(at+radial*(radius+4.),at+radial*(radius+(11. if i%4==0 else 7.)),Color(plasma,.9 if i/32. < charge else .32),1.8,true)

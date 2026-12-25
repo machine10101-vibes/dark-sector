@@ -88,6 +88,8 @@ func _draw() -> void:
 	var frame := Rect2(Vector2.ZERO, FRAME)
 	var rare := mode == "print"
 	var ink := GOLD if rare else ICE
+	if mode in ["cut","scan"]:
+		ink = SectorArt.ore_light(ore, ICE)
 	draw_rect(frame, Color("061321f5"))
 	draw_rect(frame, Color(ink,.47),false,1.2)
 	Silhouette.corners(self, frame, ink, 12)
@@ -153,7 +155,12 @@ func _draw() -> void:
 			var need: Dictionary = PlasmaHarvest.plan(sim,sim.sourcing.recipe).need
 			note = "%d m    /    %d more needed" % [dist, need.get(ore,0)]
 		var art := ore if ResourceLoader.exists("res://world/renders/" + ore + ".webp") else "wreck_plate"
-		draw_texture_rect(SectorArt.texture(art),Rect2(19,19,58,58),false)
+		draw_texture_rect(SectorArt.texture(art),Rect2(19,19,58,58),false, Color.WHITE.lerp(ink, .33))
+		for i in 8:
+			var ray := Vector2.from_angle(i * PI / 4.)
+			draw_line(p + ray * 36., p + ray * 40., Color(ink,.78), 1.5,true)
+		if mode == "cut":
+			heading += "   /   %d%%" % floori(fraction * 100.)
 	_label(Vector2(98,24),heading,15,ink)
 	_label(Vector2(98,51),name_line,23,Color.WHITE)
 	_label(Vector2(98,82),note,16,FAINT)

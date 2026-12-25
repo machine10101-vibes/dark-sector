@@ -17,6 +17,7 @@ func _init() -> void:
 	_incoming()
 	_duel()
 	_sweep()
+	_penetration()
 	print("SALVO PASS" if fails == 0 else "SALVO FAIL %d" % fails)
 	quit(fails)
 
@@ -298,3 +299,42 @@ func _sweep() -> void:
 	check(skiff.hp == skiff.max_hp - 5, "a fast round cannot tunnel through the skiff")
 	sim.damage_unit(skiff, 10, "agent:captain", "pulse", Vector2.LEFT)
 	check(skiff.get("breach") == "AFT", "an aft breach stays on the struck armor")
+
+
+func _penetration() -> void:
+	var sim := make()
+	var target: Dictionary = sim.actors[0]
+	target.max_hp = 200.
+	target.hp = 161.
+	target.rot = 0.
+	target.pos = sim.player.pos + Vector2(140, 0)
+	var captain: String = sim.player.agent_id
+	sim.salvo.attack(sim, {"attack": "arc", "charge": 1., "target": target.pos}, {})
+	check(SectorSim.primed(target) and target.get("breach") == "AFT", "charged Arc opens the struck plate and primes the reactor")
+	target.screen = 6.
+	target.max_screen = 6.
+	var hp := float(target.hp)
+	sim.damage_unit(target, 10., captain, "seeker", Vector2.LEFT)
+	check(target.hp == hp and target.screen == 0. and SectorSim.primed(target), "exact screen break shields the combo")
+	check(sim.impacts.back().report == "SCREEN DOWN", "screen loss is distinct from hull loss")
+	sim.damage_unit(target, 10., captain, "broadside", Vector2.LEFT)
+	check(is_equal_approx(hp - target.hp, 22.) and not SectorSim.primed(target) and target.ion > 0., "weak side adds 20 percent plus one discharge, stun remains")
+	check(sim.impacts.back().report == "DISCHARGE" and sim.blasts.back().style == "discharge", "discharge feedback follows the bonus hit")
+	var copy := SectorSim.new(defs)
+	copy.from_dict(JSON.parse_string(JSON.stringify(sim.to_dict())))
+	target = copy.actors[0]
+	hp = target.hp
+	copy.damage_unit(target, 10., captain, "seeker", Vector2.LEFT)
+	check(is_equal_approx(hp - target.hp, 12.), "no repeat discharge on the next missile after reload")
+	target.rot = PI
+	copy.damage_unit(target, 10., captain, "seeker", Vector2.LEFT)
+	check(is_equal_approx(hp - target.hp, 22.), "turning the weak side away protects the hull")
+	target.screen = 3.
+	target.primed = true
+	target.ion = 0.
+	copy.damage_unit(target, 10., captain, "seeker", Vector2.RIGHT)
+	check(is_equal_approx(hp - target.hp, 28.), "only overflow gains breach damage, expired ion cannot detonate")
+	copy.damage_unit(target, -100., captain, "seeker", Vector2.RIGHT)
+	check(is_equal_approx(hp - target.hp, 28.), "invalid damage cannot heal a breached hull")
+	copy.age_effects(3.)
+	check(copy.impacts.is_empty() and copy.blasts.is_empty(), "hit reports expire")

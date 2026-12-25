@@ -11,6 +11,25 @@ static func texture(id: String) -> Texture2D:
 	return _textures[id]
 
 
+# A single tiling, mipmapped noise field for the sky and close rock relief.
+static func vapor() -> Texture2D:
+	if not _textures.has("_vapor"):
+		var noise := FastNoiseLite.new()
+		noise.seed = 532
+		noise.frequency = .014
+		noise.fractal_octaves = 6
+		var field := noise.get_seamless_image(384, 384)
+		field.generate_mipmaps()
+		_textures["_vapor"] = ImageTexture.create_from_image(field)
+	return _textures["_vapor"]
+
+
+static func ore_light(id: String, fallback: Color) -> Color:
+	const LIGHT := {"iron": "ff6734", "aluminum": "28efff", "copper": "ff9955",
+		"gold": "ffdb49", "shard": "b898ff", "wreck_plate": "8ae5fe", "scrap": "eab074"}
+	return Color(LIGHT[id]) if LIGHT.has(id) else fallback
+
+
 static func globe(radius: float) -> MeshInstance3D:
 	var sphere := SphereMesh.new()
 	sphere.radius = radius
