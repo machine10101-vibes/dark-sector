@@ -1,4 +1,5 @@
 shader_type sky;
+#include "res://world/deep_space.gdshaderinc"
 
 uniform sampler2D nebula : source_color, filter_linear_mipmap, repeat_disable;
 uniform sampler2D vapor : filter_linear_mipmap, repeat_enable;
@@ -18,8 +19,12 @@ void sky() {
 	float lamp = smoothstep(-.49, .94, p.x + cloud * .27);
 	float shaft = texture(vapor, p * vec2(.10,1.67) + .4).r;
 	float depth = lamp * (.35 + .20 * cloud + .19 * shaft * shaft);
-	vec3 deep = ember ? vec3(.078,.022,.032) : vec3(.026,.066,.081);
-	vec3 haze = ember ? vec3(.79,.39,.28) : vec3(.34,.52,.49);
-	vec3 dust = mix(deep, haze, depth) + cloud * vec3(.025,.043,.061);
-	COLOR = dust + stars * vec3(.14,.18,.2) * (1. - .68 * lamp);
+	vec3 deep = ember ? vec3(.046,.012,.023) : vec3(.007,.018,.036);
+	vec3 haze = ember ? vec3(.79,.39,.28) : vec3(.27,.44,.43);
+	vec3 dust = mix(deep, haze, depth) + cloud * vec3(.017,.032,.048);
+	vec3 behind = stars * vec3(.14,.18,.2) + galactic_plane(d, vapor) * .55;
+	if (!AT_CUBEMAP_PASS) {
+		behind += starlight(d) * .59;
+	}
+	COLOR = dust + behind * (1. - .72 * lamp);
 }

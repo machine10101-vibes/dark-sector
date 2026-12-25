@@ -49,6 +49,8 @@ func set_mode(next: String) -> void:
 		planet.scale = Vector3.ONE
 		SectorArt.light_globe(planet, "vellum" if mode == "login" else "cinder", Vector3(-.86, .52, -.47))
 		title_ring.visible = mode == "title"
+		if title_ring.visible:
+			SectorArt.cast_rings(planet, title_ring)
 		if mode == "title":
 			planet.position = Vector3(56, 28, -88)
 			title_ring.position = planet.position
@@ -119,6 +121,7 @@ func _process(delta: float) -> void:
 	if planet != null:
 		planet.visible = mode != "select"
 		planet.rotation.y = t * 0.012
+		planet.material_override.set_shader_parameter("weather", sin(t * .012) * .14)
 	for chunk in debris:
 		var ang := t * float(chunk.speed) + float(chunk.phase)
 		var node: Node3D = chunk.node
@@ -442,6 +445,7 @@ func _sky() -> void:
 	var material := ShaderMaterial.new()
 	material.shader = preload("res://world/reach.gdshader")
 	material.set_shader_parameter("nebula", SectorArt.texture("reach"))
+	material.set_shader_parameter("vapor", SectorArt.vapor())
 	sky.sky_material = material
 	world_env.background_mode = Environment.BG_SKY
 	world_env.sky = sky

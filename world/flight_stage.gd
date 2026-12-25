@@ -16,6 +16,7 @@ var fleet := {}
 var fields := {}
 var distant: MultiMesh
 var moon: Node3D
+var sun: MeshInstance3D
 var debris := []
 var station: MeshInstance3D
 var city: Node3D
@@ -33,7 +34,7 @@ var city_spin: Node3D
 var city_inner: Node3D
 var city_windows: Array = []
 var city_tram: Node3D
-var ring_bands: Array = []
+var ring_bands := {}
 var bolt_pool: Array = []
 var blast_pool: Array = []
 var spark_pool: Array = []
@@ -64,7 +65,6 @@ func _ready() -> void:
 	var sky_mat := ShaderMaterial.new()
 	sky_mat.shader = preload("res://world/reach.gdshader")
 	sky_mat.set_shader_parameter("vapor", vapor)
-	sky_mat.set_shader_parameter("in_flight", true)
 	sky_mat.set_shader_parameter("nebula", SectorArt.texture("reach"))
 	var env := Environment.new()
 	env.background_mode = Environment.BG_SKY
@@ -175,6 +175,7 @@ func build(sim) -> void:
 		var sunlight := Vector3(-.95, .28, -.56)
 		SectorArt.light_globe(arena_globe, "cinder" if gauntlet else "vellum", sunlight)
 		arena_ring = SectorArt.orbit_band(Vector3(.065, 1., -.105), sunlight, gauntlet)
+		SectorArt.cast_rings(arena_globe, arena_ring)
 		add_child(arena_ring)
 		arena_origin = Eye.world(sim.player.pos)
 		_frame_globe()
@@ -216,27 +217,19 @@ func build(sim) -> void:
 			else:
 				sat.position = globe.position + Vector3(float(body.radius) * 1.35, float(body.radius) * 0.08, 0.0)
 		if body.ring:
-			var spin := Node3D.new()
-			globe.add_child(spin)
-			var rings := PlaneMesh.new()
-			rings.size = Vector2.ONE * body.radius * 4
-			var ice := StandardMaterial3D.new()
-			ice.albedo_texture = SectorArt.texture("rings")
-			ice.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			ice.cull_mode = BaseMaterial3D.CULL_DISABLED
-			rings.material = ice
-			var band := _instance(spin, rings)
-			band.rotation = Vector3(-0.24, 0, 0.28)
-			ring_bands.append(spin)
+			var sunward := Eye.world(-body.pos.normalized(), .52)
+			var band := SectorArt.orbit_band(Vector3(-.19, 1., .27), sunward, false)
+			band.scale = Vector3.ONE * body.radius
+			band.position = globe.position
+			add_child(band)
+			SectorArt.cast_rings(globe, band)
+			ring_bands[body.id] = band
 		if body.junk:
 			for i in 6:
 				var chunk := _instance(self, model(BodyRender.DEBRIS[i % 3]), globe.position, 0.72)
 				finish.plate(chunk, finish.AMBER, 2.0)
 				debris.append({"obj": chunk, "body": body, "index": i})
-	var sun := Sprite3D.new()
-	sun.texture = SectorArt.texture("ash_lamp")
-	sun.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	sun.pixel_size = sim.defs.system.star.radius * 3.32 / sun.texture.get_width()
+	sun = SectorArt.star(sim.defs.system.star.radius)
 	add_child(sun)
 	station = _instance(self, model("latch"), Eye.world(sim.pocket_pos, LATCH_Y), LATCH_SCALE)
 	finish.plate(station, finish.ICE, 2.6)
@@ -688,7 +681,9 @@ func sync(sim, cam: Eye) -> void:
 					child.rotation_degrees = Vector3(-24,-46,0) if fighting else Vector3(-37,-38,0)
 				else:
 					child.light_color = Color("66bcff") if fighting else Color("77bdff")
+	var weather := sin(sim.time * .012) * .14
 	if arena_globe != null:
+		arena_globe.material_override.set_shader_parameter("weather", weather)
 		arena_globe.rotation.y = sim.time * .0035
 	for i in rocks.size():
 		var rock := rocks[i]
@@ -700,11 +695,14 @@ func sync(sim, cam: Eye) -> void:
 	targets.clear()
 	for body in sim.planets:
 		var globe: MeshInstance3D = planets[body.id]
+		globe.material_override.set_shader_parameter("weather", weather)
 		globe.rotation.y = sim.time * body.spin * 0.16
 		# The simulated flight plane passes through each planet. Never bury
 		# the keel (or the eye) inside an opaque globe during a flyby.
 		var nearest := Geometry3D.get_closest_point_to_segment(globe.position, cam.global_position, Eye.world(sim.player.pos))
 		globe.visible = nearest.distance_to(globe.position) > body.radius
+		if ring_bands.has(body.id):
+			ring_bands[body.id].visible = globe.visible
 		if globe.visible:
 			_target(body.pos, globe.position, body.radius, body.radius)
 		if body.moon and str(body.id) == "mire" and moon != null:
@@ -721,7 +719,13 @@ func sync(sim, cam: Eye) -> void:
 		_target(sim.city_pos, city.position, float(sim.defs.system.city.radius), 220.0)
 	_target(sim.pocket_pos, station.position + Vector3.UP * 36, 22, 45)
 	var sun_r: float = sim.defs.system.star.radius
-	_target(Vector2.ZERO, Vector3.ZERO, sun_r, sun_r)
+	var closest := Geometry3D.get_closest_point_to_segment(Vector3.ZERO, cam.global_position, Eye.world(sim.player.pos))
+	sun.visible = closest.length() > sun_r
+	if sun.visible:
+		sun.rotation.y = sim.time * .012
+		sun.material_override.set_shader_parameter("phase", sim.time * .26)
+		sun.get_node("Atmosphere").material_override.set_shader_parameter("phase", sim.time * .26)
+		_target(Vector2.ZERO, Vector3.ZERO, sun_r, sun_r)
 	for entry in fleet.values():
 		entry.obj.hide()
 	for actor in sim.actors + [sim.player]:
@@ -788,6 +792,9 @@ func _sync_fields(sim, cam: Eye) -> void:
 		obj.rotation.y = -(node.rot + sim.time * node.spin)
 		obj.material_override = soot if PlasmaHarvest.remaining(node) == 0 else null
 		for deposit in obj.get_children():
+			if deposit is MultiMeshInstance3D:
+				deposit.visible = distance < size * 18.
+				continue
 			var cluster: Dictionary = deposit.get_meta("cluster")
 			var units: float = node.loads.get(cluster.mat, 0) - cluster.threshold
 			deposit.visible = units > 0
@@ -825,8 +832,10 @@ func _body(node: Dictionary) -> MeshInstance3D:
 		finish.plate(wreckage, finish.AMBER, 2.0)
 		return wreckage
 	if not meshes.has(id):
-		meshes[id] = _rock(id)
+		meshes[id] = _rock(id, 44)
 	var obj := _instance(self, meshes[id], Vector3.ZERO, size)
+	if size >= 34.:
+		obj.add_child(SectorArt.ejecta(distant.mesh, node.seed))
 	var relief := _relief(id)
 	for cluster in node.visual.ore:
 		var offset: Vector2 = cluster.pos / size
@@ -902,7 +911,15 @@ func _stone_point(direction: Vector3, noise: FastNoiseLite) -> Vector3:
 	var n := direction.normalized()
 	var ridge := absf(noise.get_noise_3dv(n * 2.2))
 	var seam := 1. - smoothstep(.01, .14, ridge)
-	var radius := .93 + .26 * noise.get_noise_3dv(n * .67) - .096 * seam
+	var radius := .95 + .32 * noise.get_noise_3dv(n * .67) - .081 * seam
+	# A bowl with a raised lip, evaluated here so the ore, lighting normals
+	# and the silhouette all follow the same impact damage.
+	var angle := float(noise.seed % 180) * .035
+	var impact := Vector3(.8 * cos(angle), .6, .8 * sin(angle))
+	var d := n.distance_to(impact) + ridge * .042
+	var rim := 1. - smoothstep(.0, .13, absf(d - .43))
+	radius += .073 * rim - .23 * (1. - smoothstep(.06, .41, d))
+	radius = minf(radius, .76 / maxf(.1, n.dot(Vector3(-.3,-.73,.61))))
 	# Sheared plates interrupt the rounded outline.
 	radius = minf(radius, .79 / maxf(.1, absf(n.dot(Vector3(.82,.48,.31)))))
 	return n * (radius - .09 * ridge) * Vector3(1.1, .96, .97)
@@ -996,8 +1013,6 @@ func _sync_station(sim) -> void:
 		docks.sentinel.rotation.y = sin(t * 0.45) * 0.9
 	if not frozen and docks.has("kale") and docks.kale.visible:
 		docks.kale.rotation.z = sin(t * 1.15) * 0.09
-	for band in ring_bands:
-		band.rotation.y = t * 0.045
 	if city_spin != null:
 		city_spin.rotation.y = t * 0.07
 	if city_inner != null:
