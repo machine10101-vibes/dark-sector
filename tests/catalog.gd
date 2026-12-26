@@ -1,5 +1,5 @@
 extends SceneTree
-## With --resolution 960x540 --fixed-fps 60 and SHOT set, export transparent
+## With --resolution 1920x1080 --fixed-fps 60 and SHOT set, export transparent
 ## catalog previews. Headless mode validates the complete model hierarchy.
 func _initialize() -> void:
 	call_deferred("_run")
@@ -11,6 +11,8 @@ func _run() -> void:
 	var capture := DisplayServer.get_name()!="headless" and OS.has_environment("SHOT")
 	var prefix := OS.get_environment("SHOT")
 	root.transparent_bg = true
+	if capture:
+		root.msaa_3d = Viewport.MSAA_2X
 	art.studio(root)
 	var count := 0
 	var failed := false
@@ -34,6 +36,7 @@ func _run() -> void:
 					failed = true
 				if image.save_webp(prefix+"-"+tab+"-"+id+".webp",true,.94)!=OK:
 					failed = true
+				print("FRAME ",tab," ",id)
 			count += 1
 			specimen.free()
 		print(tab," ",count)

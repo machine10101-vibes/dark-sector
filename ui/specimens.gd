@@ -16,6 +16,7 @@ const LAMP := "60edff44"
 const SUN := Vector3(-.76,.55,.51)
 var stage = load("res://world/flight_stage.gd").new()
 var habitat := preload("res://surface/biosphere.gd").new()
+var lighting: Environment
 var angles := Vector3.ZERO
 var description := ""
 
@@ -37,6 +38,10 @@ func make(tab: String, id: String) -> Node3D:
 		var hull: String = REPLICAS.get(name,name)
 		var paint: Color = stage.finish.WINGS.get(name,stage.finish.ICE)
 		var ship := _model(hull,paint,name in REPLICAS)
+		stage.finish.engine_detail(ship,hull,[])
+		angles = Vector3(26,37,-9)
+		if name in REPLICAS:
+			angles = Vector3(43,29,8)
 		if tab=="upgrade":
 			angles = Vector3(58,-11,0)
 			_blueprint(ship)
@@ -87,7 +92,7 @@ func _mesh(m) -> MeshInstance3D:
 
 func _blueprint(ship: MeshInstance3D) -> void:
 	var bounds := ship.mesh.get_aabb()
-	var m := Parts.new()
+	var m := Parts.new(true)
 	var r := bounds.size.x*.57
 	var c := bounds.get_center()-Vector3.UP*bounds.size.y*.6
 	for j in 13:
@@ -96,6 +101,15 @@ func _blueprint(ship: MeshInstance3D) -> void:
 		m.pipe(c+Vector3(d,0,-r),c+Vector3(d,0,r),.005*r,"358acb8a")
 		if j%3==0:
 			m.box(c+Vector3(d,0,r),Vector3(.009,.012,.108)*r,LAMP)
+	# Dimension rails and height datums sit just outside the actual bounds.
+	for side in [-1.,1.]:
+		var corner := c+Vector3(side*.91,0,side*.86)*r
+		m.pipe(corner,corner+Vector3.UP*bounds.size.y*1.15,.009*r,COPPER)
+		m.pipe(corner,corner-Vector3.RIGHT*side*.23*r,.018*r,LAMP)
+		m.pipe(corner,corner-Vector3.BACK*side*.23*r,.018*r,LAMP)
+		for i in 7:
+			var p := corner+Vector3.UP*bounds.size.y*i*.19
+			m.box(p,Vector3(.062 if i%3==0 else .032,.007,.01)*r,EDGE)
 	m.build(ship)
 
 
@@ -111,7 +125,7 @@ func _pilot(id: String) -> Node3D:
 		suit.free()
 		angles = Vector3(-12,-116,9)
 		if id=="barrel_kit":
-			var m := Parts.new()
+			var m := Parts.new(true)
 			for i in 7:
 				var z := -.76-i*.021
 				m.pipe(Vector3(0,.09,z),Vector3(0,.09,z-.013),.117,COPPER)
@@ -147,7 +161,7 @@ func _armor(id: String) -> Node3D:
 		ship.add_child(screen)
 	elif id.begins_with("plate_") or id.begins_with("kit_"):
 		# Four separate inspection strips use the combat solver's thickness.
-		var m := Parts.new()
+		var m := Parts.new(true)
 		var center := bounds.get_center()
 		for i in 4:
 			var face := Vector2.from_angle(i*PI*.5)
@@ -160,7 +174,14 @@ func _armor(id: String) -> Node3D:
 			for k in 7:
 				var p := edge+Vector3(-face.y,0,face.x)*(k-3)*x*.125
 				m.box(p,Vector3(depth,3.4*unit,x*.119),INK,rot)
-				m.box(p+Vector3.UP*1.8*unit,Vector3(depth,.37*unit,x*.112),COPPER if i==0 else "6dabe4",rot)
+				var top := p+Vector3.UP*1.8*unit
+				m.box(top,Vector3(depth,.37*unit,x*.112),COPPER if i==0 else "6dabe4",rot)
+				var basis := Basis.from_euler(rot)
+				m.box(top+Vector3.UP*.26*unit,Vector3(depth*.67,.19*unit,x*.087),EDGE,rot)
+				for s in [-1.,1.]:
+					var stud := top+basis*Vector3(0,.32*unit,s*x*.027)
+					m.pipe(stud,stud+Vector3.UP*.17*unit,.34*unit,INK)
+					m.box(p+basis*Vector3(depth*.51,.06*unit,s*x*.03),Vector3(.14*unit,2.76*unit,x*.019),EDGE,rot)
 		m.build(ship)
 		description = "Front %.1f mm    /    Side %.1f mm    /    Aft %.1f mm" % [
 			Model.solve(hull,0.,"pivot",9.,kit).armor,Model.solve(hull,PI*.5,"pivot",9.,kit).armor,
@@ -183,7 +204,7 @@ func _weapon(id: String) -> Node3D:
 			rocket.position = Vector3(i*1.6,0,i*4.6)
 		return rack
 	if id=="jumper_grenade":
-		var g := Parts.new()
+		var g := Parts.new(true)
 		g.oval(Vector3.ZERO,Vector3(1,1.21,1),INK)
 		for j in 12:
 			var a := j*TAU/12
@@ -194,6 +215,13 @@ func _weapon(id: String) -> Node3D:
 		g.box(Vector3(.11,.71,0),Vector3(.83,.14,.31),INK)
 		g.box(Vector3(.55,.36,0),Vector3(.13,.85,.24),EDGE,Vector3(0,0,.24))
 		g.box(Vector3(0,.789,0),Vector3(.31,.039,.13),"ff6b2749")
+		g.pipe(Vector3(-.16,.71,-.21),Vector3(-.16,.71,.24),.092,COPPER)
+		for j in 24:
+			var a := TAU*j/24
+			var b := TAU*(j+1)/24
+			g.pipe(Vector3(-.33+.17*cos(a),.71+.17*sin(a),.225),Vector3(-.33+.17*cos(b),.71+.17*sin(b),.225),.026,EDGE)
+		for j in 3:
+			g.pipe(Vector3(0,.44+j*.054,0),Vector3(0,.46+j*.054,0),.61,INK)
 		return _mesh(g)
 	var hull := id.trim_prefix("gun_")
 	var spec: Dictionary = Game.defs.ships.get(hull,Game.defs.craft.get(hull,{}))
@@ -204,7 +232,7 @@ func _weapon(id: String) -> Node3D:
 	mount.sync({"rot":0.},1.,true,0.,.24)
 	mount.position = Vector3.ZERO
 	mount.sled.scale = Vector3(.72+.034*damage,1.,1.)
-	var m := Parts.new()
+	var m := Parts.new(true)
 	var count: int = {"battery_broadside":6,"battery_starfall":6,"battery_flak":4,"battery_arc":1,
 		"reaver_keel_gun":1}.get(id,2)
 	if id.begins_with("gun_"):
@@ -216,6 +244,8 @@ func _weapon(id: String) -> Node3D:
 		mount.sled.visible = false
 		for j in count:
 			var rise := id=="battery_starfall"
+			if rise:
+				angles = Vector3(13,-46,3)
 			var z := (j-(count-1)*.5)*1.32
 			var a := Vector3(.4,2.,z)
 			var b := Vector3(5.6 if count>2 else 17.,6.5 if rise else 2.,z)
@@ -223,6 +253,11 @@ func _weapon(id: String) -> Node3D:
 			m.pipe(a,b,1.06,EDGE)
 			for i in 6:
 				m.pipe(a.lerp(b,i*.14),a.lerp(b,i*.14+.06),1.24,COPPER if count==1 else INK)
+			for i in 9:
+				var at := a.lerp(b,.15+.085*i)
+				m.pipe(at,at+(b-a).normalized()*.08,1.68 if count==1 else 1.29,EDGE if i%2 else COPPER)
+			m.pipe(b-(b-a).normalized()*.54,b,1.41,INK)
+			m.pipe(b,b+(b-a).normalized()*.1,1.13,COPPER)
 			m.pipe(b,b+(b-a)*.038,.75,"ff763443" if id=="reaver_keel_gun" else LAMP)
 	m.build(mount.turret)
 	return mount
@@ -237,9 +272,17 @@ func _world(tab: String, id: String) -> Node3D:
 		var c := crop.mesh.get_aabb()
 		var r := c.size.length()*.56
 		var p := c.get_center()-Vector3.UP*c.size.y*.5
-		var m := Parts.new()
+		var m := Parts.new(true)
 		m.pipe(p,p-Vector3.UP*r*.22,1.46*r,INK)
 		m.pipe(p,p+Vector3.UP*r*.04,1.37*r,["ff661751","886aff61","ffba4561","56e7ff52"][index])
+		for j in 16:
+			var a := TAU*j/16
+			var radial := Vector3(sin(a),0,cos(a))
+			var base := p+radial*.65*r
+			m.box(base,Vector3(.207,.115,.12)*r,EDGE if j%4 else COPPER,Vector3(0,a,0))
+			if j%4==0:
+				m.pipe(base,base+Vector3.UP*r*.35,.043*r,EDGE)
+				m.pipe(base+Vector3.UP*r*.35,base+Vector3.UP*r*.42,.067*r,LAMP)
 		m.build(crop)
 		return crop
 	if id.begins_with("biome_") or id.begins_with("site_"):
@@ -260,7 +303,7 @@ func _world(tab: String, id: String) -> Node3D:
 			var jumper := preload("res://surface/lander.gd").new()
 			tile.add_child(jumper)
 			jumper.position.z = 7.
-			var m := Parts.new()
+			var m := Parts.new(true)
 			for rect in run.blocks.slice(3):
 				var at := Vector3(rect.get_center().x,.86,rect.get_center().y)
 				m.box(at,Vector3(2.5,1.74,3.4),INK)
@@ -268,7 +311,7 @@ func _world(tab: String, id: String) -> Node3D:
 				for j in 4:
 					m.box(at+Vector3(0,.73,j-.5*3),Vector3(2.58,.62,.16),COPPER)
 			m.build(tile)
-		angles = Vector3(23,-27,0)
+		angles = Vector3(32,-27,0) if run.pad else Vector3(28,-19,0)
 		description = "%s    /    %.2f°   %.2f°" % [site.capitalize(),pin.x,pin.y]
 		return tile
 	if id in Sortie.Atlas.WORLDS or id.ends_with("_surface") or id in ["mire_moon","vellum_rings"]:
@@ -280,13 +323,19 @@ func _world(tab: String, id: String) -> Node3D:
 		angles = Vector3.ZERO
 		var globe := SectorArt.globe(1.)
 		SectorArt.light_globe(globe,site,SUN)
-		globe.rotation.y = .36 if tab=="planets" else -.45
+		globe.rotation.y = -.45
+		if tab=="planets":
+			# Pick a different latitude and illuminated face for each atlas portrait.
+			globe.rotation_degrees = {"cinder":Vector3(-21,73,12),
+				"mire":Vector3(8,11,-16),"vellum":Vector3(-18,49,8)}[site]
 		if id.ends_with("_surface"):
 			globe.rotation.y = 2.37
 			globe.rotation.x = .39
 		if site=="vellum" and not id.ends_with("_surface"):
 			var system := Node3D.new()
 			var axis := Vector3(.32,1.,.84) if id=="vellum_rings" else Vector3(-.23,1.,.42)
+			if tab=="planets":
+				axis = Vector3(.36,1.,.54)
 			var ring := SectorArt.orbit_band(axis,SUN.normalized(),false)
 			system.add_child(globe)
 			system.add_child(ring)
@@ -330,6 +379,12 @@ func _belt(id: String) -> Node3D:
 			rock.add_child(deposit)
 			deposit.position = Vector3.UP*.83
 			deposit.scale = Vector3.ONE*1.47/deposit.mesh.get_aabb().size.length()
+		if i%3==0:
+			var chip := _model("scrap") if debris else _stone("rock_"+str((i+1)%6))
+			belt.add_child(chip)
+			chip.rotation = Vector3(i*.64,i*.35,i)
+			chip.scale = Vector3.ONE*.32/chip.mesh.get_aabb().size.length()
+			chip.position = rock.position+Vector3(.79,.24*sin(i),.48)
 	angles = Vector3(29,-14,-11)
 	return belt
 
@@ -394,6 +449,13 @@ func _formation(id: String) -> Node3D:
 		var anchor := _world("terrain","vellum_surface") if friendly else _model("latch",tint,true)
 		anchor.scale = Vector3.ONE*(1. if friendly else .037)
 		assembly.add_child(anchor)
+		var beacons := Parts.new(true)
+		for i in 6:
+			var theta := TAU*i/6
+			var hub := Vector3(sin(theta),0,cos(theta))*2.38
+			beacons.box(hub,Vector3(.19,.081,.12),EDGE,Vector3(0,theta,0))
+			beacons.pipe(hub,hub+Vector3.UP*.22,.047,tint.to_html(false)+"65")
+		beacons.build(assembly)
 		if id=="red_keel_nest":
 			for j in 3:
 				var defense := _model("sentinel",tint,true)
@@ -402,7 +464,7 @@ func _formation(id: String) -> Node3D:
 				defense.position = Vector3(sin(a)*1.6,.28,cos(a)*1.6)
 				assembly.add_child(defense)
 			angles = Vector3(46,-31,-7)
-		var m := Parts.new()
+		var m := Parts.new(true)
 		for i in (0 if id=="red_keel_nest" else 72):
 			var a := TAU*i/72
 			var b := a+.073
@@ -429,8 +491,17 @@ func _forge(id: String) -> Node3D:
 		var obj := _model(recipe.out if output else inputs[i])
 		row.add_child(obj)
 		obj.scale = Vector3.ONE*(2.2 if output else 1.22)/obj.mesh.get_aabb().size.length()
+		var cradle := Parts.new(true)
+		var base := Vector3(2. if output else -.9-i*1.23,-.56 if output else -.45,0)
+		var size := 1.71 if output else 1.05
+		cradle.pipe(base-Vector3.UP*.12,base,size,INK)
+		cradle.pipe(base,base+Vector3.UP*.045,size*.92,COPPER if output else EDGE)
+		for j in 12:
+			var a := j*TAU/12.
+			cradle.box(base+Vector3(sin(a),0,cos(a))*size*.48,Vector3(.13,.149,.09),LAMP if output else EDGE,Vector3(0,a,0))
+		cradle.build(row)
 		obj.position = Vector3(2. if output else -.9-i*1.23,0,0)-obj.mesh.get_aabb().get_center()*obj.scale
-	var m := Parts.new()
+	var m := Parts.new(true)
 	for s in [-1.,1.]:
 		m.pipe(Vector3(.14,0,s*.34),Vector3(.65,0,0),.075,"ffab3880")
 	m.build(row)
@@ -441,12 +512,14 @@ func _forge(id: String) -> Node3D:
 func _goods(id: String) -> Node3D:
 	if id in ["scrap","salvage_parts"]:
 		return _model("scrap" if id=="scrap" else "shard")
-	var m := Parts.new()
+	var m := Parts.new(true)
 	match id:
 		"obsidian":
 			for j in 9:
 				var a := j*2.4
 				var foot := Vector3(sin(a),0,cos(a))*.27*sqrt(j)
+				m.rock(foot,Vector3(.69,.49,.67),"352c42",Vector3(.17,a,.36))
+				m.crystal(foot*1.37,Vector3(.19,.66,.21),"73689f",Vector3(.37,a,.42))
 				m.crystal(foot,Vector3(.59,2.51-.18*j,.57),"4e506f" if j%2 else "27203e",
 					Vector3(.08*j,a,.07))
 		"pumice","spore_silk","glacier_opal":
@@ -460,6 +533,9 @@ func _goods(id: String) -> Node3D:
 			m.oval(Vector3.ZERO,Vector3(1.,1.22,.96),"8cda46bb")
 			for j in 9:
 				var d := Vector3(sin(2.4*j),0,cos(2.4*j))
+				for i in 4:
+					var y := i*.21-.35
+					m.oval(d*(.48-.5*y*y)+Vector3.UP*y,Vector3.ONE*(.048+.034*sin(j+i)),"ddf07586")
 				m.pipe(Vector3.UP*.7,d*.49,.036,"355932")
 				m.pipe(d*.49,Vector3.DOWN*.59,.036,"548349")
 				m.leaf(Vector3.UP*.49,.25,.59,"386546",Vector3(.69,j*2.4,0))
@@ -467,6 +543,8 @@ func _goods(id: String) -> Node3D:
 			m.hide_type = 3
 			for j in 26:
 				var a := j%5
+				for i in 4:
+					m.leaf(Vector3(a*.31+.071*i-.13,j*.013+.08,(j/5)*.34+.1*sin(j)),.091,.49,"cee2f7",Vector3(1.3,.1*sin(j+i),0))
 				m.oval(Vector3(a*.31,j*.013,(j/5)*.34+.1*sin(j)),Vector3(.46,.3,.89),
 					"819bc4" if a in [0,4] else "d0e5f8",Vector3(.3,.09*sin(j),0))
 		"cinder_ore","mire_peat","vellum_rime":
@@ -488,7 +566,7 @@ func _goods(id: String) -> Node3D:
 
 
 func _module(id: String) -> Node3D:
-	var m := Parts.new()
+	var m := Parts.new(true)
 	var center := Vector3.ZERO
 	match id:
 		"signal_vane","lamp_ward":
@@ -498,6 +576,12 @@ func _module(id: String) -> Node3D:
 				var y := .47+.31*j
 				m.pipe(Vector3.UP*y,Vector3.UP*(y+.09),.94-.08*j,COPPER)
 				m.pipe(Vector3.UP*(y+.09),Vector3.UP*(y+.14),.84-.08*j,LAMP)
+			if id=="signal_vane":
+				for j in 8:
+					var a := j*TAU/8
+					var base := Vector3(cos(a),.22,sin(a))*.71
+					m.pipe(base,base+Vector3.UP*.18,.107,COPPER)
+					m.pipe(base+Vector3.UP*.18,Vector3.UP*.47,.038,INK)
 			if id=="lamp_ward":
 				m.oval(Vector3.UP*1.95,Vector3.ONE*.72,"be86ff56")
 			else:
@@ -519,6 +603,13 @@ func _module(id: String) -> Node3D:
 				m.box(Vector3(x,0,0),Vector3(.071,1.71,1.9),COPPER)
 			for j in 5:
 				m.box(Vector3(0,0,.44*(j-2)),Vector3(3.39,1.73,.059),EDGE)
+			for s in [-1.,1.]:
+				for j in 5:
+					var p := Vector3((j-2)*.68,0,s*.94)
+					m.box(p,Vector3(.51,.68,.11),INK)
+					for k in 5:
+						m.box(p+Vector3(0,(k-2)*.11,s*.06),Vector3(.424,.049,.039),EDGE)
+					m.box(p+Vector3(0,.39,s*.056),Vector3(.36,.045,.073),LAMP)
 			if id=="rust_relic":
 				for j in 3:
 					m.pipe(Vector3(-1.73,.94,j*.6-.6),Vector3(1.76,.94,j*.6-.6),.42,"bd5f2b")
@@ -532,6 +623,12 @@ func _module(id: String) -> Node3D:
 				m.pipe(p,p+Vector3.UP*1.41,.46,tint)
 				for y in [.16,.41,1.24]:
 					m.pipe(p+Vector3.UP*y,p+Vector3.UP*(y+.11),.51,EDGE)
+				for k in 6:
+					var a := TAU*k/6
+					var v := Vector3(sin(a),0,cos(a))*.226
+					m.pipe(p+v+Vector3.UP*.44,p+v+Vector3.UP*1.27,.033,INK)
+				for y in [.28,.33,1.16]:
+					m.pipe(p+Vector3.UP*y,p+Vector3.UP*(y+.034),.494,COPPER)
 				if id=="ready_rack":
 					m.crystal(p+Vector3.UP*1.35,Vector3(.43,.43,.43),INK,Vector3.ZERO)
 				if id=="tech_cinder":
@@ -547,6 +644,8 @@ func studio(parent: Node) -> Camera3D:
 	var cam := Camera3D.new()
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
 	cam.size = 3.
+	cam.near = 6.
+	cam.far = 19.
 	cam.position.z = 12
 	parent.add_child(cam)
 	var env := Environment.new()
@@ -554,21 +653,35 @@ func studio(parent: Node) -> Camera3D:
 	env.background_color = Color("081321")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("cfdef8")
-	env.ambient_light_energy = .59
+	env.ambient_light_energy = .38
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_white = 1.72
 	env.tonemap_exposure = 1.23
 	cam.environment = env
-	for entry in [[Vector3(-49,-32,0),"fff1d8",1.74],[Vector3(-25,147,0),"79cbff",2.78]]:
+	lighting = env
+	for entry in [[Vector3(-48,-41,0),"ffecd5",1.98],[Vector3(-21,139,0),"76caff",3.04],
+			[Vector3(-9,49,0),"b3d5ff",.52]]:
 		var lamp := DirectionalLight3D.new()
 		lamp.rotation_degrees = entry[0]
 		lamp.light_color = Color(entry[1])
 		lamp.light_energy = entry[2]
+		if entry[1]=="ffecd5" and not ScreenKit.wants_touch():
+			lamp.shadow_enabled = true
+			lamp.directional_shadow_max_distance = 16.
+			lamp.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+			lamp.shadow_normal_bias = .68
+			lamp.shadow_opacity = .78
 		parent.add_child(lamp)
 	return cam
 
 
 func exhibit(parent: Node, tab: String, id: String) -> Node3D:
+	if lighting:
+		lighting.tonemap_exposure = 1.23
+		if tab=="terrain" and (id.begins_with("site_") or id.begins_with("biome_") or id.begins_with("climate_")):
+			lighting.tonemap_exposure = .73
+		if tab in ["ship","environment","upgrade"]:
+			lighting.tonemap_exposure = .96
 	var object := make(tab,id)
 	if not object:
 		return null

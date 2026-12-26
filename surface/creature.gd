@@ -64,6 +64,11 @@ func _ram(m, head) -> void:
 		for s in [-1,1]:
 			m.crystal(p+Vector3(s*.38,.23,0),Vector3(.31,.48,.32),"824138",Vector3(.63,0,-s*.63))
 	m.oval(Vector3(0,.4,0),Vector3(.41,.88,1.43),"382236")
+	for s in [-1,1]:
+		for j in 6:
+			var at := Vector3(s*.47,.34,-.76+.29*j)
+			m.crystal(at,Vector3(.21,.37+.13*sin(j),.24),"af6137",Vector3(.62,j*.12,-s*.56))
+		head.oval(Vector3(s*.34,.26,-1.556),Vector3(.049,.073,.079),"fff6b8")
 	head.oval(Vector3(0,.14,-1.08),Vector3(1.03,.89,1.06),"952f1d")
 	head.oval(Vector3(0,-.06,-1.52),Vector3(.69,.45,.49),"261d27")
 	for s in [-1,1]:
@@ -92,6 +97,11 @@ func _mantis(m, claws) -> void:
 	m.oval(Vector3(0,.36,-.36),Vector3(.51,1.37,.51),"508456",Vector3(-.48,0,0))
 	m.oval(Vector3(0,.93,-.66),Vector3(.97,.43,.61),"759837")
 	for s in [-1,1]:
+		for i in 5:
+			var base := Vector3(s*(.42-.04*i),.17+.1*i,.23*i)
+			m.leaf(base,.17,.45,"a8cca3",Vector3(1.21,s*.59,-s*.6))
+		m.pipe(Vector3(s*.14,.86,-.83),Vector3(s*.19,.71,-1.08),.057,"393125")
+		m.pipe(Vector3(s*.19,.71,-1.08),Vector3(s*.045,.63,-1.04),.029,"dda876")
 		m.oval(Vector3(s*.39,.99,-.79),Vector3(.31,.35,.39),"b4d73aa0")
 		m.oval(Vector3(s*.41,.99,-.96),Vector3(.09,.22,.067),"192e33")
 		m.crystal(Vector3(s*.18,.83,-.88),Vector3(.16,.37,.15),"ffce84",Vector3(-2.5,0,-.42*s))
@@ -117,6 +127,12 @@ func _wolf(m, head) -> void:
 		m.crystal(p,Vector3(.28,.96-.08*j,.39),"8ad9ff89",Vector3(.87,0,0))
 		for s in [-1,1]:
 			m.crystal(p+Vector3(s*.32,0,0),Vector3(.21,.77-.056*j,.41),"5573ad",Vector3(1.12,0,-s*.61))
+	for s in [-1,1]:
+		for j in 8:
+			m.leaf(Vector3(s*.32,.49-.064*j,-.7),.25,.73,"dcebf4" if j%2 else "9ab7d1",
+				Vector3(1.02+.11*j,s*.48,-s*.37))
+		for i in 3:
+			head.pipe(Vector3(.18*s,.28,-1.6+i*.047),Vector3(.48*s,.19+i*.04,-1.81),.009,"f8ffff")
 	head.oval(Vector3(0,.41,-1.03),Vector3(.79,.81,.96),"dee5f6")
 	head.oval(Vector3(0,.28,-1.49),Vector3(.46,.39,.64),"475273")
 	head.oval(Vector3(0,.35,-1.74),Vector3(.33,.24,.22),"1b1a34")
@@ -164,6 +180,8 @@ func _newt(m, tail) -> void:
 	for j in 6:
 		m.oval(Vector3(0,.12,-.31+.12*j),Vector3(.1,.082,.09),"ffe13575")
 	for s in [-1,1]:
+		for j in 6:
+			m.oval(Vector3(.148*s,.061,-.27+.089*j),Vector3(.059,.048,.069),"fdc54b82" if j%2 else "61212a")
 		m.oval(Vector3(.159*s,.061,-.475),Vector3(.091,.1,.11),"2d1426")
 		m.oval(Vector3(.174*s,.071,-.509),Vector3(.038,.041,.067),"ffde604f")
 		for j in 5:
@@ -188,6 +206,9 @@ func _wing(m, s: int) -> void:
 		m.oval(eye,Vector3(.268,.023,.252),"3f2364")
 		m.oval(eye+Vector3.UP*.01,Vector3(.195,.022,.19),"ffe6a777")
 		m.oval(eye+Vector3.UP*.02,Vector3(.119,.022,.121),"292151")
+		for k in 12:
+			var rim := Basis(Vector3.UP,s*.44)*Vector3(.36*s*cos(k*.23-1.25),.011,.21*sin(k*.23-1.25))
+			m.oval(p+rim*(1.-j*.28),Vector3(.042,.026,.047),"925dd1" if k%2 else "f6dd8b")
 		for k in 5:
 			var radial := Basis(Vector3.UP,s*.44)*Vector3(s*.31*cos(k*.67-1.34),.031,.183*sin(k*.67-1.34))
 			m.pipe(Vector3(0,.019,0),p+radial,.009,"502f64")
@@ -205,6 +226,9 @@ func _hare(m, head) -> void:
 		head.oval(Vector3(.11*s,.54,-.22),Vector3(.09,.47,.094),"ceacdc",Vector3(.63,0,-s*.25))
 		head.oval(Vector3(.11*s,.54,-.18),Vector3(.113,.53,.12),"697aa6",Vector3(.63,0,-s*.25))
 		head.oval(Vector3(.15*s,.27,-.45),Vector3.ONE*.09,"273347")
+		head.oval(Vector3(.17*s,.286,-.484),Vector3.ONE*.024,"d9fafe")
+		for j in 4:
+			head.pipe(Vector3(.064*s,.19,-.562),Vector3(.29*s,.17+j*.021,-.61+j*.012),.006,"e7f4ff")
 
 
 func animate(u: Dictionary, run) -> void:

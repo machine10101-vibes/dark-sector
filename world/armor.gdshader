@@ -87,7 +87,16 @@ void fragment() {
 	float enamel = (ceramic ? 1. : 0.) * (1.-scuff)*(1.-seam)*(1.-recess*close);
 	alloy = mix(alloy,mix(vec3(.012,.026,.05),trim,.08+.33*pin),enamel*min(1.,band+.87*pin));
 	float step_light = (1.-smoothstep(.01,.044+blur,abs(cell.y-.16)))*step(.61,cell.x)*step(cell.x,.82)*lid;
-	float relief = .016*lip-.028*seam-.019*recess*close-.009*vents*fine+.013*rivet;
+	// Counterbored sockets, inset seals and a broken safety stripe on service covers.
+	float radial = length(stud);
+	float socket = (1.-smoothstep(.034,.059+blur,radial))*fine;
+	float hazard = smoothstep(.4,.58,fract(11.*cell.x+5.5*cell.y))*lid*fine;
+	hazard *= (1.-smoothstep(.018,.039,abs(cell.y-.71)))*step(.47,cell.x);
+	float weld = exp(-abs(edge-.072)*123.)*(.28+.66*flakes)*close;
+	alloy = mix(alloy,vec3(.027,.033,.043),socket);
+	alloy += vec3(.36,.42,.47)*(rivet*.87+weld*.27);
+	alloy = mix(alloy,vec3(.81,.36,.051),hazard*.9);
+	float relief = -.012*socket+.009*weld+.016*lip-.028*seam-.019*recess*close-.009*vents*fine+.013*rivet;
 	relief += .019*lid-.033*gasket-.021*latch+.009*band*enamel;
 	relief += (.003*tool-.004*scuff)*close;
 	float scale = length(MODEL_MATRIX[0].xyz)/max(.001,panel_scale);
@@ -99,7 +108,10 @@ void fragment() {
 	vec3 reflected = mix(vec3(.055,.036,.024),vec3(.19,.35,.52),sky)+strip*vec3(.54,.69,.81);
 	float gold = smoothstep(.44,.94,grazing);
 	vec3 coat = mix(vec3(.055,.32,.51),vec3(.95,.42,.09),gold);
-	ALBEDO = glass ? paint*.13+coat*.22 : alloy;
+	float studio = smoothstep(.79,.87,abs(ray.x+.14*ray.z))*(.28+.72*sky);
+	reflected += mix(vec3(.16,.22,.34),vec3(.69,.83,1.),studio)*sky*.46;
+	coat = mix(coat,vec3(.95,.63,.22),pow(1.-abs(ray.y),6.)*.62);
+	ALBEDO = glass ? paint*.09+coat*.17 : alloy;
 	ROUGHNESS = glass ? .1 : clamp(mix(.5,.32+noise*.21,close)+.24*seam-.15*lip
 			+.19*streak+.16*(flakes-.5)-.11*scuff,.22,.87);
 	METALLIC = glass ? .61 : metal;

@@ -47,5 +47,7 @@ void fragment() {
 	ALBEDO = mix(ALBEDO,vec3(.018,.013,.012),pit*(1.-pulse)) + vec3(1.,.27,.025)*slag*2.;
 	float bead = exp(-abs(edge-.38)*22.)*smoothstep(.08,.48,heat);
 	ALBEDO += bead*mix(vec3(.16,.2,.31),vec3(1.,.37,.06),heat);
-	ALPHA = clamp(bead*.76+.93*pit + scorch * (0.55 + wear * 0.34) + crack * 0.6 + pulse * .84, 0.0, 0.94);
+	float oxide = smoothstep(.41,.7,noise(local_pos*vec3(.67,1.13,.27)))*wear;
+	ALBEDO += vec3(.24,.068,.022)*oxide*(1.-hot);
+	ALPHA = clamp(.23*oxide+bead*.76+.93*pit + scorch * (0.55 + wear * 0.34) + crack * 0.6 + pulse * .84, 0.0, 0.94);
 }

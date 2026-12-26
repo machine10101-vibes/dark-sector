@@ -8,6 +8,39 @@ const WINGS := {"ember_wing":Color("ff602e"),"prism_wing":Color("55f5ef"),
 	"grudge_wing":Color("a089ff"),"rust_wing":Color("ffa43d")}
 var finishes := {}
 var flares := {}
+var drives := {}
+
+
+# A single cached shell per engine layout, including the replacement jets on
+# boosted ships. The mouths share their centres with the flight exhaust.
+func engine_detail(ship: MeshInstance3D, hull: String, shapes: Array) -> void:
+	var key := [hull,shapes.has("booster")]
+	var seats := Silhouette.exhaust_seats(hull,shapes)
+	if seats.is_empty():
+		return
+	if not drives.has(key):
+		var m := preload("res://surface/parts.gd").new(true)
+		for jet in seats:
+			var r: float = jet[2]
+			var origin := Vector3(jet[0],0,jet[1])
+			var forward := Vector3.RIGHT*r
+			var glow := "ff902a42" if Silhouette.warm_jet(hull,jet) else "50cfff45"
+			m.pipe(origin-forward*.09,origin+forward*.47,r*2.09,"4f5b6a")
+			m.pipe(origin-forward*.14,origin-forward*.09,r*1.94,"bc8c50")
+			m.pipe(origin-forward*.19,origin-forward*.14,r*1.78,"101c29")
+			m.pipe(origin-forward*.2,origin-forward*.19,r*1.49,glow)
+			m.pipe(origin-forward*.21,origin-forward*.2,r*1.29,"20415b")
+			m.pipe(origin-forward*.22,origin-forward*.21,r*.9,glow)
+			for i in 12:
+				var a := i*TAU/12
+				var radial := Vector3(0,cos(a),sin(a))*r
+				m.box(origin+radial*1.04+forward*.23,Vector3(.89,.097,.29)*r,
+					"8694a3" if i%3 else "ac754a",Vector3(a,0,0))
+				m.pipe(origin+radial*.61-forward*.23,origin+radial*.61,r*.061,"8694a3")
+		drives[key] = m.draft.commit()
+	var detail := MeshInstance3D.new()
+	detail.mesh = drives[key]
+	ship.add_child(detail)
 
 
 func plate(obj: MeshInstance3D, tint := ICE, density := 1.0, livery := false, kit := "Stock") -> void:

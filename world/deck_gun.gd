@@ -53,6 +53,12 @@ func build(hull: String, tint: Color) -> void:
 	for side in [-1.,1.]:
 		var lid := _piece(self,Vector3(0,.89,1.77*side),Vector3(11.,.55,3.48),steel)
 		doors.append(lid)
+		var tracks := preload("res://surface/parts.gd").new(true)
+		for j in 5:
+			tracks.box(Vector3(-.4+j*.2,.51,0),Vector3(.189,.11,.425),"56687a")
+			tracks.box(Vector3(-.4+j*.2,.579,0),Vector3(.157,.038,.384),"8795a7")
+			tracks.box(Vector3(-.4+j*.2,.53,-.391*side),Vector3(.14,.071,.081),"e69541")
+		tracks.build(lid)
 		_piece(lid,Vector3(0,.54,.31*side),Vector3(.78,.14,.11),dark)
 		_piece(turret,Vector3(.4,1.65,side*1.94),Vector3(4.7,1.84,.92),steel)
 		_piece(sled,Vector3(5.4,1.94,side*.96),Vector3(9.8,.76,.72),dark)
@@ -61,8 +67,8 @@ func build(hull: String, tint: Color) -> void:
 		_piece(sled,Vector3(10.4,1.94,side*.96),Vector3(1.3,.97,.93),steel)
 		_piece(sled,Vector3(11.1,1.94,side*.96),Vector3(.13,.56,.56),hot)
 	# Keep the barrel sleeves and breech plumbing on their moving parents.
-	var ribs := preload("res://surface/parts.gd").new()
-	var breech := preload("res://surface/parts.gd").new()
+	var ribs := preload("res://surface/parts.gd").new(true)
+	var breech := preload("res://surface/parts.gd").new(true)
 	for s in [-1.,1.]:
 		var z: float = s*.96
 		for j in 7:
@@ -75,6 +81,20 @@ func build(hull: String, tint: Color) -> void:
 		breech.pipe(Vector3(-1,1.85,z*2.79),Vector3(-1,1.85,z*2.88),.85,"c2834f")
 		for j in 6:
 			breech.box(Vector3(-1.6+.52*j,2.6,2*s),Vector3(.28,.22,.64),"435465")
+		# Recoil buffers, bored muzzle collars and an offset targeting scope.
+		for x in [2.2,5.94,6.48]:
+			ribs.pipe(Vector3(x,1.86,z*1.68),Vector3(x+.19,1.86,z*1.68),.38,"b4c4d0")
+		for j in 8:
+			var a := j*TAU/8
+			var v := Vector3(10.97,1.94+cos(a)*.519,z+sin(a)*.519)
+			ribs.pipe(v,v+Vector3.RIGHT*.18,.105,"e1b16f")
+		ribs.pipe(Vector3(10.87,1.94,z),Vector3(11.09,1.94,z),1.16,"354454")
+		ribs.pipe(Vector3(11.09,1.94,z),Vector3(11.12,1.94,z),.87,"090f18")
+		breech.pipe(Vector3(-2.48,2.92,z),Vector3(.54,2.92,z),.71,"425265")
+		breech.pipe(Vector3(.54,2.92,z),Vector3(.68,2.92,z),.61,"b48349")
+		breech.pipe(Vector3(.68,2.92,z),Vector3(.7,2.92,z),.43,"61deff69")
+		for j in 5:
+			breech.box(Vector3(-2.27+.29*j,2.92,z),Vector3(.12,.77,.77),"192639")
 		match hull:
 			"vesper","fighter":
 				ribs.box(Vector3(5.3,2.67,z),Vector3(7.5,.17,.65),"d9dbdc")

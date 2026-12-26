@@ -73,6 +73,10 @@ void fragment() {
 		EMISSION += vec3(1.,.17,.009)*flow*(.32+1.64*split+.79*clinker);
 		EMISSION *= zone.r+.48*zone.b;
 		EMISSION += vec3(.42,.058,.007)*zone.a*flow;
+		float melt = exp(-channel*130.)*smoothstep(.44,.68,bed);
+		EMISSION += vec3(1.,.49,.084)*melt*(zone.r+.29*zone.b);
+		ALBEDO *= 1.-.44*flow;
+		ROUGHNESS = mix(ROUGHNESS,.23,clinker*zone.g);
 		height += .096*clinker-.08*flow;
 		height = mix(height-.044*split,.027*grit+.006*ripple,sand);
 	} else if (wet) {
@@ -100,7 +104,9 @@ void fragment() {
 		EMISSION = mineral*water*(.025+.085*wave);
 		EMISSION += water*fresnel*mix(vec3(.09,.18,.2),vec3(.34,.56,.57),glint);
 		EMISSION += zone.b*vec3(.08,.33,.27)*smoothstep(.66,.78,grit)*moss;
-		height += .012*foam;
+		float ripple_edge = smoothstep(.63,.81,wave+.21*(glint-.5));
+		EMISSION += mix(vec3(.048,.126,.15),vec3(.45,.67,.75),ripple_edge)*water*(.18+.82*fresnel);
+		height += .012*foam+.006*ripple_edge*water;
 	} else {
 		float snow = smoothstep(.33,.57,high*.57+wash*.29+silt*.14-.36*zone.g-.12*zone.a);
 		vec3 ice = mix(vec3(.019,.084,.16),vec3(.22,.48,.62),shale);
@@ -114,6 +120,10 @@ void fragment() {
 		float flake = smoothstep(.66,.81,silt)*smoothstep(.47,.67,grit);
 		ALBEDO *= 1.-vein*vec3(.84,.43,.25);
 		ALBEDO += vec3(.29,.34,.42)*flake*snow;
+		float drift = sin(q.y*12.56637+bed*8.+wash*4.+shale*.71)*(1.-smoothstep(.035,.19,length(fwidth(q))));
+		ALBEDO += snow*vec3(.065,.07,.076)*drift;
+		EMISSION += (1.-snow)*vec3(.034,.13,.18)*pow(1.-clamp(dot(NORMAL,VIEW),0.,1.),2.);
+		height += .013*drift*snow;
 		height -= vein*.067;
 		EMISSION = mineral*(1.-snow)*(.09+.15*split);
 		EMISSION += mix(vec3(.032,.26,.39),vec3(.32,.12,.55),zone.a)*vein;

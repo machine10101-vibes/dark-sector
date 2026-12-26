@@ -63,6 +63,13 @@ func _mire(m, id: String) -> void:
 		var knee := dir*.78+Vector3.UP*(.66+.31*sin(i))
 		m.pipe(Vector3(.2,1.42,0),knee,.21,"574738")
 		m.pipe(knee,dir*(1.13+.38*cos(i))-Vector3.UP*.39,.139,"403631")
+		if i%2==0:
+			var branch := fork+dir*1.13+Vector3.UP*(.53+.27*cos(i))
+			m.pipe(fork,branch,.11,"644433")
+			for k in 3:
+				var node := branch+Vector3(.16*sin(k),.09*k,.14*cos(k))
+				m.leaf(node,.24,.73,"427959" if not fungus else "6d5298",Vector3(1.4,k+a,.21))
+				m.rock(node-Vector3.UP*.07,Vector3(.13,.24,.14),"64e9ffaa" if delta else "d1964c",Vector3(0,a,.27))
 		if fungus:
 			var cap := crown if i==0 else fork+dir*.47+Vector3.UP*(.85+.64*sin(i))
 			var r := 1.98 if i==0 else .56
@@ -102,6 +109,8 @@ func _cinder(m, id: String) -> void:
 	for j in 7:
 		var dir := Vector3(sin(j*2.4),0,cos(j*2.4))
 		var foot := dir*sqrt(j)*.48-Vector3.UP*.38
+		m.rock(foot+Vector3.UP*.38,Vector3(.91,.58,.74),"422f34",Vector3(.4,j,.2))
+		m.crystal(foot+Vector3.UP*.34,Vector3(.18,.84,.17),"f18634a9" if j%2 else "482932",Vector3(.4,j,.56))
 		var h := (4.6-.43*j+.52*sin(j*4.))
 		if id=="obsidian":
 			m.crystal(foot,Vector3(.71,h*1.21,.47),"302537",Vector3(.66+.09*sin(j),.17*j,.18))
@@ -140,6 +149,8 @@ func _vellum(m, id: String) -> void:
 		var foot := Vector3((j-3)*.47,-.41,.41*cos(j*4.))
 		var h := (1.-.19*absf(j-3))*(7.2 if spire else (2.42 if brine else 3.95))
 		var tilt := Vector3(.17+.068*sin(j),.17*j,-.31 if not brine else -.87)
+		m.rock(foot+Vector3.UP*.49,Vector3(.85,.56,.96),"c6dbef",tilt)
+		m.crystal(foot+Vector3(0,.3,.54),Vector3(.24,h*.35,.25),"64c3e39f",Vector3(.39,j,-.54))
 		var width := .91 if spire else 1.36
 		m.crystal(foot,Vector3(width,h,width*.77),"6644ae" if spire else "367da5",tilt)
 		m.crystal(foot+Vector3(.14,0,.16),Vector3(width*.62,h*.92,width*.58),"9c8beba5" if spire else "afe4f7",tilt)

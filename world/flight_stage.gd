@@ -536,6 +536,8 @@ func _ship(key: String, hull: String, unit: Dictionary, shapes: Array, wreck := 
 		if battery != null:
 			ship.add_child(battery)
 			battery.build(hull, trim)
+		if not wreck:
+			finish.engine_detail(ship,hull,shapes)
 		var jets := Node3D.new()
 		ship.add_child(jets)
 		var glows: Array = []
@@ -1259,16 +1261,20 @@ func _round_mesh() -> ArrayMesh:
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var profile := [Vector2(-7.,.91),Vector2(-5.8,.68),Vector2(-5.6,1.08),
 		Vector2(-4.7,1.08),Vector2(-4.6,1.16),Vector2(-2.4,1.16),Vector2(-2.1,1.16),
+		Vector2(-1.91,1.16),Vector2(-1.8,1.18),Vector2(-1.56,1.18),Vector2(-1.5,1.16),
+		Vector2(2.16,1.16),Vector2(2.24,1.17),Vector2(2.44,1.17),Vector2(2.55,1.16),
 		Vector2(2.8,1.16),Vector2(3.6,1.16),Vector2(4.2,1.13),Vector2(6.4,.54),Vector2(7.,.01)]
-	var paint := ["495367","151c26","8595a0","232f39","596474","141c27","dce0db","f57228","283240","b2bac2","354458"]
+	var paint := ["495367","151c26","8595a0","232f39","596474","141c27","c58650","2f3f50","a1b2bb","233447","dce0db","284058","ce7420","314962","dce0db","f57228","283240","b2bac2","354458"]
 	for i in profile.size()-1:
 		var a: Vector2 = profile[i]
 		var b: Vector2 = profile[i+1]
 		surface.set_color(Color(paint[i]))
-		for side in 12:
+		for side in 24:
+			if i==10:
+				surface.set_color(Color("546571" if side%6==1 else "dce0db"))
 			for corner in [0,2,1,1,2,3]:
 				var p := b if corner % 2 else a
-				var r := Vector2.from_angle((side + (corner >> 1))*TAU/12.)
+				var r := Vector2.from_angle((side + (corner >> 1))*TAU/24.)
 				surface.set_normal(Vector3(a.y-b.y,r.x*(b.x-a.x),r.y*(b.x-a.x)).normalized())
 				surface.add_vertex(Vector3(p.x,r.x*p.y,r.y*p.y))
 	for i in 4:

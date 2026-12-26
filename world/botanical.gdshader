@@ -17,7 +17,11 @@ void fragment() {
 	float rim = pow(1.-clamp(dot(NORMAL,VIEW),0.,1.),2.);
 	ALBEDO = pigment*(.36+.54*speckle+.63*fiber+.14*vane);
 	ALBEDO += pigment.gbr*.11*smoothstep(.56,.75,speckle);
+	float branching = exp(-abs(sin(uv.x*67.+abs(uv.y)*34.+fiber*2.7))*8.)*(1.-smoothstep(.01,.09,length(fwidth(uv))));
+	float dapple = smoothstep(.54,.7,speckle*.72+fiber*.28);
+	ALBEDO *= mix(vec3(.72,.79,.85),vec3(1.27,1.06,.89),dapple);
+	ALBEDO += pigment*branching*(crop ? .39 : .15);
 	ROUGHNESS = crop ? .43+.27*fiber : .8-.26*speckle;
 	EMISSION = pigment*rim*(crop ? .54 : .26);
-	NORMAL = relief_normal(VERTEX,NORMAL,(.018*speckle+.007*fiber+.001*vane)*length(MODEL_MATRIX[0].xyz));
+	NORMAL = relief_normal(VERTEX,NORMAL,(.018*speckle+.007*fiber+.001*vane+.002*branching)*length(MODEL_MATRIX[0].xyz));
 }

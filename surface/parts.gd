@@ -5,9 +5,11 @@ static var finish: ShaderMaterial
 var draft := SurfaceTool.new()
 var offset := 0
 var hide_type := 0
+var precision := false
 
 
-func _init() -> void:
+func _init(detailed := false) -> void:
+	precision = detailed
 	draft.begin(Mesh.PRIMITIVE_TRIANGLES)
 	if finish == null:
 		finish = ShaderMaterial.new()
@@ -19,18 +21,26 @@ func _init() -> void:
 func _piece(kind: String, p: Vector3, size: Vector3, ink: String, basis: Basis) -> void:
 	if kind in ["leaf","reed","crystal"] and not primitives.has(kind):
 		primitives[kind] = _profile(kind)
-	if not primitives.has(kind):
+	# Keep foliage and distant scatter on the inexpensive primitive cache.
+	var key := kind+"_fine" if precision else kind
+	if kind in ["leaf","reed","crystal"]:
+		key = kind
+	if not primitives.has(key):
 		var spec: PrimitiveMesh
 		if kind == "box":
 			spec = BoxMesh.new()
+			if precision:
+				spec.subdivide_width = 2
+				spec.subdivide_depth = 2
+				spec.subdivide_height = 2
 		elif kind in ["oval","rock"]:
 			spec = SphereMesh.new()
-			spec.radial_segments = 8 if kind == "rock" else 12
-			spec.rings = 4 if kind == "rock" else 7
+			spec.radial_segments = 8 if kind == "rock" else (24 if precision else 12)
+			spec.rings = 4 if kind == "rock" else (13 if precision else 7)
 		else:
 			spec = CylinderMesh.new()
 			spec.height = 1.
-			spec.radial_segments = 8
+			spec.radial_segments = 20 if precision else 8
 			spec.rings = 0
 		var geometry := spec.get_mesh_arrays()
 		if kind == "rock":
@@ -39,8 +49,23 @@ func _piece(kind: String, p: Vector3, size: Vector3, ink: String, basis: Basis) 
 				var v := vertices[j]
 				vertices[j] *= .87+.23*sin(v.dot(Vector3(32,16,9)))
 			geometry[Mesh.ARRAY_VERTEX] = vertices
-		primitives[kind] = geometry
-	var arrays: Array = primitives[kind]
+		if precision and kind=="box":
+			# Offset the six grids onto a rounded cuboid. Adjacent faces meet
+			# at matching vertices and share a continuous highlight.
+			var points: PackedVector3Array = geometry[Mesh.ARRAY_VERTEX]
+			var axes: PackedVector3Array = geometry[Mesh.ARRAY_NORMAL]
+			for j in points.size():
+				var corner := points[j].sign()*.435
+				var normal := Vector3.ZERO
+				for axis in 3:
+					if absf(points[j][axis])>.49:
+						normal[axis] = signf(points[j][axis])
+				axes[j] = normal.normalized()
+				points[j] = corner+axes[j]*.065
+			geometry[Mesh.ARRAY_VERTEX] = points
+			geometry[Mesh.ARRAY_NORMAL] = axes
+		primitives[key] = geometry
+	var arrays: Array = primitives[key]
 	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
 	var color := Color(ink).srgb_to_linear()

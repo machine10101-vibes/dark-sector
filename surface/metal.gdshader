@@ -77,7 +77,16 @@ void fragment() {
 			height += .002*bolt-.004*bevel;
 			ROUGHNESS -= .125*bevel;
 		}
-		METALLIC = .36;
+		// Fine ceramic grain and exposed, brushed metal on the wear faces.
+		float brushed = texture(grain,p*vec2(1.7,24.)).r;
+		float flake = smoothstep(.53,.79,.6*chip+.4*brushed);
+		ALBEDO *= .92+.22*brushed-.16*flake;
+		METALLIC = .34+.39*flake;
+		ROUGHNESS = clamp(ROUGHNESS-.14*brushed+.13*flake,.21,.89);
+		height += .00054*brushed;
+		vec3 ray = mat3(INV_VIEW_MATRIX)*reflect(-VIEW,NORMAL);
+		float sky = exp(-abs(ray.y-.38)*13.);
+		EMISSION += vec3(.11,.16,.22)*sky*(.18+grazing);
 		EMISSION += COLOR.rgb*grazing*.24;
 	} else if (UV2.x < 1.5) {
 		float band = texture(grain,vec2(p.x*.86,local.y*3.1+.22*dirt)).r;

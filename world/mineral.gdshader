@@ -28,9 +28,14 @@ void fragment() {
 	float band = exp(-abs(fract(strata)-.35)*27.);
 	ALBEDO = mix(base*(.31+bed*.31),vein,.16+.34*seam+.28*fleck);
 	ALBEDO *= .78+.91*chipped;
+	float crystal = texture(grain,q*vec2(8.4,2.8)+.31*bed).r;
+	float ore = smoothstep(.54,.76,crystal*.56+bed*.29+grit*.15);
+	float fissures = exp(-abs(grit+.13*crystal-.54)*78.)*smoothstep(.41,.69,bed);
+	ALBEDO = mix(ALBEDO,vein*.73+base*.64,ore);
+	ALBEDO *= 1.-.68*fissures;
 	ALBEDO += vec3(.34,.27,.18)*gloss*band;
 	ROUGHNESS = clamp(.65-.37*gloss-.21*fleck+.2*(bed-.5),.19,.85);
-	METALLIC = .23+.45*gloss;
-	NORMAL = relief_normal(VERTEX,NORMAL,(.021*bed-.009*seam+.006*grit)*length(MODEL_MATRIX[0].xyz));
+	METALLIC = .23+.45*gloss+.14*ore;
+	NORMAL = relief_normal(VERTEX,NORMAL,(.021*bed-.009*seam+.006*grit+.007*ore-.004*fissures)*length(MODEL_MATRIX[0].xyz));
 	EMISSION = vec3(.7,.85,1.)*glint*(.26+.58*gloss)+vein*light+light*light*vec3(.13,.16,.22);
 }
