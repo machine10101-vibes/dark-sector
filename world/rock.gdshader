@@ -57,14 +57,22 @@ void fragment() {
 		float pits = dot(axis,vec3(impact(p.yz),impact(p.zx),impact(p.xy)));
 		joint = 1. - smoothstep(.007,.074,abs(beds - .44 - .125 * warp + .072 * chips));
 		relief_height = strata * .28 + beds * .39 + chips * .33 - joint * .16 + pits * .31;
+		float crush = smoothstep(.55,.68,chips*.56+beds*.44);
+		relief_height += .086*crush;
+		stone += vec3(.62,.37,.19)*crush;
+		float cleavage = abs(sin(local.y*8.+local.x*4.+warp*3.2+chips*.79));
+		float seam = (1.-smoothstep(.016,.14,cleavage))*smoothstep(.32,.64,beds);
+		stone = mix(stone,vec3(.41,.24,.105)*(.5+chips),seam);
+		stone *= .69+.48*warp+.25*pits;
+		relief_height += seam*.073;
 		float layer = local.y*21.+local.z*6.+beds*6.+warp*10.;
 		sediment = sin(layer)*(1.-smoothstep(.5,2.7,fwidth(layer)));
 		relief_height += sediment*.043;
-		NORMAL = relief_normal(VERTEX,NORMAL,.051*length(MODEL_MATRIX[1].xyz)*relief_height);
+		NORMAL = relief_normal(VERTEX,NORMAL,.022*length(MODEL_MATRIX[1].xyz)*relief_height);
 	}
 	vec3 basalt = mix(vec3(.024,.035,.045), vec3(.42,.39,.35), smoothstep(.17,.74,relief_height));
-	ALBEDO = (basalt + stone * .055) * (1. - joint * .58) * (distant ? COLOR.rgb : vec3(1.0));
-	ALBEDO *= 1.+vec3(.084,.045,.013)*sediment;
+	ALBEDO = (basalt * .73 + stone * .18) * (1. - joint * .58) * (distant ? COLOR.rgb : vec3(1.0));
+	ALBEDO *= 1.+vec3(.22,.13,.06)*sediment;
 	ROUGHNESS = .93 - .22 * relief_height;
 	EMISSION = vec3(.11,.23,.32) * edge * (distant ? COLOR.b * .32 : .48);
 	if (cut > 0.) {

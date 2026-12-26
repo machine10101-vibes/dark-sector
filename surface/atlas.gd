@@ -4,31 +4,31 @@ extends RefCounted
 const WORLDS := {
 	"cinder":[
 		{"label":"Basalt calderas","id":"cinder_ore","name":"Cinder-ore","color":"a94529"},
-		{"label":"Glass dunes","id":"obsidian","name":"Obsidian","color":"e5a561","amount":14,"art":"iron"},
-		{"label":"Sulfur vents","id":"sulfur","name":"Sulfur","color":"dbc647","amount":12,"art":"gold"},
+		{"label":"Glass dunes","id":"obsidian","name":"Obsidian","color":"e5a561","amount":14},
+		{"label":"Sulfur vents","id":"sulfur","name":"Sulfur","color":"dbc647","amount":12},
 		{"label":"Ember steppe","id":"ember_kale","name":"Ember kale","color":"963855","amount":9}
 	],
 	"mire":[
 		{"label":"Peat marsh","id":"mire_peat","name":"Mire peat","color":"64864a"},
-		{"label":"Flooded delta","id":"blue_resin","name":"Blue resin","color":"2c94aa","amount":14,"art":"hull_resin"},
+		{"label":"Flooded delta","id":"blue_resin","name":"Blue resin","color":"2c94aa","amount":14},
 		{"label":"Spore forest","id":"lamp_lichen","name":"Lamp lichen","color":"246343","amount":9},
 		{"label":"Reed terraces","id":"glasswheat","name":"Glasswheat","color":"c5b35a","amount":10}
 	],
 	"vellum":[
 		{"label":"Rime shelf","id":"vellum_rime","name":"Vellum rime","color":"b7d6e9"},
-		{"label":"Brine fissures","id":"cryosalt","name":"Cryosalt","color":"2583a5","amount":12,"art":"aluminum"},
+		{"label":"Brine fissures","id":"cryosalt","name":"Cryosalt","color":"2583a5","amount":12},
 		{"label":"Frost meadows","id":"rime_reed","name":"Rime reed","color":"7fc5b0","amount":9},
-		{"label":"Polar spires","id":"aurora_quartz","name":"Aurora quartz","color":"927cca","amount":8,"art":"shard"}
+		{"label":"Polar spires","id":"aurora_quartz","name":"Aurora quartz","color":"927cca","amount":8}
 	]
 }
 # Separate stock from the orbital seam and each biome's primary harvest.
 const EXTRAS := {
-	"cinder":[{"id":"pumice","name":"Pumice","amount":16,"art":"iron","color":"ff994b"},
-		{"id":"scoria_plate","name":"Scoria plate","amount":8,"art":"cinder_ore"}],
-	"mire":[{"id":"spore_silk","name":"Spore silk","amount":14,"art":"lamp_lichen","color":"73ef9b"},
-		{"id":"venom_sac","name":"Venom sac","amount":9,"art":"hull_resin"}],
-	"vellum":[{"id":"glacier_opal","name":"Glacier opal","amount":12,"art":"vellum_rime","color":"70e6ff"},
-		{"id":"frost_pelt","name":"Frost pelt","amount":8,"art":"rime_hare"}]
+	"cinder":[{"id":"pumice","name":"Pumice","amount":16,"color":"ff994b"},
+		{"id":"scoria_plate","name":"Scoria plate","amount":8}],
+	"mire":[{"id":"spore_silk","name":"Spore silk","amount":14,"color":"73ef9b"},
+		{"id":"venom_sac","name":"Venom sac","amount":9}],
+	"vellum":[{"id":"glacier_opal","name":"Glacier opal","amount":12,"color":"70e6ff"},
+		{"id":"frost_pelt","name":"Frost pelt","amount":8}]
 }
 const AXIS := {"cinder":Vector3(.48,.88,0),"mire":Vector3(-.81,.59,0),"vellum":Vector3(.08,1,0)}
 const SIZE := Vector2i(384,192)

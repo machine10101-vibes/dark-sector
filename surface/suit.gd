@@ -28,7 +28,7 @@ func assemble(role: String) -> void:
 		if soldier:
 			rifle = _copy(models[role][3],body,Vector3(.25,.33,-.44))
 	else:
-		var m := Parts.new()
+		var m := Parts.new(true)
 		m.oval(Vector3(0,.2,0),Vector3(.53,.68,.38),RUBBER)
 		m.oval(Vector3(0,.42,-.04),Vector3(.66,.49,.47),STEEL)
 		m.box(Vector3(0,.43,-.225),Vector3(.38,.26,.14),plate,Vector3(-.22,0,0))
@@ -76,9 +76,36 @@ func assemble(role: String) -> void:
 		m.box(Vector3(0,.474,.377),Vector3(.235,.059,.025),light)
 		for i in 4:
 			m.box(Vector3(0,.28+.032*i,.351),Vector3(.18,.017,.027),STEEL)
+		# Independent breather tanks with guard rails and a segmented charge strip.
+		for side in [-1,1]:
+			var x: float = .224*side
+			m.pipe(Vector3(x,.18,.31),Vector3(x,.56,.31),.114,plate)
+			for y in [.21,.31,.5]:
+				m.pipe(Vector3(x,y,.31),Vector3(x,y+.034,.31),.127,STEEL)
+			m.pipe(Vector3(x,.55,.31),Vector3(x,.58,.31),.078,light)
+			m.box(Vector3(x*.54,.812,.052),Vector3(.052,.067,.042),RUBBER)
+			m.box(Vector3(x*.54,.817,.076),Vector3(.042,.024,.017),light)
+			m.box(Vector3(side*.335,.542,.111),Vector3(.042,.126,.037),"e9853e",Vector3(0,0,-.4*side))
+		for j in 5:
+			m.box(Vector3((j-2)*.048,.474,.39),Vector3(.009,.063,.008),RUBBER)
+		# Collar locks, segmented abdominal webbing and a twin intake manifold.
+		for s in [-1.,1.]:
+			var x: float = .151*s
+			m.box(Vector3(x,.48,-.294),Vector3(.052,.18,.037),STEEL,Vector3(-.24,0,.21*s))
+			m.box(Vector3(x,.4,-.319),Vector3(.052,.043,.031),"da7e34")
+			for j in 4:
+				m.box(Vector3(x*.61,.272-.049*j,-.195),Vector3(.174,.041,.063),plate,Vector3(.12,0,.075*s))
+			m.pipe(Vector3(x,.71,-.153),Vector3(x*1.18,.68,-.238),.102,STEEL)
+			m.pipe(Vector3(x*1.18,.68,-.238),Vector3(x*1.2,.671,-.256),.081,RUBBER)
+			for k in 3:
+				m.box(Vector3(x*1.2,.646+k*.022,-.259),Vector3(.066,.007,.014),EDGE)
+			m.box(Vector3(x*.91,.09,.239),Vector3(.122,.134,.105),"635748")
+			m.box(Vector3(x*.91,.108,.295),Vector3(.053,.092,.021),STEEL)
+		m.pipe(Vector3(.198,.78,-.055),Vector3(.217,1.048,-.079),.018,RUBBER)
+		m.oval(Vector3(.217,1.048,-.079),Vector3.ONE*.027,light)
 		body = m.build(self)
 		if soldier:
-			m = Parts.new()
+			m = Parts.new(true)
 			m.box(Vector3(0,.066,-.18),Vector3(.15,.185,.82),RUBBER)
 			m.box(Vector3(0,.151,-.236),Vector3(.144,.09,.57),plate)
 			m.box(Vector3(0,.23,-.16),Vector3(.1,.119,.18),STEEL)
@@ -89,6 +116,16 @@ func assemble(role: String) -> void:
 			m.pipe(Vector3(.086,.073,-.26),Vector3(.086,.073,-.56),.045,RUBBER)
 			for j in 6:
 				m.box(Vector3(0,.093,-.48-j*.052),Vector3(.146,.152,.031),STEEL)
+			m.box(Vector3(0,-.079,-.21),Vector3(.108,.193,.129),STEEL,Vector3(.28,0,0))
+			for i in 4:
+				m.box(Vector3(0,.211,-.31-.049*i),Vector3(.117,.038,.029),RUBBER)
+			m.pipe(Vector3(0,.09,-1.033),Vector3(0,.09,-1.043),.078,RUBBER)
+			for sign_x in [-1.,1.]:
+				m.box(Vector3(sign_x*.078,.11,-.16),Vector3(.02,.075,.27),STEEL)
+				for j in 3:
+					m.box(Vector3(sign_x*.09,.11,-.09-j*.046),Vector3(.007,.037,.021),BLUE)
+			m.pipe(Vector3(0,.23,-.25),Vector3(0,.23,-.33),.105,RUBBER)
+			m.pipe(Vector3(0,.23,-.33),Vector3(0,.23,-.335),.082,BLUE)
 			rifle = m.build(body,Vector3(.25,.33,-.44))
 	for side in [-1,1]:
 		var hip := Vector3(.153*side,.91,0)
@@ -97,17 +134,21 @@ func assemble(role: String) -> void:
 			thighs.append(_copy(models[role][1],self,hip))
 			shins.append(_copy(models[role][2],thighs[-1],knee))
 			continue
-		var leg := Parts.new()
+		var leg := Parts.new(true)
 		leg.oval(Vector3(0,-.18,0),Vector3(.242,.57,.27),RUBBER)
 		leg.box(Vector3(0,-.192,-.06),Vector3(.238,.229,.207),STEEL)
 		leg.box(Vector3(0,-.23,.049),Vector3(.252,.08,.15),plate)
 		thighs.append(leg.build(self,hip))
-		leg = Parts.new()
+		leg = Parts.new(true)
 		leg.oval(Vector3(0,-.175,.025),Vector3(.19,.438,.232),RUBBER)
 		leg.box(Vector3(0,-.204,-.056),Vector3(.184,.255,.144),STEEL)
 		leg.oval(Vector3(0,-.041,-.086),Vector3(.21,.22,.166),plate)
 		leg.box(Vector3(0,-.377,-.048),Vector3(.203,.166,.343),RUBBER)
 		leg.box(Vector3(0,-.448,-.048),Vector3(.22,.067,.371),"191926")
+		leg.box(Vector3(0,-.18,.119),Vector3(.148,.226,.043),STEEL)
+		leg.box(Vector3(0,-.12,.144),Vector3(.134,.034,.024),light)
+		for j in 3:
+			leg.box(Vector3(0,-.32-.044*j,.125),Vector3(.217,.02,.051),plate)
 		shins.append(leg.build(thighs[-1],knee))
 	if not models.has(role):
 		models[role] = [body.mesh,thighs[0].mesh,shins[0].mesh,rifle.mesh if soldier else null]
@@ -141,21 +182,38 @@ func pose(at: Vector2, face: Vector2, stride: float, running: bool, recoil: floa
 
 func loadout(heavy: bool, scatter: bool) -> void:
 	if armor==null:
-		var m := Parts.new()
+		var m := Parts.new(true)
 		for side in [-1,1]:
 			m.box(Vector3(.37*side,.51,-.052),Vector3(.315,.216,.49),"354358",Vector3(0,0,-side*.33))
 			m.box(Vector3(.381*side,.59,-.057),Vector3(.275,.094,.413),"d9832e",Vector3(0,0,-side*.33))
 			m.box(Vector3(.194*side,.338,.32),Vector3(.104,.424,.15),STEEL)
 			m.box(Vector3(.194*side,.413,.404),Vector3(.055,.17,.026),BLUE)
 		m.box(Vector3(0,.23,.351),Vector3(.412,.191,.176),RUBBER)
+		for s in [-1.,1.]:
+			for j in 4:
+				m.box(Vector3(s*.46,.535,.119-j*.095),Vector3(.172,.053,.043),"a0a8ae",Vector3(0,0,-.29*s))
+			m.box(Vector3(.175*s,.418,-.319),Vector3(.224,.291,.067),"354358",Vector3(-.24,.41*s,.08*s))
+			m.box(Vector3(.175*s,.44,-.364),Vector3(.182,.043,.032),"e58933",Vector3(-.24,.41*s,.08*s))
 		armor = m.build(body)
-		m = Parts.new()
+		m = Parts.new(true)
 		m.box(Vector3(0,.086,-.172),Vector3(.186,.206,.932),RUBBER)
 		m.box(Vector3(0,.156,-.297),Vector3(.194,.096,.543),"e08732")
 		for s in [-1,1]:
 			m.pipe(Vector3(s*.063,.1,-.53),Vector3(s*.063,.1,-.87),.118,STEEL)
 			m.pipe(Vector3(s*.063,.1,-.791),Vector3(s*.063,.1,-.915),.126,RUBBER)
 		m.pipe(Vector3(-.14,-.041,-.187),Vector3(.14,-.041,-.187),.245,STEEL)
+		for s in [-1,1]:
+			m.pipe(Vector3(.063*s,.1,-.916),Vector3(.063*s,.1,-.922),.072,"070f18")
+			for i in 4:
+				m.pipe(Vector3(.063*s,.1,-.58-.046*i),Vector3(.063*s,.1,-.6-.046*i),.136,"c87a34")
+			m.pipe(Vector3(.141*s,-.041,-.187),Vector3(.16*s,-.041,-.187),.167,"ce873f")
+			for i in 4:
+				m.box(Vector3(.094*s,.04+i*.032,.166),Vector3(.022,.017,.149),EDGE)
+			for j in 8:
+				var pivot := Vector3(s*.161,cos(j*PI/4)*.056-.041,sin(j*PI/4)*.056-.187)
+				m.pipe(pivot,pivot+Vector3.RIGHT*s*.009,.019,RUBBER)
+			for j in 7:
+				m.box(Vector3(.098*s,.155,-.19-j*.046),Vector3(.014,.045,.023),STEEL,Vector3(.3,0,0))
 		shotgun = m.build(body)
 	armor.visible = heavy
 	rifle.visible = not scatter

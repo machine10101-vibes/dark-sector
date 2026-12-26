@@ -57,24 +57,47 @@ void fragment() {
 	vec3 ground = terrain.rgb;
 	vec3 emission = vec3(0.);
 	float water = 0.;
+	// Long folded belts break up the higher-frequency rock and cloud fields.
+	float belt = field(local*.53+detail*.018+ridge*.079,w);
+	float fold_height = smoothstep(.29,.69,belt*.72+ridge*.28);
+	float crater = 0.;
 	if (volcanic) {
 		// Dark glass crust and glowing fractures below ash fields.
-		float fault = field(local * .71 + ridge * .11, w);
+		float fault = field(local * .52 + ridge * .045 + fold_height*.075, w);
 		float joint = abs(fault + .092 * detail - .561);
 		float lava = smoothstep(.16,.74,terrain.a) * (.04 + .47 * fracture);
 		lava += (1. - smoothstep(.001,.016,joint)) * (.07 + .92 * fracture);
 		emission += vec3(.23,.042,.004) * exp(-joint * 20.) * fracture;
-		emission += glow * lava * 1.28 + vec3(1.,.64,.16) * lava * lava * .7;
+		float tributary = abs(ridge+.13*detail-.57);
+		lava += .71*exp(-tributary*119.)*exp(-joint*13.);
+		lava *= .22+.84*fold_height;
+		ground *= mix(vec3(.54,.45,.42),vec3(1.37,.96,.67),fold_height);
+		emission += glow * lava * 1.54 + vec3(1.,.64,.16) * lava * lava * .7;
 		ground = mix(ground * vec3(.77,.63,.56),vec3(.094,.063,.06),fracture * .68);
 	} else if (airless) {
-		ground = terrain.rgb * (.33 + fracture * .58);
+		float strata = smoothstep(.38,.49,ridge+.11*(detail-.5));
+		ground = terrain.rgb * (.28 + fracture * .57+.21*strata);
+		ground *= mix(vec3(.8,.87,1.),vec3(1.13,.96,.82),strata);
+		// Three independent basins with a raised ejecta rim and a dark floor.
+		for(int i=0; i<3; i++){
+			vec3 centre = i==0 ? vec3(.32,.14,.92) : (i==1 ? vec3(-.4,-.38,.79) : vec3(.76,-.36,-.52));
+			float d = length(local-normalize(centre))/(.093+.057*float(i))+.065*(detail-.5);
+			crater += exp(-abs(d-1.)*10.)*.75 - .56*(1.-smoothstep(.71,1.,d));
+		}
+		ground *= (.53+.74*fold_height)*(1.+crater*.61);
 	} else if (wet) {
-		water = 1. - smoothstep(.18,.46,ground.g + .12 * (ridge - .5));
-		ground = mix(ground * vec3(.43,.46,.42), vec3(.013,.071,.105), water);
+		water = 1. - smoothstep(.18,.32,ground.g + .17 * (ridge - .5)+.39*(fold_height-.5));
+		float shelf = smoothstep(.08,.26,ground.g);
+		ground = mix(ground * vec3(.58,.68,.43),mix(vec3(.004,.025,.073),vec3(.018,.24,.26),shelf),water);
+		ground += vec3(.44,.54,.29)*water*(1.-water);
+		ground *= mix(vec3(.56,.72,.83),vec3(1.39,1.15,.87),fold_height);
 	} else {
 		float frost = smoothstep(.32,.79,ground.r + .24 * (ridge - .5));
 		ground = mix(vec3(.012,.082,.18), ground * vec3(.61,.74,.82), frost);
-		water = 1. - frost;
+		float pack = smoothstep(.53,.86,abs(local.y)+.12*(ridge-.5));
+		ground = mix(ground,vec3(.77,.87,.98)*(.57+.48*detail),pack);
+		ground += vec3(.03,.19,.26)*exp(-abs(belt+.07*detail-.54)*96.)*(1.-pack);
+		water = (1. - frost)*(1.-pack);
 		emission = glow * smoothstep(.06,.48,terrain.a) * (1. - sunset) * fracture;
 	}
 	if (!airless) {
@@ -92,7 +115,7 @@ void fragment() {
 	}
 	// Derive slope from terrain albedo and folded continental ridges.
 	// Preserve a stable silhouette and a smooth reflection over deep water.
-	float relief = dot(terrain.rgb,vec3(.21,.68,.11))*.32+ridge*.43+detail*.25;
+	float relief = dot(terrain.rgb,vec3(.21,.68,.11))*.32+ridge*.43+detail*.25+fold_height*.19+crater*.38;
 	float radius = length(MODEL_MATRIX[0].xyz);
 	vec3 topography = relief_normal(VERTEX,NORMAL,radius*relief*(airless ? .009 : .0047));
 	vec3 relief_up = normalize(mat3(INV_VIEW_MATRIX)*topography);
@@ -111,14 +134,26 @@ void fragment() {
 		float fold = field(wind * .86 + .31, w);
 		vec3 shear = vec3(-wind.z,0.,wind.x)*(fold-.5);
 		vec3 p = wind*2.09 + fold*.28 + shear*(.28+.25*sin(wind.y*13.));
+		// A rotating cyclone projects onto a tangent plane at the storm eye.
+		vec3 center = normalize(vec3(.23,.37,.91));
+		float radius_eye = length(wind-center);
+		float storm = wet ? 1.-smoothstep(.05,.43,radius_eye) : 0.;
+		vec3 swirl = cross(center,wind);
+		float turn = 5.7*storm;
+		p += 2.09*(swirl*sin(turn)+cross(center,swirl)*(1.-cos(turn)));
 		float cumulus = field(p, w);
 		float cirrus = field(p * 3.14 + cumulus * .26, w);
 		float opacity = smoothstep(.47,.72, .41 * fold + .34 * cumulus + .25 * cirrus);
-		float clouds = opacity * (volcanic ? .24 : .75);
+		opacity = mix(opacity,.39+.57*cumulus,storm)*smoothstep(.018,.049,radius_eye+1.-storm);
+		float front = abs(sin(wind.y*8.+fold*4.2+cirrus*.78));
+		opacity *= .71+.29*front;
+		opacity += (1.-opacity)*smoothstep(.56,.8,cirrus)*smoothstep(.57,.88,front)*.46;
+		float clouds = opacity * (volcanic ? .31 : (wet ? .78 : .55));
 		vec3 local_sun = transpose(mat3(MODEL_MATRIX)) * sunlight;
 		float shadow = field(p + .031 * normalize(local_sun), w);
 		float dark = smoothstep(.45,.75, .43 * fold + .57 * shadow);
 		color *= 1. - dark * day * .62;
+		color *= 1.-.21*opacity*day;
 		vec3 vapor = mix(vec3(.37,.49,.64),vec3(1.,.985,.94),cirrus * .76 + .28);
 		if (volcanic) {
 			vapor *= vec3(.87,.45,.24);
@@ -126,6 +161,12 @@ void fragment() {
 		float silver = clamp((cumulus-shadow)*1.8,-.29,.37);
 		vapor *= .94+silver;
 		color = mix(color, vapor * (.056 + 1.07 * day), clouds);
+		if (!wet && !volcanic) {
+			float polar = abs(local.y+.11*local.x-.07*local.z);
+			float oval = abs(polar-.81-.09*(fold-.5));
+			float aurora = exp(-oval*46.)*(.12+.88*cirrus)*(.18+.82*(1.-sunset));
+			color += mix(vec3(.09,.94,.82),vec3(.62,.24,1.),smoothstep(.8,.85,polar))*aurora;
+		}
 		vec3 air = mix(atmosphere, vec3(.9,.96,1.), pow(rim,7.) * .67);
 		float twilight = smoothstep(-.23,.24,sun);
 		color = mix(color,air*.54,twilight*.18*pow(rim,1.45));

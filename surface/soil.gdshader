@@ -63,7 +63,21 @@ void fragment() {
 		ripple *= smoothstep(.22,.64,shale)*(1.-smoothstep(.04,.15,length(fwidth(q))));
 		ALBEDO = mix(ALBEDO,vec3(.55,.235,.084)*(.43+.35*grit+.32*wash+.07*ripple),sand);
 		ALBEDO += vec3(.42,.32,.038)*zone.b*high + vec3(.12,.018,.051)*zone.a*wash;
+		// Lava channels cool from the outside inward. Use the same wrapped
+		// coordinates as the dust so origin shifts never move a vent.
+		float channel = abs(wash-.46+.13*(shale-.5)+.034*(grit-.5));
+		float flow = (1.-smoothstep(.004,.041,channel))*smoothstep(.29,.64,bed);
+		float clinker = smoothstep(.37,.66,shale*.63+grit*.37);
+		ALBEDO *= 1.-.54*clinker*(zone.r+.81*zone.a);
+		ALBEDO += vec3(.37,.22,.046)*zone.b*clinker+vec3(.086,.033,.01)*ripple*sand;
+		EMISSION += vec3(1.,.17,.009)*flow*(.32+1.64*split+.79*clinker);
 		EMISSION *= zone.r+.48*zone.b;
+		EMISSION += vec3(.42,.058,.007)*zone.a*flow;
+		float melt = exp(-channel*130.)*smoothstep(.44,.68,bed);
+		EMISSION += vec3(1.,.49,.084)*melt*(zone.r+.29*zone.b);
+		ALBEDO *= 1.-.44*flow;
+		ROUGHNESS = mix(ROUGHNESS,.23,clinker*zone.g);
+		height += .096*clinker-.08*flow;
 		height = mix(height-.044*split,.027*grit+.006*ripple,sand);
 	} else if (wet) {
 		float water = 1.-smoothstep(.30,.39,bed*.67+wash*.24+shale*.09+.09*p.y-.23*zone.g+.18*zone.b+.24*zone.a);
@@ -83,7 +97,16 @@ void fragment() {
 		print_depth *= 1.-water;
 		ROUGHNESS = mix(.69+.20*moss,.32+.13*wave,water);
 		SPECULAR = .20+.16*water;
+		float fresnel = pow(1.-clamp(dot(VIEW,NORMAL),0.,1.),3.);
+		float foam = shore*smoothstep(.35,.68,wave*.48+glint*.52);
+		ALBEDO += foam*vec3(.26,.36,.28);
+		ALBEDO *= 1.-.36*zone.b*grit;
 		EMISSION = mineral*water*(.025+.085*wave);
+		EMISSION += water*fresnel*mix(vec3(.09,.18,.2),vec3(.34,.56,.57),glint);
+		EMISSION += zone.b*vec3(.08,.33,.27)*smoothstep(.66,.78,grit)*moss;
+		float ripple_edge = smoothstep(.63,.81,wave+.21*(glint-.5));
+		EMISSION += mix(vec3(.048,.126,.15),vec3(.45,.67,.75),ripple_edge)*water*(.18+.82*fresnel);
+		height += .012*foam+.006*ripple_edge*water;
 	} else {
 		float snow = smoothstep(.33,.57,high*.57+wash*.29+silt*.14-.36*zone.g-.12*zone.a);
 		vec3 ice = mix(vec3(.019,.084,.16),vec3(.22,.48,.62),shale);
@@ -92,7 +115,19 @@ void fragment() {
 		ALBEDO = mix(ALBEDO,vec3(.29,.21,.44)*(.56+.41*shale),zone.a*.64);
 		ROUGHNESS = mix(.36,.88,snow);
 		height = mix(.04*shale-.028*split,.025*grit+.045*silt,snow)+.088*snow;
+		float lens = abs(wash-.43+.14*(shale-.5));
+		float vein = exp(-lens*48.)*(1.-snow);
+		float flake = smoothstep(.66,.81,silt)*smoothstep(.47,.67,grit);
+		ALBEDO *= 1.-vein*vec3(.84,.43,.25);
+		ALBEDO += vec3(.29,.34,.42)*flake*snow;
+		float drift = sin(q.y*12.56637+bed*8.+wash*4.+shale*.71)*(1.-smoothstep(.035,.19,length(fwidth(q))));
+		ALBEDO += snow*vec3(.065,.07,.076)*drift;
+		EMISSION += (1.-snow)*vec3(.034,.13,.18)*pow(1.-clamp(dot(NORMAL,VIEW),0.,1.),2.);
+		height += .013*drift*snow;
+		height -= vein*.067;
 		EMISSION = mineral*(1.-snow)*(.09+.15*split);
+		EMISSION += mix(vec3(.032,.26,.39),vec3(.32,.12,.55),zone.a)*vein;
+		EMISSION += vec3(.25,.45,.38)*flake*zone.b;
 	}
 	ALBEDO *= 1.-print_depth*.39;
 	height -= .028*print_depth;

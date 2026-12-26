@@ -58,6 +58,16 @@ void fragment() {
 	glow += guard * (.055 + edge * .62 + wall * (.31 + band * .34) + band * .09);
 	glow += steady * shoulder * (.14 + .32 * wall);
 	glow += guard * parry * (.45 * ripple + .28 * wall);
+	// Polarized double front and delayed rings around the point of impact.
+	float arc = abs(forward-.53);
+	float rim = exp(-arc*42.)+.45*exp(-abs(arc-.054)*85.);
+	float echo = exp(-abs(away-(1.-hit)*1.64)*26.)*hit;
+	glow += steady*rim*(.25+.51*parry)+echo*(.21+.56*wall);
+	glow += patch_glow*hit*pow(1.-wall,3.)*.19*grain;
+	float ring = exp(-abs(away-.42-.32*(1.-hit))*47.)*hit;
+	float cap = exp(-abs(away-.16)*29.)*hit;
+	glow += (.32*ring+.17*cap+.26*wall*patch_glow)*hit;
+	glow += .11*guard*(1.-wall)*smoothstep(.71,.92,grain);
 	float shard = step(grain, broken) * broken * (wall + 0.35 * grain);
 	vec3 ink = mix(tint, vec3(1.0), clamp(patch_glow * wall + ripple * 0.3, 0.0, 0.8));
 	ink = mix(ink, vec3(.2, .95, 1.), guard * (.35 + .35 * band));

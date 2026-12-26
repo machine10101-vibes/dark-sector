@@ -260,7 +260,15 @@ func _effect(e: Array, terrain_height: float) -> void:
 				blast.light_energy = 27.
 				shake = .23
 				duration = .36
-				m.oval(p,Vector3(2.3,1.6,2.3),AMBER)
+				m.oval(p,Vector3(1.47,1.21,1.39),"fff2af22")
+				for j in 13:
+					var a := TAU*j/13.
+					var radial := Vector3(sin(a),0,cos(a))
+					var next := Vector3(sin(a+TAU/13.),0,cos(a+TAU/13.))
+					var floor_p := p-Vector3.UP*.97
+					m.pipe(floor_p+radial*3.75,floor_p+next*3.75,.048,"ffb63f68")
+					m.rock(p+radial*.83+Vector3.UP*.37*sin(4.*j),Vector3(.76,1.21,.79),
+						"ff862635" if j%2 else "a74a26ae",Vector3(.63,a,0))
 			for i in (7 if e[0] == "hit" else 23):
 				var dir := Vector3(rng.randf_range(-1,1),rng.randf_range(-.7,1.),rng.randf_range(-1,1))
 				dir *= duration*6.

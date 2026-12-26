@@ -28,5 +28,11 @@ void fragment() {
 	vec3 light = mix(vec3(1.,.25,.034), vec3(1.44,1.16,.63), active);
 	light += vec3(.54,.44,.23) * smoothstep(.54,.83,region) * plume;
 	light *= vec3(.84,.63,.42) + limb * vec3(.29,.45,.69);
+	float line = abs(cells+.14*grain_light-.56);
+	float filament = exp(-line*43.)*smoothstep(.31,.65,region);
+	light = light*(.72+.41*plume)+vec3(.95,.51,.18)*filament;
+	float strand = exp(-abs(cells-.58+.19*plume-.09*grain_light)*88.);
+	light *= .78+.29*grain_light+.24*active;
+	light += vec3(.86,.27,.054)*strand*(.24+region);
 	ALBEDO = light * (1. - spot * .79);
 }

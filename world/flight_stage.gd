@@ -255,6 +255,8 @@ func build(sim) -> void:
 	docks.newt = _instance(docks.dome, model("cinder_newt"), Vector3(1.4, 5.5, -0.2), 0.2)
 	docks.reed = _instance(docks.dome, model("rime_reed"), Vector3(-1.6, 4.2, 1.5))
 	docks.hare = _instance(docks.dome, model("rime_hare"), Vector3(-0.4, 5.4, 1.3), 0.2)
+	for key in ["kale","hen","lichen","moth","kiln","newt","reed","hare"]:
+		finish.specimen(docks[key],key in ["kale","lichen","kiln","reed"])
 	var ward_mesh := SphereMesh.new()
 	docks.ward = _instance(docks.dome, ward_mesh, Vector3(0, 6.4, 0), 0.28)
 	ward_mesh.material = _emissive(Color("d7b4ff"))
@@ -518,7 +520,10 @@ func _ship(key: String, hull: String, unit: Dictionary, shapes: Array, wreck := 
 		if not wreck:
 			if unit.has("paint"):
 				trim = SectorSim.Penetration.LIVERY[unit.paint]
-			finish.plate(ship, trim, 1.0 if Silhouette.SPINES.has(hull) else 1.75, unit.has("paint"))
+			var wing: String = unit.get("blueprint","")
+			trim = finish.WINGS.get(wing,trim)
+			finish.plate(ship, trim, 1.0 if Silhouette.SPINES.has(hull) else 1.75,
+				unit.has("paint") or finish.WINGS.has(wing),unit.get("plating","Stock"))
 			if DeckGun.MOUNTS.has(hull) and (is_same(unit,Game.sim.player) or unit.get("ai",{}).get("duel",false)):
 				battery = DeckGun.new()
 		for shape in shapes:
@@ -531,6 +536,8 @@ func _ship(key: String, hull: String, unit: Dictionary, shapes: Array, wreck := 
 		if battery != null:
 			ship.add_child(battery)
 			battery.build(hull, trim)
+		if not wreck:
+			finish.engine_detail(ship,hull,shapes)
 		var jets := Node3D.new()
 		ship.add_child(jets)
 		var glows: Array = []
@@ -1254,16 +1261,20 @@ func _round_mesh() -> ArrayMesh:
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var profile := [Vector2(-7.,.91),Vector2(-5.8,.68),Vector2(-5.6,1.08),
 		Vector2(-4.7,1.08),Vector2(-4.6,1.16),Vector2(-2.4,1.16),Vector2(-2.1,1.16),
+		Vector2(-1.91,1.16),Vector2(-1.8,1.18),Vector2(-1.56,1.18),Vector2(-1.5,1.16),
+		Vector2(2.16,1.16),Vector2(2.24,1.17),Vector2(2.44,1.17),Vector2(2.55,1.16),
 		Vector2(2.8,1.16),Vector2(3.6,1.16),Vector2(4.2,1.13),Vector2(6.4,.54),Vector2(7.,.01)]
-	var paint := ["495367","151c26","8595a0","232f39","596474","141c27","dce0db","f57228","283240","b2bac2","354458"]
+	var paint := ["495367","151c26","8595a0","232f39","596474","141c27","c58650","2f3f50","a1b2bb","233447","dce0db","284058","ce7420","314962","dce0db","f57228","283240","b2bac2","354458"]
 	for i in profile.size()-1:
 		var a: Vector2 = profile[i]
 		var b: Vector2 = profile[i+1]
 		surface.set_color(Color(paint[i]))
-		for side in 12:
+		for side in 24:
+			if i==10:
+				surface.set_color(Color("546571" if side%6==1 else "dce0db"))
 			for corner in [0,2,1,1,2,3]:
 				var p := b if corner % 2 else a
-				var r := Vector2.from_angle((side + (corner >> 1))*TAU/12.)
+				var r := Vector2.from_angle((side + (corner >> 1))*TAU/24.)
 				surface.set_normal(Vector3(a.y-b.y,r.x*(b.x-a.x),r.y*(b.x-a.x)).normalized())
 				surface.add_vertex(Vector3(p.x,r.x*p.y,r.y*p.y))
 	for i in 4:
@@ -1273,6 +1284,16 @@ func _round_mesh() -> ArrayMesh:
 		for p in [Vector3(-6,1,0),Vector3(-6.6,2.65,0),Vector3(-5.1,2.65,0),
 				Vector3(-6,1,0),Vector3(-5.1,2.65,0),Vector3(-2.5,1,0)]:
 			surface.add_vertex(wing*p)
+		# Guidance vanes and amber markings on the leading edges of the fins.
+		for offset in [0.,7.4]:
+			surface.set_color(Color("e07431" if offset==0. else "596b81"))
+			for point in [Vector3(-6.56,2.56,0),Vector3(-6.6,2.78,0),Vector3(-4.95,2.56,0),
+					Vector3(-6.56,2.56,0),Vector3(-4.95,2.56,0),Vector3(-4.85,2.34,0)]:
+				var v: Vector3 = point
+				if offset>0.:
+					v.x += offset
+					v.y = 1.05+(v.y-2.34)*1.41
+				surface.add_vertex(wing*v)
 	var mat := StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo = true
 	mat.vertex_color_is_srgb = true
