@@ -1,0 +1,51 @@
+name: Validate account layout and build web client
+on:
+  push:
+    branches: [codex/flight-deck-mobile]
+permissions:
+  contents: write
+jobs:
+  package:
+    if: github.ref == 'refs/heads/codex/flight-deck-mobile'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install matching Godot
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          release=https://github.com/godotengine/godot/releases/download/4.7.2-stable
+          editor=Godot_v4.7.2-stable_linux.x86_64
+          curl -fsSL --retry 3 -O "$release/$editor.zip"
+          curl -fsSL --retry 3 -O "$release/SHA512-SUMS.txt"
+          grep -F "$editor.zip" SHA512-SUMS.txt | sha512sum --check
+          unzip -q "$editor.zip"
+          mv "$editor" godot
+          chmod +x godot
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Check gameplay and export
+        run: |
+          set -euo pipefail
+          godot --headless --import
+          for test in tests/*.gd; do
+            # These five PNG exporters need frame_post_draw from a real renderer.
+            case "$test" in
+              tests/asset_gallery.gd|tests/hud_view.gd|tests/jumper_view.gd|tests/landscapes.gd|tests/visual_capture.gd) continue ;;
+            esac
+            echo "Testing $test"
+            timeout 120 godot --headless --script "res://$test" 2>&1 | tee "$RUNNER_TEMP/test.log"
+            ! grep -E '^(SCRIPT ERROR|ERROR|FAIL)' "$RUNNER_TEMP/test.log" || exit 1
+          done
+          godot --headless --export-pack Web "$RUNNER_TEMP/index.pck"
+          git rm -q -- web/update-v*.bin
+          python3 tools/web_update.py web/index.pck "$RUNNER_TEMP/index.pck" web
+          bash tools/check_web_pack.sh web
+          echo "$GITHUB_SHA" > web/build.txt
+      - name: Stage tested web data on this branch
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -f web/index.html web/build.txt web/update.bin web/update-parts.json web/update-v*.bin
+          git commit -m "Package the berth renders and keyboard fixes"
+          git push origin "HEAD:$GITHUB_REF"

@@ -207,6 +207,16 @@ func _ready() -> void:
 	call_deferred("_fit")
 
 
+func _process(_delta: float) -> void:
+	if not login_plate.is_visible_in_tree():
+		return
+	var focus := get_viewport().gui_get_focus_owner()
+	var field := focus as LineEdit if focus in [email_edit,password_edit,confirm_edit] else null
+	var bounds := ScreenKit.keyboard_bounds(dock.size.y) if field != null else Vector2(0,dock.size.y)
+	dock.avoid_keyboard(field,bounds)
+	full_button.visible = not dock.keyboard_open
+
+
 func _fit() -> void:
 	var screen := get_viewport().get_visible_rect().size
 	if screen.x < 64.0:
@@ -384,6 +394,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _hide_pages() -> void:
+	full_button.show()
 	galaxy_button.hide()
 	survey_controls.hide()
 	root_box.hide()
@@ -666,6 +677,8 @@ func _field(hint: String, secret: bool) -> LineEdit:
 	var node := LineEdit.new()
 	node.placeholder_text = hint
 	node.secret = secret
+	if secret:
+		node.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_PASSWORD
 	var icon := Departure.FieldIcon.new()
 	icon.secret = secret
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE

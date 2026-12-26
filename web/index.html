@@ -31,78 +31,139 @@ body {
 	outline: none;
 }
 
-#status, #status-splash, #status-progress {
-	position: absolute;
-	left: 0;
-	right: 0;
-}
-
-#status, #status-splash {
-	top: 0;
-	bottom: 0;
+@font-face {
+	font-family: Orbitron;
+	src: url('orbitron.ttf') format('truetype');
+	font-display: swap;
 }
 
 #status {
-	background-color: #030a14;
-	display: flex;
-	flex-direction: column;
-	justify-content: center;
-	align-items: center;
-	visibility: hidden;
+	position: fixed;
+	inset: 0;
+	z-index: 1;
+	overflow: hidden;
+	background: #030a14;
+	color: #eef8ff;
+	font-family: system-ui, sans-serif;
 }
 
-#status-splash {
-	max-height: 100%;
-	max-width: 100%;
-	margin: auto;
-}
-
-#status-splash.show-image--false {
-	display: none;
-}
-
-#status-splash.fullsize--true {
-	height: 100%;
-	width: 100%;
-	object-fit: contain;
-}
-
-#status-splash-frame {
+#status img, #status::after {
 	position: absolute;
 	inset: 0;
-	display: grid;
-	place-items: center;
-	overflow: hidden;
-}
-
-#status-splash-frame img {
 	width: 100%;
 	height: 100%;
 	object-fit: cover;
 }
 
-#status-splash.use-filter--false {
-	image-rendering: pixelated;
+#status::after {
+	content: "";
+	background: linear-gradient(0deg, #020813 0%, #020813ce 15%, transparent 43%);
 }
 
-#status-progress, #status-notice {
-	display: none;
+#flight-deck, #status-notice {
+	position: absolute;
+	z-index: 1;
+	left: 50%;
+	transform: translateX(-50%);
+	bottom: max(9%, env(safe-area-inset-bottom));
+	width: min(84vw, 49vh);
+	text-align: center;
+}
+
+#flight-deck h1 {
+	margin: 0;
+	font: normal min(8.2vw, 4.8vh)/1.18 Orbitron, sans-serif;
+	letter-spacing: .025em;
+	white-space: nowrap;
+	text-shadow: 0 2px 16px #020813;
+}
+
+#sector-name {
+	color: #8fe5fa;
+	font-size: clamp(10px, 1.6vh, 17px);
+	letter-spacing: .43em;
+	text-indent: .43em;
+	margin-top: 1.3vh;
+	display: flex;
+	align-items: center;
+	gap: 6%;
+}
+
+#sector-name::before, #sector-name::after {
+	content: "";
+	flex: 1;
+	height: 1px;
+	background: #49738b;
+}
+
+#readout {
+	display: flex;
+	align-items: center;
+	gap: .8em;
+	margin: 7vh 0 1.3vh;
+	text-transform: uppercase;
+	font: 600 clamp(10px, 1.5vh, 15px)/1.2 system-ui, sans-serif;
+	letter-spacing: .12em;
+	color: #bcd3e4;
+}
+
+#readout::before {
+	content: "";
+	width: 1.45em;
+	height: 1em;
+	transform: skew(-24deg);
+	background: repeating-linear-gradient(90deg,#ffc06b 0 20%,transparent 20% 40%);
+}
+
+#amount {
+	margin-left: auto;
+	color: #87ecff;
+	font-variant-numeric: tabular-nums;
 }
 
 #status-progress {
-	bottom: 10%;
-	width: 50%;
-	margin: 0 auto;
+	display: block;
+	appearance: none;
+	width: 100%;
+	height: 4px;
+	border: none;
+	background: #244054;
+	accent-color: #72e7ff;
+}
+
+#status-progress::-webkit-progress-bar { background: #244054; }
+#status-progress::-webkit-progress-value { background: #72e7ff; box-shadow: 0 0 10px #4cd9ff75; }
+#status-progress::-moz-progress-bar { background: #72e7ff; }
+
+@media (min-aspect-ratio: 7/10) and (max-aspect-ratio: 5/4) {
+	#flight-deck { bottom: 5%; width: 55vw; }
+	#flight-deck h1 { font-size: 5vw; }
+	#readout { margin-top: 3vh; }
+}
+
+@media (min-aspect-ratio: 5/4) {
+	#status::after { background: linear-gradient(90deg,#020813d9,transparent 57%); }
+	#flight-deck {
+		left: 6%;
+		top: 50%;
+		bottom: auto;
+		transform: translateY(-50%);
+		width: 33%;
+	}
+	#flight-deck h1 { font-size: 3.25vw; }
+	#readout { margin-top: 9vh; }
 }
 
 #status-notice {
+	display: none;
+	box-sizing: border-box;
+	width: min(90%, 38rem);
 	background-color: #5b3943;
 	border-radius: 0.5rem;
 	border: 1px solid #9b3943;
 	color: #e0e0e0;
 	font-family: 'Noto Sans', 'Droid Sans', Arial, sans-serif;
 	line-height: 1.3;
-	margin: 0 2rem;
 	overflow: hidden;
 	padding: 1rem;
 	text-align: center;
@@ -113,7 +174,6 @@ body {
 <link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
 <base href="/dark-sector/">
 <meta name="theme-color" content="#07080c">
-<style>html,body,#status{background:#030a14}#status-progress{accent-color:#66d9f0;height:5px;max-width:340px}</style>
 	</head>
 	<body>
 		<canvas id="canvas">
@@ -125,12 +185,18 @@ body {
 		</noscript>
 
 		<div id="status">
-			<picture id="status-splash-frame">
-				<source media="(max-width: 700px)" srcset="splash_portrait.png">
-				<img id="status-splash" class="show-image--true fullsize--true use-filter--true" src="index.png" alt="Dark Sector loading">
+			<picture>
+				<source media="(max-aspect-ratio: 7/10)" srcset="berth-phone.webp">
+				<source media="(max-aspect-ratio: 5/4)" srcset="berth-square.webp">
+				<img src="berth-desktop.webp" alt="" fetchpriority="high">
 			</picture>
-			<progress id="status-progress"></progress>
-			<div id="status-notice"></div>
+			<div id="flight-deck">
+				<h1>DARK SECTOR</h1>
+				<div id="sector-name">ASHEN REACH</div>
+				<div id="readout"><label for="status-progress" id="phase">Loading flight systems</label><span id="amount"></span></div>
+				<progress id="status-progress" max="100" value="0"></progress>
+			</div>
+			<div id="status-notice" role="alert"></div>
 		</div>
 
 		<script src="index.js"></script>
@@ -147,6 +213,8 @@ const engine = new Engine(GODOT_CONFIG);
 	const statusOverlay = document.getElementById('status');
 	const statusProgress = document.getElementById('status-progress');
 	const statusNotice = document.getElementById('status-notice');
+	const phase = document.getElementById('phase');
+	const amount = document.getElementById('amount');
 
 	let initializing = true;
 	let statusMode = '';
@@ -160,8 +228,7 @@ const engine = new Engine(GODOT_CONFIG);
 			initializing = false;
 			return;
 		}
-		statusOverlay.style.visibility = 'visible';
-		statusProgress.style.display = mode === 'progress' ? 'block' : 'none';
+		document.getElementById('flight-deck').hidden = mode !== 'progress';
 		statusNotice.style.display = mode === 'notice' ? 'block' : 'none';
 		statusMode = mode;
 	}
@@ -227,18 +294,19 @@ const engine = new Engine(GODOT_CONFIG);
 		}
 	} else {
 		setStatusMode('progress');
+		// Keep the rendered berth on screen until Godot draws the first menu frame.
+		window.addEventListener('sector-ready', () => setStatusMode('hidden'), {once:true});
 		(window.startSector || engine.startGame.bind(engine))({
 			'onProgress': function (current, total) {
-				if (current > 0 && total > 0) {
-					statusProgress.value = current;
-					statusProgress.max = total;
-				} else {
-					statusProgress.removeAttribute('value');
-					statusProgress.removeAttribute('max');
-				}
+				if (total <= 0 || current <= 0) return;
+				const percent = Math.min(100, Math.floor(current * 100 / total));
+				statusProgress.value = percent;
+				amount.textContent = percent + '%';
+				if (percent === 100) phase.textContent = 'Preparing flight deck';
 			},
 		}).then(() => {
-			setStatusMode('hidden');
+			// Also support an older cached pack without the ready signal.
+			if (initializing) setTimeout(() => setStatusMode('hidden'), 12000);
 		}, displayFailureNotice);
 	}
 }());

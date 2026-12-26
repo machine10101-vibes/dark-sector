@@ -51,6 +51,24 @@ func _touch(control: Control) -> void:
 		await _settle()
 
 
+func _keyboard(menu, fields: Array) -> void:
+	var dock = menu.dock
+	var rest: Vector2 = dock.body.position
+	var height: float = dock.size.y
+	for window in [Vector2(0,.555),Vector2(.14,.57),Vector2(0,.32)]:
+		var bounds: Vector2 = window*height
+		for field in fields:
+			field.grab_focus()
+			dock.avoid_keyboard(field,bounds)
+			var frame: Rect2 = field.get_global_rect()
+			_check(frame.position.y >= bounds.x and frame.end.y < bounds.y,"Covered input "+field.placeholder_text)
+			_check(dock.origin == dock.body.position,"Field labels must follow the form")
+		# The keyboard can disappear without a blur event.
+		dock.avoid_keyboard(fields.back(),Vector2(0,height))
+		_check(dock.body.position == rest and not dock.keyboard_open,"Keyboard left the form raised")
+	fields.back().release_focus()
+
+
 func _departure(menu) -> void:
 	var online = root.get_node("Online")
 	var initial_size := root.size
@@ -63,8 +81,10 @@ func _departure(menu) -> void:
 		menu._show_login()
 		await _settle()
 		_check(menu.login_plate.get_global_rect().encloses(menu.sign_in_button.get_global_rect()),"Sign in visible at %s" % size)
+		_keyboard(menu,[menu.email_edit,menu.password_edit])
 		menu._begin_create()
 		await _settle()
+		_keyboard(menu,[menu.email_edit,menu.password_edit,menu.confirm_edit])
 		for field in [menu.email_edit, menu.password_edit, menu.confirm_edit, menu.create_button, menu.login_back]:
 			_check(field.is_visible_in_tree() and root.get_visible_rect().encloses(field.get_global_rect()), "Form control at %s" % size)
 		_check(not menu.create_button.get_global_rect().intersects(menu.login_back.get_global_rect()), "Account actions clear")

@@ -43,6 +43,31 @@ static func wants_touch() -> bool:
 	return DisplayServer.window_get_size().x < 900
 
 
+## A mobile browser may pan the visual viewport without resizing the game.
+## Read its current bounds only while editing. Android's back key can close
+## the keyboard without blurring the LineEdit.
+static func keyboard_bounds(canvas_height: float) -> Vector2:
+	var bounds := Vector2(0,canvas_height)
+	if OS.has_feature("web"):
+		var window := JavaScriptBridge.get_interface("window")
+		var viewport = window.visualViewport
+		var height := float(window.innerHeight)
+		if height <= 0.:
+			return bounds
+		var top := float(viewport.offsetTop) if viewport != null else 0.
+		var bottom := minf(height,top+float(viewport.height)) if viewport != null else height
+		var keyboard = window.navigator.virtualKeyboard
+		if keyboard != null and float(keyboard.boundingRect.height) > 0.:
+			bottom = minf(bottom,float(keyboard.boundingRect.y))
+		if height-(bottom-top) > 48.:
+			bounds = Vector2(maxf(0.,top),bottom)*(canvas_height/height)
+	else:
+		var covered := DisplayServer.virtual_keyboard_get_height()
+		if covered > 0:
+			bounds.y *= 1.-float(covered)/maxi(1,DisplayServer.window_get_size().y)
+	return bounds
+
+
 static func fullscreen_on() -> bool:
 	if OS.has_feature("web"):
 		var flag = JavaScriptBridge.eval("Boolean(document.fullscreenElement || document.webkitFullscreenElement)", true)
