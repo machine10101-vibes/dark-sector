@@ -19,12 +19,11 @@ var cursor := 0
 var zoom := 1.
 var finger := -1
 var box := VBoxContainer.new()
+var title_label := ThemeKit.heading("FIELD GUIDE",16)
 
 
 func _button(label: String, action: Callable) -> Button:
 	var key := ThemeKit.button(label)
-	key.custom_minimum_size = Vector2(47,48)
-	key.add_theme_font_size_override("font_size",17)
 	key.pressed.connect(action)
 	return key
 
@@ -40,7 +39,7 @@ func _ready() -> void:
 	box.add_theme_constant_override("separation",9)
 	var top := HBoxContainer.new()
 	box.add_child(top)
-	top.add_child(ThemeKit.heading("FIELD GUIDE",16))
+	top.add_child(title_label)
 	index.size_flags_horizontal = SIZE_EXPAND_FILL
 	index.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	top.add_child(index)
@@ -51,14 +50,9 @@ func _ready() -> void:
 		picks.add_child(select)
 		select.fit_to_longest_item = false
 		select.clip_text = true
-		select.custom_minimum_size = Vector2(98,48)
 		select.size_flags_horizontal = SIZE_EXPAND_FILL
-		select.add_theme_font_size_override("font_size",17)
 		select.add_theme_font_override("font",ThemeKit.CONSOLE)
 		select.get_popup().add_theme_font_override("font",ThemeKit.CONSOLE)
-		select.get_popup().add_theme_font_size_override("font_size",17)
-		select.get_popup().add_theme_constant_override("v_separation",15)
-		select.get_popup().max_size = Vector2i(500,360)
 	choice.size_flags_stretch_ratio = 1.68
 	for key in SECTIONS:
 		selector.add_item(SECTIONS[key])
@@ -76,12 +70,9 @@ func _ready() -> void:
 	host.resized.connect(_resize)
 	for label in [heading,caption]:
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		label.clip_text = true
-		label.custom_minimum_size.y = 34
 		box.add_child(label)
-	caption.custom_minimum_size.y = 45
+	caption.add_theme_font_override("font",ThemeKit.CONSOLE)
 	caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	caption.max_lines_visible = 2
 	var controls := HBoxContainer.new()
 	box.add_child(controls)
 	var prev := _button("‹  Prev",func(): _choose(cursor-1))
@@ -129,10 +120,33 @@ func _layout() -> void:
 	var factor := minf(ScreenKit.view_per_window(),minf(size.x/388.,size.y/315.))
 	if factor<=0.:
 		return
-	box.scale = Vector2.ONE*factor
+	# Size the fonts directly. Scaling the whole control magnifies a low
+	# resolution glyph atlas when the virtual canvas is wider than the phone.
 	box.position = Vector2.ONE*12.*factor
-	box.size = size/factor-Vector2.ONE*24.
-	var compact := box.size.y<510.
+	box.size = size-box.position*2.
+	box.add_theme_constant_override("separation",roundi(8.*factor))
+	var narrow := size.x/factor<620.
+	for item in [title_label,index,heading,caption]:
+		var px := 17.
+		if item==title_label:
+			px = 13. if narrow else 20.
+		if item==heading:
+			px = 19. if narrow else 26.
+		item.add_theme_font_size_override("font_size",roundi(px*factor))
+		item.custom_minimum_size.y = (26. if item==caption else px+8.)*factor
+	for row in box.get_children():
+		if row is HBoxContainer:
+			row.add_theme_constant_override("separation",roundi(5.*factor))
+			for key in row.get_children():
+				if key is Button:
+					key.add_theme_font_size_override("font_size",roundi(17.*factor))
+					key.custom_minimum_size = Vector2(98 if key is OptionButton else 47,48)*factor
+	for select in [selector,choice]:
+		var popup: PopupMenu = select.get_popup()
+		popup.add_theme_font_size_override("font_size",roundi(17.*factor))
+		popup.add_theme_constant_override("v_separation",roundi(18.*factor))
+		popup.max_size = Vector2i(Vector2(500,360)*factor)
+	var compact := size.y/factor<510.
 	heading.visible = not compact
 	caption.visible = not compact
 	_resize()
