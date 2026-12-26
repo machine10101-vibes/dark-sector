@@ -209,6 +209,17 @@ GODOT_CONFIG.fileSizes[GODOT_CONFIG.mainPack] = GODOT_CONFIG.fileSizes['index.pc
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
 
+// Godot 4.7 restores the caret immediately after focusing its hidden input.
+// Browsers throw on setSelectionRange for type=email. Keep the email keyboard
+// with inputmode, and allow selection on the underlying text control.
+document.addEventListener('focus', event => {
+	const input = event.target;
+	if (!(input instanceof HTMLInputElement) || input.type !== 'email') return;
+	input.type = 'text';
+	input.inputMode = 'email';
+	input.addEventListener('blur', () => input.removeAttribute('inputmode'), {once:true});
+}, true);
+
 (function () {
 	const statusOverlay = document.getElementById('status');
 	const statusProgress = document.getElementById('status-progress');
