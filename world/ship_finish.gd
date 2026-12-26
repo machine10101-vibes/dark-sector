@@ -17,6 +17,7 @@ func plate(obj: MeshInstance3D, tint := ICE, density := 1.0, livery := false) ->
 		if not finishes.has(key):
 			var mat := ShaderMaterial.new()
 			mat.shader = preload("res://world/armor.gdshader")
+			mat.set_shader_parameter("grain", SectorArt.vapor())
 			var paint := coat.albedo_color
 			if livery and coat.resource_name != "Polarised glass" and paint.v > .29:
 				paint = paint.lerp(tint * paint.v, .68)

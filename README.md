@@ -2,13 +2,21 @@
 
 Third-person 3D spaceflight in Ashen Reach. The online game opens on the landing page, then email and password, then the motherships saved on that account, then **World 1**. Open **Fleet register** from the landing page for annotated three-quarter portraits and overhead views of all eighteen vessel types. Use **Next hull** under Local Traffic to inspect both Vellum cutters and all three Red Keel skiffs.
 
+## Shipyard upgrades
+
+At the Spindle, select **Upgrades**. You can also open **Build** at the helm or press **B** and choose **Upgrades**. Drag the ship to orbit it and pinch or scroll to zoom. **Reset view** returns to the starting angle.
+
+Choose a category and a part to compare its effect on the current ship. **Restore** clears the preview. **Forge and fit** spends the listed materials and installs a permanent module. **Find ore** helps locate missing materials. In **Paint**, choose a finish and press **Apply paint** to keep it on that ship. Paint is free. **Outfit** still handles repairs and trading.
+
+**Exit** or Escape returns to flight. Fabrication and flight continue during inspection. The ship brakes when docked at the Spindle. Hull damage closes the preview.
+
 ## Universe compass
 
 In campaign flight, choose **Compass** at the helm, tap a blank part of the radar or press **M**. The opening view frames the whole playable Ashen Reach. Your ship, stations, planets, moon, star, belts, chart additions, deployed craft, traffic, wrecks and resource sites use the current sector positions. Contacts on the radar still lock targets. Local flight pauses while you browse. Other online pilots can keep playing.
 
 * Drag to orbit through 360°. Right-drag or choose **Pan** to move. Pinch, scroll or use **− / +** to zoom. Two fingers also pan. Tap the dial for a north-up view. The scale shows distance at the center of the chart.
 * **Map only** hides the index. **Layers** controls place, fleet and salvage markers, names and orbital paths. **Overview** or Home restores all layers and the opening view. **My ship** centers the flagship.
-* Select a globe, label or index row to inspect it. **Worlds** shows portraits, planetary profiles, physical radii, landing sites and survey progress. Flight distances use the game's compressed scale. Probe and surface discoveries fill in the log as you play.
+* Select a globe, label or index row to inspect it. Search **Worlds** by planet, biome, resource or native species. The planet profile lists each habitat and remaining supply alongside the physical radius, landing site and survey progress. Flight distances use the game's compressed scale. Probe and surface discoveries fill in the log as you play.
 * Tap overlapping markers to choose a nearby object. Search **Salvage** by name or material to highlight matches. Use **Prev** and **Next** or the arrow keys to cycle through entries. **Back** or Backspace returns to your previous view and list.
 * **Route** previews the initial heading and the first turn the helm would take around a planet or star. **Close-up** returns to the object. Distances are straight-line estimates. The helm adjusts the course during flight.
 * Use **Set course** to approach a supported planet, city, station, resource site, wreck or beacon. When a planet is within shuttle range, choose **Landing map**. Browsing and previewing leave your course and survey progress intact. **Return to ship**, M or Escape closes the compass.
@@ -81,7 +89,16 @@ The online host serves the game and the account API together. GitHub Pages can s
 
 The site is a Godot **4.7** HTML5 export with **thread support off**. GitHub Pages cannot send Cross-Origin-Isolation headers, so SharedArrayBuffer / threaded wasm would fail there. The `gh-pages` branch is only the static export (`index.html` at the branch root). Game source stays on `main`.
 
-Before publishing, run `bash tools/check_web_pack.sh web` against the assembled site. For a pack-only refresh, use the exact deployed editor version (currently 4.7.2), update the pack size and cache key in `web/index.html`, and launch the result in a browser.
+Before publishing, run `bash tools/check_web_pack.sh web` against the assembled site. For a pack-only refresh, run `GODOT=/path/to/godot-4.7.2 bash tools/export_web.sh --pack-only` with the deployed editor version. This refreshes the size and cache key and checks the package against the existing WebAssembly runtime before updating `web/`. Launch the result in a browser.
+
+The incremental release keeps the original `web/index.pck` and supplies
+changed ranges in `web/update.bin`. Keep the loader, update, HTML and base
+pack together. To prepare another incremental release, copy the original
+base outside the project before running the pack-only export. Then run
+`python3 tools/web_update.py /path/to/base.pck export/web/index.pck web`
+and `bash tools/check_web_pack.sh web`. This compares the reconstructed game
+to the full export by SHA-256. Each update stands on its own. A normal
+pack-only export disables the incremental loader.
 
 Export (needs Godot 4.7.x and the matching `web_nothreads_*` export templates):
 
@@ -228,8 +245,57 @@ See `LOOP_STATE.md` for what is in this build and what the next pass should do. 
 Choose **Planetfall** on the title screen for a practice trip. In a campaign,
 open **Dossier** (I), choose Cinder, Mire or Vellum, and select **Land**.
 For distant worlds, **Set course** first and reopen Dossier on approach.
-Choose the default industrial pad or tap a wilderness point on the orbital
-map. Select **Deploy shuttle**. Enter can skip the descent.
+Alternatively, open **Compass → Worlds** and select **Landing map** when
+in range. Choose the industrial pad, tap a wilderness point, or select a
+biome to place the pin inside that habitat. Select **Launch jumper**.
+Enter can skip the descent. The globe, terrain and biome map use the same
+spherical coordinates. Nearby ground streams in as the pilot moves.
+
+| Planet | Habitats and resources |
+| --- | --- |
+| Cinder | Basalt calderas · Cinder-ore, Glass dunes · Obsidian, Sulfur vents · Sulfur, Ember steppe · Ember kale |
+| Mire | Peat marsh · Mire peat, Flooded delta · Blue resin, Spore forest · Lamp lichen, Reed terraces · Glasswheat |
+| Vellum | Rime shelf · Vellum rime, Brine fissures · Cryosalt, Frost meadows · Rime reed, Polar spires · Aurora quartz |
+
+### Jumper service bay
+
+The jumper leaves its cradle, lands at your pin, spreads its engines and lowers
+its ramp. Press **J** or tap **Open jumper** within 3.6 metres of the ramp.
+Away from the ramp the same control turns the camera toward the cyan radar
+diamond. Walk forward to return. Surface combat pauses inside the bay.
+
+| Station | Functions |
+| --- | --- |
+| Storage | Select a local material, store or take one, or store the entire eight-slot field pack. Pack and locker share the available cargo capacity. Hold shows previously banked local stock. |
+| Gear | Choose the faster Scout suit or 25 extra shield with Heavy. Treat wounds, recharge shields and refill from the four stored medkits. |
+| Armory | Equip either weapon. Resupply transfers ammunition from the finite locker to both magazines and reserves. |
+| Forge | Select a local material and use one unit to fabricate ammunition, three kits or a permanent barrel upgrade. |
+| R&D | Spend one local material to unlock faster reloads on Cinder, stronger medkits on Mire or 20 extra shield on Vellum. Each unlock works on every planet. |
+
+Crafting uses the selected material from the locker, field pack or ship hold,
+in that order. Stored samples and carried samples go into ship cargo on
+**Return to orbit**. Suit choice, barrel upgrades, research and their costs
+are committed at that point. Ammo and medical supplies reset on each launch.
+Abort, rescue and practice leave campaign inventory and upgrades unchanged.
+
+### Wildlife and field materials
+
+Each wilderness landing has a nearby predator, foraging animals and a green
+collection marker. The industrial landing pad has no den. Animals are tied
+to terrain tiles and flee when a pilot or hunter gets close. The cyan pips
+on the surface radar are harmless wildlife. Red pips mark hostile units.
+
+| Planet | Wildlife | Threat and response | Gather at green marker | Recover on kill |
+| --- | --- | --- | --- | --- |
+| Cinder | Ash newt | Step sideways out of the Scoria ram's charge lane. | Pumice | Scoria plate |
+| Mire | Lantern moth | Leave the Bog mantis's spore circle before impact. | Spore silk | Venom sac |
+| Vellum | Rime hare | Evade the Shard wolf's marked landing point. | Glacier opal | Frost pelt |
+
+A kill automatically adds one material to the field pack if stock and
+cargo space remain. The compass shows the remaining stock on each planet.
+These supplies are separate from the four biome deposits. As with other
+samples, return to orbit to keep them. New stock is initialized on first
+load of an older campaign. Existing stock is preserved.
 
 The pilot can travel in any direction. Follow gold pips on the local radar
 for mineral ridges, vents, gardens and survey relays. Red marks warn of
@@ -239,7 +305,7 @@ threshold gates travel or extraction.
 | Action | Desktop | Touch |
 | --- | --- | --- |
 | Walk and look | WASD, drag with right mouse or use arrow keys | Drag left half to move, right half to look |
-| Survey or collect within 3 m | E | Tap the scan prompt |
+| Survey or collect within 3 m | E | Tap Gather or Scan |
 | Camera distance | Wheel or Z | Tap Z |
 | Fire | Left mouse to aim or hold Space for assisted aim | Hold crosshair |
 | Switch guns | 1 or 2, R to reload | Tap weapon, automatic reload |
@@ -247,8 +313,9 @@ threshold gates travel or extraction.
 | Field log and extraction | Escape or Tab | Pause icon |
 
 **Return to orbit** transfers observations and collected samples into the
-campaign, subject to hold capacity and seam stock. Taking protected rime
-raises Compact heat. Abort or rescue discards the field pack. Practice
+campaign, subject to hold capacity and seam stock. Each habitat has its own stock.
+Sell samples at the Spindle or Hollow Latch. Taking any resource from
+Vellum raises Compact heat. Abort or rescue discards the field pack. Practice
 leaves the campaign untouched.
 
 ### Implementation map

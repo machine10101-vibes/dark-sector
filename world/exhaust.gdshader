@@ -13,9 +13,11 @@ void fragment() {
 	float axis = clamp(dot(NORMAL, VIEW), 0., 1.);
 	float hot = 1. - travel;
 	// Successive compression cells fade into a soft, coloured outer jet.
-	float phase = travel * 18. - .28 * sin(TIME * 17.);
+	float eddy = sin(32.*UV.x + TIME*6. + travel*9.)*sin(57.*UV.x-TIME*4.3);
+	float phase = travel * (26.-5.*travel) - .28*sin(TIME*17.) + .32*eddy;
 	float cells = pow(max(0., cos(phase)), 3.) * hot;
-	float core = axis * axis * (.55 + cells) * hot;
+	float sheath = exp(-abs(axis-.39-.07*eddy)*12.);
+	float core = axis*axis*(.55+cells+.12*eddy)*hot;
 	ALBEDO = mix(tint, vec3(.94, .98, 1.), min(1., core)) * (1. + cells * .6);
-	ALPHA = hot * (.08 + .54 * axis + .36 * core);
+	ALPHA = hot * (.045 + .46 * axis + .43 * core + .18*sheath);
 }

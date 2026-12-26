@@ -508,7 +508,7 @@ func _homestead(sim) -> void:
 
 
 func _ship(key: String, hull: String, unit: Dictionary, shapes: Array, wreck := false) -> void:
-	if not fleet.has(key) or fleet[key].hull != hull or fleet[key].shapes != shapes:
+	if not fleet.has(key) or fleet[key].hull != hull or fleet[key].shapes != shapes or fleet[key].paint != unit.get("paint", ""):
 		if fleet.has(key):
 			fleet[key].obj.hide()
 			fleet[key].obj.queue_free()
@@ -560,7 +560,7 @@ func _ship(key: String, hull: String, unit: Dictionary, shapes: Array, wreck := 
 		var sparks := _spark_points(ship)
 		var halo := _boss_halo(ship)
 		fleet[key] = {
-			"battery": battery, "obj": ship, "hull": hull, "shapes": shapes, "jets": jets, "flash": flash,
+			"paint": unit.get("paint", ""), "battery": battery, "obj": ship, "hull": hull, "shapes": shapes, "jets": jets, "flash": flash,
 			"wear": wear, "lights": lights, "sparks": sparks, "halo": halo, "glows": glows,
 			"flash_mat": flash_mat, "screen": null, "breaches": [],
 		}
@@ -885,6 +885,7 @@ func _mineral(deposit: MeshInstance3D, id: String) -> void:
 			var coat := deposit.mesh.surface_get_material(i) as StandardMaterial3D
 			var mat := ShaderMaterial.new()
 			mat.shader = preload("res://world/mineral.gdshader")
+			mat.set_shader_parameter("grain", SectorArt.vapor())
 			mat.set_shader_parameter("base", coat.albedo_color if coat else Color(spec.albedo))
 			mat.set_shader_parameter("vein", SectorArt.ore_light(id, Color(spec.vein)))
 			mat.set_shader_parameter("gloss", float(spec.gloss))

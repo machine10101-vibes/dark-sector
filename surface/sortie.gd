@@ -2,6 +2,8 @@ extends RefCounted
 ## Surface coordinates are metres in the XZ plane. The renderer and navigation
 ## share the same container footprints. A sortie never owns campaign state.
 
+const Fauna := preload("res://surface/fauna.gd")
+const Atlas := preload("res://surface/atlas.gd")
 const TILE := 32
 const LAYERS := {"ridge":"crust","relay":"orbit","garden":"biosign","ruin":"ruins","vent":"atmosphere"}
 const CLIPS := [30, 8]
@@ -22,6 +24,8 @@ var dash_cd := 0.
 var grenade_cd := 0.
 var meds := 2
 var magazine := [30, 8]
+var reserve := [120,32]
+var bay := preload("res://surface/jumper.gd").new()
 var weapon := 0
 var cooldown := 0.
 var loading := 0.
@@ -30,13 +34,15 @@ var radius: float
 var landing: Vector2
 var origin := Vector2i.ZERO
 var base := Vector2.ZERO
-var noise := FastNoiseLite.new()
+var atlas: Atlas
 var regions := {}
 var surveyed := {}
 var mapped := {}
 var cleared := {}
 var samples := 0
-var stock := 0
+var stocks := {}
+var pack := {}
+var room := 99
 var traveled := 0.
 var nearby := {}
 var message := ""
@@ -44,10 +50,13 @@ var message_time := 0.
 var last_tile := Vector2i(99999,99999)
 var pad := true
 var units := []
+var herd := []
+var outcrops := {}
 var events := []
 var result := ""
 var settled := false
 var serial := 0
+var landing_level := 0.
 
 
 static func in_range(sim, body: Dictionary) -> bool:
@@ -57,12 +66,15 @@ static func in_range(sim, body: Dictionary) -> bool:
 func _init(body: Dictionary, pin := Vector2.ZERO) -> void:
 	site = body.id
 	radius = float(body.radius_km)*1000.
-	landing = pin
-	stock = int(body.resource.amount)
-	noise.seed = hash([site,landing])
-	noise.frequency = .024
-	noise.fractal_octaves = 3
-	pad = pin == Vector2.ZERO
+	landing = Vector2(wrapf(pin.x,-180.,180.),clampf(pin.y,-90.,90.))
+	if absf(landing.y) == 90.:
+		landing.x = 0.
+	atlas = Atlas.new(body,landing)
+	Atlas.seed_stocks(body,stocks)
+	pad = landing == Vector2.ZERO
+	var ground := atlas.point(bay.PAD)
+	landing_level = atlas.elevation(ground,Atlas.weights(atlas.field(ground)))
+	blocks.append(Rect2(-2.96,8.55,5.92,5.68))
 	_stream()
 	if not pad:
 		return
@@ -83,32 +95,58 @@ func settle(sim) -> String:
 	sim.reveal_layer(site, "surface")
 	for layer in surveyed:
 		sim.reveal_layer(site,layer)
-	var status := "survey"
-	var left := samples
-	while left > 0:
-		var before := int(sim.deposits.get(site,0))
-		status = sim.try_extract(site,left)
-		if status != "ok":
-			break
-		left -= before-int(sim.deposits[site])
+	var status := bay.settle(self,sim)
+	if status in ["full","empty"]:
+		return status
+	# Older single-resource field packs record only the total.
+	if pack.is_empty() and bay.locker.is_empty() and samples > 0:
+		for i in samples:
+			status = sim.try_extract(site,1)
+			if status != "ok":
+				break
 	return status
 
 
-# Destination on a sphere from distance and bearing out of the drop site.
+func use_hold(sim) -> void:
+	bay.load_ship(sim)
+	shield = bay.shield_cap()
+	stocks = sim.deposits.duplicate()
+	room = maxi(0,int(Fit.stats(sim.defs,sim.player).cargo_cap)-Fit.cargo_used(sim.player))
+
+
+func remaining(id: String) -> int:
+	return maxi(0,int(stocks.get(Atlas.stock_key(site,id),0))-int(pack.get(id,0))-int(bay.locker.get(id,0))-int(bay.used.get(id,0)))
+
+
 func coordinates() -> Vector2:
-	var p := pos-base
-	var angle := p.length()/radius
-	var bearing := atan2(p.x,-p.y)
-	var lat := deg_to_rad(landing.y)
-	var y := asin(clampf(sin(lat)*cos(angle)+cos(lat)*sin(angle)*cos(bearing),-1,1))
-	var x := atan2(sin(bearing)*sin(angle)*cos(lat),cos(angle)-sin(lat)*sin(y))
-	return Vector2(wrapf(landing.x+rad_to_deg(x),-180.,180.),rad_to_deg(y))
+	var n := atlas.point(pos-base)
+	return Vector2(wrapf(rad_to_deg(atan2(n.x,n.z)),-180.,180.),rad_to_deg(atan2(n.y,Vector2(n.x,n.z).length())))
 
 
+func vertex_height(d: Vector2, n: Vector3, blend: Color) -> float:
+	var hills := atlas.elevation(n,blend)
+	if pad:
+		return hills*smoothstep(14.,32.,d.length())
+	return lerpf(landing_level,hills,smoothstep(4.8,9.,d.distance_to(bay.PAD)))
+
+
+func _corner(d: Vector2) -> float:
+	var n := atlas.point(d)
+	return vertex_height(d,n,Atlas.weights(atlas.field(n)))
+
+
+# Match the diagonal of each rendered terrain quad even on sharp ridges.
 func height(p: Vector2) -> float:
 	var d := p-base
-	var hills := noise.get_noise_2d(d.x,d.y)*4.6+noise.get_noise_2d(d.x*.26,d.y*.26)*8.
-	return hills * smoothstep(14.,32.,d.length()) if pad else hills
+	var a := d.floor()
+	var uv := d-a
+	if uv == Vector2.ZERO:
+		return _corner(a)
+	var b := _corner(a+Vector2.RIGHT)
+	var c := _corner(a+Vector2.DOWN)
+	if uv.x+uv.y <= 1.:
+		return _corner(a)*(1.-uv.x-uv.y)+b*uv.x+c*uv.y
+	return _corner(a+Vector2.ONE)*(uv.x+uv.y-1.)+b*(1.-uv.y)+c*(1.-uv.x)
 
 
 func _stream() -> void:
@@ -121,10 +159,12 @@ func _stream() -> void:
 		base -= offset
 		for rect in blocks.size():
 			blocks[rect].position -= offset
-		for u in units:
+		for u in units+herd:
+			if u.has("target"):
+				u.target -= offset
 			u.pos -= offset
 			u.home -= offset
-		for entry in regions.values():
+		for entry in regions.values()+outcrops.values():
 			entry.pos -= offset
 	if last_tile == origin:
 		return
@@ -132,6 +172,10 @@ func _stream() -> void:
 	for key in regions.keys():
 		if (key-origin).length_squared() > 2:
 			regions.erase(key)
+			outcrops.erase(key)
+	for animal in herd.duplicate():
+		if not regions.has(animal.tile):
+			herd.erase(animal)
 	for u in units.duplicate():
 		if not regions.has(u.tile):
 			units.erase(u)
@@ -141,7 +185,8 @@ func _stream() -> void:
 			if regions.has(key):
 				continue
 			var rng := RandomNumberGenerator.new()
-			rng.seed = hash([noise.seed,key])
+			var globe := atlas.point(Vector2(key*TILE))*radius
+			rng.seed = hash([site,Vector3i((globe/8.).round())])
 			var kind: String = LAYERS.keys()[rng.randi_range(0,4)]
 			var center := Vector2(x,z)*TILE+Vector2(rng.randf_range(-8.,8.),rng.randf_range(-8.,8.))
 			if key == Vector2i.ZERO:
@@ -151,6 +196,14 @@ func _stream() -> void:
 				kind = "relay"
 			var guarded := kind == "ruin"
 			regions[key] = {"kind":kind,"pos":center,"seed":rng.seed,"done":mapped.has(key),"tile":key,"guarded":guarded}
+			if kind in ["ridge","garden","vent"]:
+				regions[key].resource = atlas.biome(center-base)
+			Fauna.populate(self,regions[key])
+			if not guarded and (key != Vector2i.ZERO or not pad):
+				var extra := center+Vector2(-5.7,3.8)
+				var token := [key,"outcrop"]
+				outcrops[key] = {"kind":"outcrop","pos":extra,"tile":token,"guarded":false,
+					"done":mapped.has(token),"resource":Atlas.EXTRAS[site][0]}
 			if guarded:
 				for i in 2:
 					if cleared.has([key,i]):
@@ -170,16 +223,37 @@ func scan() -> void:
 	if nearby.done:
 		notify("Already mapped")
 		return
+	var item: Dictionary = nearby.get("resource",{})
+	if not item.is_empty() and remaining(item.id) > 0 and samples >= room:
+		notify("Cargo hold full   /   Return to the Spindle")
+		return
+	if not item.is_empty() and remaining(item.id)>0 and bay.pack_size(self)>=bay.BAG:
+		notify("Pack full   /   Store samples at the jumper")
+		return
 	nearby.done = true
 	mapped[nearby.tile] = true
-	var layer: String = LAYERS[nearby.kind]
+	var layer: String = LAYERS.get(nearby.kind,"biosign" if site=="mire" else "crust")
 	surveyed[layer] = true
 	events.append(["scan",nearby.pos])
-	if layer == "crust" and samples < stock:
-		samples += 1
-		notify("Sample secured   /   %d in pack" % samples)
-	else:
+	if item.is_empty():
 		notify("%s mapped   /   %s" % [nearby.kind.capitalize(),layer.capitalize()])
+	elif remaining(item.id) == 0:
+		notify("%s depleted   /   Site mapped" % item.name)
+	else:
+		_pack(item)
+
+
+func _pack(item: Dictionary) -> void:
+	if remaining(item.id) <= 0:
+		notify(item.name+" depleted")
+	elif bay.pack_size(self)>=bay.BAG:
+		notify("Pack full   /   "+item.name+" left behind")
+	elif samples >= room:
+		notify("Cargo full   /   "+item.name+" left behind")
+	else:
+		pack[item.id] = int(pack.get(item.id,0))+1
+		samples += 1
+		notify("+1 %s   /   %d in pack" % [item.name,samples])
 
 
 func notify(text: String) -> void:
@@ -229,8 +303,11 @@ func swap(slot: int) -> void:
 
 
 func reload_clip() -> void:
-	if loading <= 0 and magazine[weapon] < CLIPS[weapon]:
-		loading = 1.12 if weapon == 0 else 1.55
+	if reserve[weapon]<=0:
+		if message_time<=0:
+			notify("Reserve empty   /   Resupply at the jumper")
+	elif loading <= 0 and magazine[weapon] < CLIPS[weapon]:
+		loading = (1.12 if weapon == 0 else 1.55)*(.7 if bay.plans.has("cinder") else 1.)
 
 
 func evade(move: Vector2) -> void:
@@ -243,7 +320,7 @@ func evade(move: Vector2) -> void:
 
 func medkit() -> void:
 	if meds > 0 and hp < 100:
-		hp = minf(100., hp+60.)
+		hp = minf(100., hp+(90. if bay.plans.has("mire") else 60.))
 		meds -= 1
 		events.append(["heal",pos])
 
@@ -256,6 +333,9 @@ func _damage(u: Dictionary, amount: int) -> void:
 		units.erase(u)
 		cleared[[u.tile,u.slot]] = true
 		events.append(["kill",u.pos])
+		if u.has("species"):
+			surveyed["biosign"] = true
+			_pack(Atlas.EXTRAS[site][1])
 
 
 func grenade() -> void:
@@ -295,7 +375,7 @@ func _shoot() -> void:
 			victims.append(u)
 	events.append(["gun" if weapon == 0 else "flak",pos,pos+face*end])
 	for u in victims:
-		_damage(u,19 if weapon == 0 else 62)
+		_damage(u,(24 if weapon == 0 else 78) if bay.plans.has("barrel") else (19 if weapon == 0 else 62))
 	if magazine[weapon] <= 0:
 		reload_clip()
 
@@ -328,7 +408,17 @@ func _pursue(p: Vector2) -> Vector2:
 	return dir
 
 
+func hurt_player(damage: float) -> void:
+	hp = maxf(0,hp-maxf(0,damage-shield))
+	shield = maxf(0,shield-damage)
+	hurt = 2.8
+	events.append(["hurt",pos])
+
+
 func _enemy(u: Dictionary, dt: float) -> void:
+	if u.has("species"):
+		Fauna.hunt(self,u,dt)
+		return
 	u.flash = maxf(0,u.flash-dt)
 	u.wait -= dt
 	var dist := pos.distance_to(u.pos)
@@ -343,11 +433,7 @@ func _enemy(u: Dictionary, dt: float) -> void:
 		u.wind -= dt
 		if u.wind <= 0:
 			if dist < reach and dash <= 0 and _distance(pos,pos.direction_to(u.pos),dist) >= dist-.01:
-				var damage := 36. if u.heavy else 14.
-				hp = maxf(0,hp-maxf(0,damage-shield))
-				shield = maxf(0,shield-damage)
-				hurt = 2.8
-				events.append(["hurt",pos])
+				hurt_player(36. if u.heavy else 14.)
 			u.wait = 1.1
 		return
 	u.face = u.pos.direction_to(pos)
@@ -374,19 +460,21 @@ func tick(dt: float, move: Vector2, aim: Vector2, fire: bool) -> void:
 	dash = maxf(0,dash-dt)
 	hurt = maxf(0,hurt-dt)
 	if hurt <= 0:
-		shield = minf(60,shield+dt*9.)
+		shield = minf(bay.shield_cap(),shield+dt*9.)
 	if loading > 0:
 		loading = maxf(0,loading-dt)
 		if loading <= 0:
-			magazine[weapon] = CLIPS[weapon]
+			var take := mini(CLIPS[weapon]-magazine[weapon],reserve[weapon])
+			magazine[weapon] += take
+			reserve[weapon] -= take
 	message_time -= dt
-	velocity = drift*15. if dash > 0 else move.limit_length()*4.6
+	velocity = drift*15. if dash > 0 else move.limit_length()*(4.6 if bay.plans.get("rig",0)==1 else 5.2)
 	var next := _move(pos,velocity*dt)
 	traveled += next.distance_to(pos)
 	pos = next
 	_stream()
 	nearby = {}
-	for entry in regions.values():
+	for entry in regions.values()+outcrops.values():
 		if pos.distance_to(entry.pos) < 3.:
 			nearby = entry
 			break
@@ -398,6 +486,8 @@ func tick(dt: float, move: Vector2, aim: Vector2, fire: bool) -> void:
 		face = move.normalized()
 	if fire and cooldown <= 0 and loading <= 0:
 		_shoot()
+	for animal in herd:
+		Fauna.graze(self,animal,dt)
 	for unit in units:
 		_enemy(unit,dt)
 	if hp <= 0:

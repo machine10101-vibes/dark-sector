@@ -122,7 +122,7 @@ func read(sim) -> void:
 
 
 func _art(id: String) -> Texture2D:
-	var path := "res://world/renders/%s.webp" % id
+	var path := "res://world/renders/%s.webp" % preload("res://surface/atlas.gd").find_resource(id).get("art",id)
 	if not ResourceLoader.exists(path):
 		return null
 	return SectorArt.texture(id)

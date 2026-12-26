@@ -1,5 +1,6 @@
 extends Node3D
 const Parts := preload("res://surface/parts.gd")
+const Creature := preload("res://surface/creature.gd")
 const Suit := preload("res://surface/suit.gd")
 const IRON := "383748"
 const DARK := "17172a"
@@ -13,6 +14,7 @@ const PALETTE := {
 }
 var rng := RandomNumberGenerator.new()
 var pilot := Suit.new()
+var jumper := preload("res://surface/lander.gd").new()
 var actors := {}
 var palette: Array
 var plumes := []
@@ -27,6 +29,7 @@ var distance := 1.
 var stride := 0.
 var shake := 0.
 var env := Environment.new()
+var drift := ShaderMaterial.new()
 
 
 func _lamp(p: Vector3, ink: String, power: float, radius: float) -> void:
@@ -74,6 +77,12 @@ func _container(m, rect: Rect2, color: String) -> void:
 		for x in [-1.18,-.89,-.19,.19,.89,1.18]:
 			m.pipe(p+Vector3(x,.08,1.697*side),p+Vector3(x,1.85,1.697*side),.075,SEAM)
 			m.box(p+Vector3(x,1.97,1.64*side),Vector3(.14,.085,.11),IRON)
+		for corner in [-1.,1.]:
+			var latch := p+Vector3(side*1.04,1.999,corner*1.46)
+			m.box(latch,Vector3(.27,.08,.29),SEAM)
+			m.box(latch+Vector3.UP*.043,Vector3(.16,.015,.083),DARK)
+		for k in 6:
+			m.box(p+Vector3(side*.72,2.001,.36+.15*k),Vector3(.43,.012,.068),"d7b473",Vector3(0,.28,0))
 		m.box(p+Vector3(side*.59,.61,1.72),Vector3(.43,.13,.058),DARK)
 		m.box(p+Vector3(side*.59,.65,1.76),Vector3(.25,.038,.02),AMBER)
 	m.box(p+Vector3(-.56,1.39,1.68),Vector3(.38,.23,.02),"c2bdaa")
@@ -86,23 +95,25 @@ func build(run) -> void:
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color("100d20")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("a1a1d9")
-	env.ambient_light_energy = .48
+	env.ambient_light_color = Color("9fb4d2")
+	env.ambient_light_energy = .53
 	env.fog_enabled = true
-	env.fog_light_color = Color("47406d") if run.site == "cinder" else Color(palette[1])*.49
-	env.fog_density = .014
+	env.fog_light_color = Color({"cinder":"9f6753","mire":"78a59b","vellum":"b8daee"}[run.site])
+	env.fog_density = .008
 	space.environment = env
 	add_child(space)
 	var sun := DirectionalLight3D.new()
 	add_child(sun)
-	sun.rotation_degrees = Vector3(-51,-145,0)
-	sun.light_color = Color("c6dcff")
-	sun.light_energy = 1.35
+	sun.rotation_degrees = Vector3(-36,-122,0)
+	sun.light_color = Color({"cinder":"ffbd89","mire":"fff1bc","vellum":"fff5ec"}[run.site])
+	sun.light_energy = 1.14
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 37.
 	sun.shadow_blur = 1.25
+	_weather(run.site)
 	add_child(terrain)
 	terrain.setup(run,palette)
+	add_child(jumper)
 	add_child(pad)
 	if run.pad:
 		_platform(run)
@@ -129,7 +140,7 @@ func _platform(run) -> void:
 	floor_mesh.mesh = plane
 	pad.add_child(floor_mesh)
 	var m := Parts.new()
-	for i in run.blocks.size():
+	for i in range(1,run.blocks.size()):
 		var shell := Parts.new()
 		_container(shell,run.blocks[i],palette[4] if i%2 == 0 else "4d5261")
 		crates.append(shell.build(pad))
@@ -156,13 +167,13 @@ func _platform(run) -> void:
 			m.box(p,Vector3(size,size*.66,size*1.6),IRON if i%2 else SEAM,Vector3(i*.7,i*.49,0))
 			if i%6 == 0:
 				_detail(m,p,run.site)
-		_lamp(Vector3(4.15*side,3.05,4.),palette[1],9.,9.)
-		_lamp(Vector3(5.44*side,2.8,-8.),palette[1],6.,8.)
+		_lamp(Vector3(4.15*side,3.05,4.),palette[1],4.2,9.)
+		_lamp(Vector3(5.44*side,2.8,-8.),palette[1],3.6,8.)
 		m.box(Vector3(3.63*side,1.74,-11.),Vector3(.095,3.46,.13),COLD)
 		m.box(Vector3(1.77*side,.08,8.16),Vector3(3.45,.16,.34),IRON)
 		m.box(Vector3(1.77*side,.167,8.16),Vector3(3.21,.026,.045),COLD)
 	m.box(Vector3(0,3.49,-11.),Vector3(7.21,.12,.11),COLD)
-	_lamp(Vector3(0,3.8,-9.),palette[3],12.,13.)
+	_lamp(Vector3(0,3.8,-9.),palette[3],7.,13.)
 	_lamp(Vector3(.4,3.5,1.4),palette[3],4.,8.)
 	m.build(pad)
 
@@ -194,6 +205,13 @@ func _effect(e: Array, terrain_height: float) -> void:
 			m.oval(flash.position,Vector3(.2,.18,.22),"fffbd800")
 			for i in 6:
 				m.pipe(flash.position,flash.position+Vector3(rng.randf_range(-.24,.24),rng.randf_range(-.23,.23),-.33),.03,AMBER)
+		"strike":
+			duration = .23
+			shake = .11
+			for j in 16:
+				var dir := Vector3(sin(j*2.4),0,cos(j*2.4))
+				var root := p+dir*.72-Vector3.UP*.98
+				m.crystal(root,Vector3(.11,.28+.45*absf(sin(j)),.11),palette[1]+"77",Vector3(.85,j*2.4,0))
 		"blast","kill","hit":
 			duration = .21 if e[0] != "hit" else .11
 			if e[0] == "blast":
@@ -218,6 +236,8 @@ func _effect(e: Array, terrain_height: float) -> void:
 
 func update(run, cam: Camera3D, dt: float, aspect: float) -> void:
 	if terrain.last != run.origin:
+		var landing: Vector2 = run.base+run.bay.PAD
+		jumper.position = Vector3(landing.x,run.height(landing),landing.y)
 		pad.position = Vector3(run.base.x,0,run.base.y)
 		pad.visible = run.base.length() < 56.
 		terrain.sync(run)
@@ -236,16 +256,28 @@ func update(run, cam: Camera3D, dt: float, aspect: float) -> void:
 	pilot.pose(run.pos,run.face,stride,run.velocity.length()>.1,maxf(0.,flash.light_energy-1.32)*.12,0.)
 	pilot.position.y = run.height(run.pos)
 	var alive := {}
-	for u in run.units:
+	for u in run.units+run.herd:
+		if u.pos.distance_squared_to(run.pos) > 24.*24.:
+			continue
 		if not actors.has(u.id):
-			var model := Suit.new()
-			add_child(model)
-			model.assemble("guard" if u.heavy else "scout")
-			actors[u.id] = model
+			if u.has("species") or u.has("alarm"):
+				var animal := Creature.new()
+				add_child(animal)
+				animal.assemble(run.site,u.has("species"))
+				actors[u.id] = animal
+			else:
+				var model := Suit.new()
+				add_child(model)
+				model.assemble("guard" if u.heavy else "scout")
+				actors[u.id] = model
 		alive[u.id] = true
 		var unit = actors[u.id]
-		unit.pose(u.pos,u.face,u.stride,u.wind <= 0,u.flash*4.,u.wind)
-		unit.position.y = run.height(u.pos)
+		unit.visible = true
+		if unit is Creature:
+			unit.animate(u,run)
+		else:
+			unit.pose(u.pos,u.face,u.stride,u.wind <= 0,u.flash*4.,u.wind)
+			unit.position.y = run.height(u.pos)
 	for key in actors.keys():
 		if not alive.has(key):
 			actors[key].queue_free()
@@ -254,6 +286,8 @@ func update(run, cam: Camera3D, dt: float, aspect: float) -> void:
 		_effect(e,run.height(e[1]))
 	shake = move_toward(shake,0.,dt*.55)
 	var anchor := pilot.position
+	drift.set_shader_parameter("focus",anchor+Vector3.UP*1.4)
+	drift.set_shader_parameter("clock",run.elapsed)
 	if not run.pad or run.base.length() > 17.:
 		flash.position = anchor+Vector3(.6,2.13,1.12) if flash.light_energy < 1.4 else flash.position
 		flash.light_energy = maxf(1.32,flash.light_energy)
@@ -262,6 +296,51 @@ func update(run, cam: Camera3D, dt: float, aspect: float) -> void:
 	cam.position = anchor + arm*zoom + Vector3(sin(run.elapsed*97.),cos(run.elapsed*81.),0)*shake
 	var toward := Vector2(arm.x,arm.z).normalized()
 	for i in crates.size():
-		var blocked = run._hit(run.blocks[i].grow(.22),run.pos,run.pos+toward*1.61)
+		var blocked = run._hit(run.blocks[i+1].grow(.22),run.pos,run.pos+toward*1.61)
 		crates[i].visible = blocked == null
+	jumper.visible = run.pos.distance_to(run.base+run.bay.PAD)<62. and run._hit(run.blocks[0].grow(.28),run.pos,run.pos+toward*3.1)==null
 	cam.look_at(anchor+Vector3(0,0,-3.66).rotated(Vector3.UP,yaw)*zoom)
+
+
+func _weather(site: String) -> void:
+	var wind := {"mire":Vector3(.34,.21,-.14),"cinder":Vector3(.88,.96,.18),"vellum":Vector3(-.92,-1.61,.12)}
+	var colors := {"mire":"b7f893","cinder":"ff8328","vellum":"e4f7ff"}
+	drift.shader = preload("res://surface/drift.gdshader")
+	drift.set_shader_parameter("flow",wind[site])
+	drift.set_shader_parameter("tint",Color(colors[site]))
+	var quad := QuadMesh.new()
+	quad.size = Vector2(.063,.096) if site!="mire" else Vector2(.093,.093)
+	quad.material = drift
+	var batch := MultiMesh.new()
+	batch.transform_format = MultiMesh.TRANSFORM_3D
+	batch.mesh = quad
+	batch.instance_count = 870 if site=="vellum" else 430
+	var weather := RandomNumberGenerator.new()
+	weather.seed = site.hash()
+	for i in batch.instance_count:
+		var p := Vector3(weather.randf()*32.,weather.randf()*10.,weather.randf()*32.)
+		batch.set_instance_transform(i,Transform3D(Basis.IDENTITY,p))
+	var flakes := MultiMeshInstance3D.new()
+	flakes.multimesh = batch
+	flakes.custom_aabb = AABB(Vector3(-38,-38,-38),Vector3.ONE*76.)
+	flakes.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(flakes)
+
+func approach(run, cam: Camera3D, t: float, aspect: float, services := false) -> void:
+	var p: Vector2 = run.base+run.bay.PAD
+	var floor_pos := Vector3(p.x,run.height(p),p.y)
+	var lift := 1.-smoothstep(0.,.52,t)
+	for unit in actors.values():
+		unit.visible = false
+	jumper.visible = true
+	jumper.position = floor_pos+Vector3(0,lift*11.,lift*4.)
+	jumper.rotation.z = .08*lift*sin(t*12.)
+	jumper.deploy(t)
+	pilot.visible = t>.92 and not services
+	var zoom := maxf(1.,.97/aspect)
+	var angle := -.71+.4*smoothstep(.04,.91,t)
+	var focus := jumper.position+Vector3.UP*1.26
+	cam.position = focus+Vector3(0,3.21,-(13. if services else 10.8)).rotated(Vector3.UP,angle)*zoom
+	cam.look_at(focus)
+	cam.h_offset = -3.42 if services and aspect>1.24 else 0.
+	cam.v_offset = -4.1 if services and aspect<=1.24 else 0.

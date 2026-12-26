@@ -1,0 +1,193 @@
+extends Node3D
+## Local forward is -Z. Each articulated part reuses its species mesh.
+const Parts := preload("res://surface/parts.gd")
+static var cache := {}
+var site: String
+var hunter: bool
+var torso: MeshInstance3D
+var limbs: Array[MeshInstance3D] = []
+var rest := 0.
+
+
+func assemble(world: String, hostile: bool) -> void:
+	site = world
+	hunter = hostile
+	var key := [site,hunter]
+	if not cache.has(key):
+		var body := Parts.new()
+		var left := Parts.new()
+		var right := Parts.new()
+		var front := Parts.new()
+		match site:
+			"cinder":
+				if hunter:
+					_ram(body,front)
+				else:
+					_newt(body,front)
+			"mire":
+				if hunter:
+					_mantis(body,front)
+				else:
+					_moth(body,front)
+			"vellum":
+				if hunter:
+					_wolf(body,front)
+				else:
+					_hare(body,front)
+		for side in [-1,1]:
+			var limb := left if side == -1 else right
+			if site == "mire" and not hunter:
+				_wing(limb,side)
+			else:
+				_legs(limb,side)
+		cache[key] = [body.draft.commit(),left.draft.commit(),right.draft.commit(),front.draft.commit()]
+	for mesh in cache[key]:
+		var part := MeshInstance3D.new()
+		part.mesh = mesh
+		add_child(part)
+		limbs.append(part)
+	torso = limbs.pop_front()
+	rest = {"cinder":.72,"mire":.92,"vellum":.82}[site] if hunter else {"cinder":.19,"mire":1.17,"vellum":.28}[site]
+	if hunter:
+		scale = Vector3.ONE*1.12
+
+
+func _ram(m, head) -> void:
+	m.oval(Vector3.ZERO,Vector3(1.46,1.1,2.26),"392735")
+	for i in 6:
+		var p := Vector3(0,.28,.79-i*.31)
+		var w := 1.57-.13*absf(i-3)
+		m.oval(p,Vector3(w,.96,.59),"502d30")
+		m.oval(p+Vector3(0,.046,.057),Vector3(w*.98,.86,.51),"fc53139e")
+		for s in [-1,1]:
+			m.crystal(p+Vector3(s*.38,.23,0),Vector3(.31,.48,.32),"824138",Vector3(.63,0,-s*.63))
+	m.oval(Vector3(0,.4,0),Vector3(.41,.88,1.43),"382236")
+	head.oval(Vector3(0,.14,-1.08),Vector3(1.03,.89,1.06),"952f1d")
+	head.oval(Vector3(0,-.06,-1.52),Vector3(.69,.45,.49),"261d27")
+	for s in [-1,1]:
+		var a := Vector3(s*.35,.33,-.96)
+		var b := Vector3(s*.89,.58,-.85)
+		var c := Vector3(s*1.09,.32,-1.31)
+		head.pipe(a,b,.38,"bd7a45")
+		head.pipe(b,c,.31,"dda45a")
+		head.oval(b,Vector3.ONE*.37,"9b582a")
+		head.crystal(c,Vector3(.33,.87,.33),"ffe0a3",Vector3(-1.63,0,s*.46))
+		head.oval(Vector3(s*.34,.24,-1.46),Vector3(.17,.14,.19),"ffb02300")
+
+
+func _mantis(m, claws) -> void:
+	m.oval(Vector3(0,.06,.44),Vector3(.94,.83,1.74),"173d3b",Vector3(-.34,0,0))
+	for j in 5:
+		m.oval(Vector3(0,.17+j*.096,j*.234),Vector3(1.02-.09*j,.68,.46),"47884a" if j%2 else "215949")
+	m.oval(Vector3(0,.36,-.36),Vector3(.51,1.37,.51),"508456",Vector3(-.48,0,0))
+	m.oval(Vector3(0,.93,-.66),Vector3(.97,.43,.61),"759837")
+	for s in [-1,1]:
+		m.oval(Vector3(s*.39,.99,-.79),Vector3(.31,.35,.39),"d9fd3850")
+		m.pipe(Vector3(s*.18,1.,-.73),Vector3(s*.58,1.58,-1.21),.04,"a4ce7d")
+		m.leaf(Vector3(s*.16,.19,-.12),.66,1.73,"644079",Vector3(1.11,0,-s*.43))
+		var elbow := Vector3(s*.94,.84,-.85)
+		claws.pipe(Vector3(s*.18,.29,-.38),elbow,.16,"83aa52")
+		claws.oval(elbow,Vector3.ONE*.29,"a8d745")
+		claws.crystal(elbow,Vector3(.25,1.24,.36),"c7f698",Vector3(-2.22,0,s*.28))
+		for j in 4:
+			claws.crystal(elbow+Vector3(-s*.068*j,-.13*j,-.18*j),Vector3(.08,.21,.1),"f5e299",Vector3(-2.6,0,s*.41))
+
+
+func _wolf(m, head) -> void:
+	m.oval(Vector3(0,.04,0),Vector3(.83,.94,2.29),"7486b5")
+	m.oval(Vector3(0,.18,-.51),Vector3(1.16,1.18,1.12),"b6c6db")
+	m.oval(Vector3(0,.33,1.21),Vector3(.34,.44,1.37),"d4e4f5",Vector3(-.51,.21,0))
+	for j in 7:
+		var p := Vector3(0,.39,-.79+j*.24)
+		m.crystal(p,Vector3(.28,.96-.08*j,.39),"8ad9ff89",Vector3(.87,0,0))
+		for s in [-1,1]:
+			m.crystal(p+Vector3(s*.32,0,0),Vector3(.21,.77-.056*j,.41),"5573ad",Vector3(1.12,0,-s*.61))
+	head.oval(Vector3(0,.41,-1.03),Vector3(.79,.81,.96),"dee5f6")
+	head.oval(Vector3(0,.28,-1.49),Vector3(.46,.39,.64),"475273")
+	head.oval(Vector3(0,.35,-1.74),Vector3(.33,.24,.22),"1b1a34")
+	for s in [-1,1]:
+		head.crystal(Vector3(s*.26,.58,-.96),Vector3(.28,.63,.31),"695a93",Vector3(.32,0,-s*.24))
+		head.oval(Vector3(s*.257,.48,-1.34),Vector3(.14,.09,.15),"53faff00")
+		head.crystal(Vector3(s*.18,.31,-1.62),Vector3(.12,.33,.11),"e5ffff",Vector3(PI,0,0))
+
+
+func _legs(m, s: int) -> void:
+	var insect := site == "mire"
+	var count := 3 if hunter and site != "vellum" else 2
+	var ink: String = {"cinder":"532d2a","mire":"31714f","vellum":"627498"}[site]
+	var len_scale := 1. if hunter else .34
+	var low: float = {"cinder":.72,"mire":.92,"vellum":.82}[site] if hunter else (.19 if site=="cinder" else .28)
+	var thickness := (.132 if insect else .295)*len_scale
+	for i in count:
+		var sign_x := s if i%2 == 0 else -s
+		var z := (float(i)/(count-1)-.5)*1.23*len_scale
+		var hip := Vector3(sign_x*.31*len_scale,0,z)
+		var knee := Vector3(sign_x*(1.08 if insect else .51)*len_scale,low*(.34 if insect else -.45),z*1.26)
+		var foot := Vector3(sign_x*(1.43 if insect else .54)*len_scale,-low+.06*len_scale,z*1.39-.1*len_scale)
+		m.pipe(hip,knee,thickness,ink)
+		m.oval(knee,Vector3.ONE*thickness*1.23,ink)
+		m.pipe(knee,foot,thickness*.69,ink)
+		m.oval(foot,Vector3(.29,.17,.39)*len_scale,"273044")
+
+
+func _newt(m, tail) -> void:
+	m.oval(Vector3.ZERO,Vector3(.36,.26,.94),"a94926")
+	m.oval(Vector3(0,.02,-.39),Vector3(.4,.25,.43),"ea7331")
+	for j in 6:
+		m.oval(Vector3(0,.12,-.31+.12*j),Vector3(.1,.082,.09),"ffe13575")
+	tail.crystal(Vector3(0,0,.29),Vector3(.23,.83,.21),"f89d46",Vector3(1.64,0,0))
+
+
+func _moth(m, head) -> void:
+	m.oval(Vector3.ZERO,Vector3(.15,.17,.54),"ffdb6c36")
+	head.oval(Vector3(0,0,-.24),Vector3.ONE*.18,"332841")
+	for s in [-1,1]:
+		head.pipe(Vector3(.05*s,0,-.28),Vector3(s*.22,.15,-.47),.016,"f6de8c")
+
+
+func _wing(m, s: int) -> void:
+	for j in 2:
+		var p := Vector3(s*(.39-j*.12),0,-.11+.36*j)
+		m.oval(p,Vector3(.79-.23*j,.062,.46),"4eddb48a" if j else "bb88f38b",Vector3(0,s*.44,0))
+		m.oval(p+Vector3(.11*s,.035,0),Vector3(.18,.023,.18),"fff68d4b")
+
+
+func _hare(m, head) -> void:
+	m.oval(Vector3.ZERO,Vector3(.46,.48,.81),"e1ebf3")
+	m.oval(Vector3(0,.18,.4),Vector3.ONE*.27,"ede3ff")
+	head.oval(Vector3(0,.24,-.33),Vector3(.39,.42,.45),"afc8e0")
+	for s in [-1,1]:
+		head.oval(Vector3(.11*s,.54,-.18),Vector3(.113,.53,.12),"697aa6",Vector3(.63,0,-s*.25))
+		head.oval(Vector3(.15*s,.27,-.45),Vector3.ONE*.09,"273347")
+
+
+func animate(u: Dictionary, run) -> void:
+	position = Vector3(u.pos.x,run.height(u.pos)+rest+float(u.get("leap",0.)),u.pos.y)
+	rotation.y = atan2(-u.face.x,-u.face.y)
+	var t: float = run.elapsed+u.id
+	var step := sin(float(u.stride))
+	var wind := float(u.get("wind",0.))
+	# Tilt into the ground instead of balancing horizontally on a slope.
+	var reach := .85 if hunter else .3
+	if hunter or site!="mire":
+		var rise: float = run.height(u.pos+u.face*reach)-run.height(u.pos-u.face*reach)
+		rotation.x = clampf(atan2(rise,reach*2.),-.48,.48)
+	if not hunter and site == "mire":
+		position.y += .3*sin(t*3.3)
+		limbs[0].rotation.z = sin(t*19.)*.94
+		limbs[1].rotation.z = -limbs[0].rotation.z
+	else:
+		# Opposing diagonal leg groups alternate contact and recovery.
+		var swing := step*(.13 if hunter else .05)
+		for i in 2:
+			var phase := swing if i == 0 else -swing
+			limbs[i].position.z = phase
+			limbs[i].position.y = maxf(0.,cos(u.stride)*(1. if i==0 else -1.))*absf(swing)
+		if not hunter and site == "vellum":
+			position.y += maxf(0.,step)*.22
+	torso.position.y = .032*sin(t*3.7)+.029*absf(step)-.17*wind
+	torso.rotation.z = .042*step+float(u.get("flash",0.))*2.1
+	limbs[2].position.y = torso.position.y
+	limbs[2].rotation.x = -.48*wind+.07*sin(t*2.2)
+	if not hunter and site == "cinder":
+		limbs[2].rotation.y = .56*step

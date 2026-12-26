@@ -1,4 +1,5 @@
 shader_type spatial;
+#include "res://world/relief.gdshaderinc"
 
 uniform sampler2D relief : source_color, filter_linear_mipmap;
 uniform bool distant;
@@ -45,6 +46,7 @@ void fragment() {
 	// normal, shadow and reflectance so ridges catch passing muzzle flashes.
 	float relief_height = strata;
 	float joint = 0.;
+	float sediment = 0.;
 	if (!distant) {
 		vec3 axis = abs(normalize(local));
 		axis *= axis;
@@ -55,17 +57,14 @@ void fragment() {
 		float pits = dot(axis,vec3(impact(p.yz),impact(p.zx),impact(p.xy)));
 		joint = 1. - smoothstep(.007,.074,abs(beds - .44 - .125 * warp + .072 * chips));
 		relief_height = strata * .28 + beds * .39 + chips * .33 - joint * .16 + pits * .31;
-		vec3 dx = dFdx(VERTEX);
-		vec3 dy = dFdy(VERTEX);
-		vec3 u = cross(dy, NORMAL);
-		vec3 v = cross(NORMAL, dx);
-		float det = dot(dx, u);
-		vec3 slope = dFdx(relief_height) * u + dFdy(relief_height) * v;
-		float radius = length(MODEL_MATRIX[1].xyz);
-		NORMAL = normalize(NORMAL - sign(det) * .048 * radius * slope / max(abs(det), .00001));
+		float layer = local.y*21.+local.z*6.+beds*6.+warp*10.;
+		sediment = sin(layer)*(1.-smoothstep(.5,2.7,fwidth(layer)));
+		relief_height += sediment*.043;
+		NORMAL = relief_normal(VERTEX,NORMAL,.051*length(MODEL_MATRIX[1].xyz)*relief_height);
 	}
 	vec3 basalt = mix(vec3(.024,.035,.045), vec3(.42,.39,.35), smoothstep(.17,.74,relief_height));
 	ALBEDO = (basalt + stone * .055) * (1. - joint * .58) * (distant ? COLOR.rgb : vec3(1.0));
+	ALBEDO *= 1.+vec3(.084,.045,.013)*sediment;
 	ROUGHNESS = .93 - .22 * relief_height;
 	EMISSION = vec3(.11,.23,.32) * edge * (distant ? COLOR.b * .32 : .48);
 	if (cut > 0.) {

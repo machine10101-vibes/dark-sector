@@ -16,6 +16,8 @@ func _init() -> void:
 
 
 func _piece(kind: String, p: Vector3, size: Vector3, ink: String, basis: Basis) -> void:
+	if kind in ["leaf","reed","crystal"] and not primitives.has(kind):
+		primitives[kind] = _profile(kind)
 	if not primitives.has(kind):
 		var spec: PrimitiveMesh
 		if kind == "box":
@@ -42,7 +44,10 @@ func _piece(kind: String, p: Vector3, size: Vector3, ink: String, basis: Basis) 
 	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
 	var color := Color(ink).srgb_to_linear()
 	draft.set_color(color)
+	draft.set_uv2(Vector2({"rock":1,"leaf":2,"reed":2,"crystal":3}.get(kind,0),0))
+	var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
 	for i in verts.size():
+		draft.set_uv(uv[i])
 		draft.set_normal((basis*(normals[i]/size)).normalized())
 		draft.add_vertex(p+basis*(verts[i]*size))
 	for index in arrays[Mesh.ARRAY_INDEX]:
@@ -73,3 +78,49 @@ func build(parent: Node, at := Vector3.ZERO) -> MeshInstance3D:
 	parent.add_child(node)
 	node.position = at
 	return node
+
+
+# Cached curved blades and split prism faces share the tile's draw call.
+# UV2.x selects the finish. Keep both leaf faces lit with opposing normals.
+static func _profile(kind: String) -> Array:
+	var shape := SurfaceTool.new()
+	shape.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var blade := kind != "crystal"
+	var rows := 5 if kind == "leaf" else 2
+	var columns := (1 if kind == "reed" else 2) if blade else 6
+	for j in rows:
+		for i in columns:
+			var points := PackedVector3Array()
+			var coords := PackedVector2Array()
+			for corner in [Vector2i(0,0),Vector2i(1,0),Vector2i(1,1),Vector2i(0,1)]:
+				var u := float(i+corner.x)/columns
+				var v := float(j+corner.y)/rows
+				coords.append(Vector2(u,v))
+				if blade:
+					var width := .035+.95*pow(maxf(0.,sin(PI*v)),.73)
+					points.append(Vector3((u-.5)*width,v,.49*v*v-.18*v+.12*absf(u-.5)*width))
+				else:
+					var a := TAU*u
+					var radius: float = [.48,.42,0.][j+corner.y]
+					points.append(Vector3(cos(a)*radius+.13*v,v,sin(a)*radius))
+			for face in ([1,-1] if blade else [1]):
+				var tip := not blade and j == rows-1
+				for index in ([0,1,2] if tip else [0,1,2,0,2,3]):
+					var k: int = index if face == 1 else 3-index
+					shape.set_uv(coords[k])
+					shape.add_vertex(points[k])
+	shape.generate_normals()
+	shape.index()
+	return shape.commit_to_arrays()
+
+
+func leaf(p: Vector3, width: float, length: float, ink: String, rot: Vector3) -> void:
+	_piece("leaf",p,Vector3(width,length,length),ink,Basis.from_euler(rot))
+
+
+func reed(p: Vector3, length: float, rot: Vector3) -> void:
+	_piece("reed",p,Vector3(.18*length,length,length),"84a74c",Basis.from_euler(rot))
+
+
+func crystal(p: Vector3, size: Vector3, ink: String, rot: Vector3) -> void:
+	_piece("crystal",p,size,ink,Basis.from_euler(rot))

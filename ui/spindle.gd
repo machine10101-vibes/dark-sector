@@ -2,6 +2,8 @@ extends "res://ui/instrument.gd"
 
 ## The Spindle. Picking a row only previews the order. The fixed action
 ## button submits the displayed item through the simulation's trading rules.
+signal upgrades_requested
+var upgrades: Button
 enum { BUY, SELL, FORGE }
 const STOCK := ["iron", "steel", "aluminum", "platinum", "titanium"]
 const ROWS := 6
@@ -25,6 +27,7 @@ var amount := 0
 
 
 func _ready() -> void:
+	upgrades = _button("Upgrades", upgrades_requested.emit)
 	close = _button("Close", close_requested.emit)
 	for title in ["Buy", "Sell", "Forge"]:
 		var tab := _button(title, browse.bind(tabs.size()))
@@ -101,7 +104,8 @@ func sharpen(k: float) -> void:
 	unit = k
 	var h := 59 if tall else 38
 	var y := 74 if tall else 48
-	_place(close, Rect2(473, 0, 103, h))
+	_place(upgrades, Rect2(364, 0, 118, h))
+	_place(close, Rect2(488, 0, 88, h))
 	for i in 3:
 		_place(tabs[i], Rect2(i*128, y, 120, h))
 	_place(prev, Rect2(391, y, 86, h))
@@ -235,9 +239,9 @@ func _draw() -> void:
 	draw_rect(Rect2(-16, -14, WIDTH+32, size.y+28), Color("05101efc"))
 	var h := 36 if tall else 26
 	_text(0, h, "The Spindle", 25 if tall else 21, PALE, 195, HORIZONTAL_ALIGNMENT_LEFT, true)
-	_text(191, h, "%d SCRIP" % sim.player.scrip, 21 if tall else 17, AMBER, 122, HORIZONTAL_ALIGNMENT_RIGHT)
-	_text(313, h, "HOLD  %d / %d" % [used, capacity], 20 if tall else 16, PALE, 138, HORIZONTAL_ALIGNMENT_RIGHT)
-	_meter(Rect2(329, h+8, 122, 4), float(used)/maxi(1, capacity), RED if used >= capacity else ICE, 8)
+	_text(169, h, "%d SCRIP" % sim.player.scrip, 18 if tall else 16, AMBER, 111, HORIZONTAL_ALIGNMENT_RIGHT)
+	_text(266, h, "%d/%d" % [used, capacity], 19 if tall else 16, PALE, 90, HORIZONTAL_ALIGNMENT_RIGHT)
+	_meter(Rect2(290, h+6, 64, 4), float(used)/maxi(1, capacity), RED if used >= capacity else ICE, 8)
 	if not prev.visible:
 		var status := "DOCKED" if sim.in_city() else "%d m to city" % sim.player.pos.distance_to(sim.city_pos)
 		_text(387, 112 if tall else 73, status, 21 if tall else 16,

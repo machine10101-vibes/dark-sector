@@ -37,6 +37,21 @@ mkdir -p "$OUT"
 echo "Importing project..."
 "$GODOT" --headless --path "$ROOT" --import --quit
 
+# Refresh only the game data using the checked-in WebAssembly runtime.
+# Build outside web/ so a failed check cannot leave production files mismatched.
+if [[ "${1:-}" == "--pack-only" ]]; then
+	"$GODOT" --headless --path "$ROOT" --export-pack "Web" "$OUT/index.pck"
+	cp web/index.wasm "$OUT/"
+	bytes=$(wc -c < "$OUT/index.pck" | tr -d ' ')
+	key=$(git hash-object "$OUT/index.pck" | cut -c1-12)
+	sed -E "/pack-loader[.]js/d; s/(\"index[.]pck\":[[:space:]]*)[0-9]+/\1$bytes/; s/index[.]pck[?]v=[a-f0-9]+/index.pck?v=$key/" web/index.html > "$OUT/index.html"
+	grep -Fq "index.pck?v=$key" "$OUT/index.html"
+	bash tools/check_web_pack.sh "$OUT"
+	cp "$OUT/index.pck" "$OUT/index.html" web/
+	echo "Updated web/index.pck and web/index.html"
+	exit 0
+fi
+
 echo "Exporting Web (nothreads) to $OUT/index.html ..."
 "$GODOT" --headless --path "$ROOT" --export-release "Web" "$OUT/index.html"
 bash tools/check_web_pack.sh "$OUT"
