@@ -29,6 +29,10 @@ jobs:
           set -euo pipefail
           godot --headless --import
           for test in tests/*.gd; do
+            # These five PNG exporters need frame_post_draw from a real renderer.
+            case "$test" in
+              tests/asset_gallery.gd|tests/hud_view.gd|tests/jumper_view.gd|tests/landscapes.gd|tests/visual_capture.gd) continue ;;
+            esac
             echo "Testing $test"
             timeout 120 godot --headless --script "res://$test" 2>&1 | tee "$RUNNER_TEMP/test.log"
             ! grep -E '^(SCRIPT ERROR|ERROR|FAIL)' "$RUNNER_TEMP/test.log" || exit 1
