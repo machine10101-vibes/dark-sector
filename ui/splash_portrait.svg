@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1920" viewBox="0 0 1080 1920">
+<defs>
+  <radialGradient id="bg" cx="52%" cy="43%" r="78%"><stop offset="0" stop-color="#142c45"/><stop offset=".48" stop-color="#071522"/><stop offset="1" stop-color="#020812"/></radialGradient>
+  <linearGradient id="beam" x1="0" x2="1"><stop stop-color="#70e8ff" stop-opacity="0"/><stop offset=".5" stop-color="#70e8ff" stop-opacity=".8"/><stop offset="1" stop-color="#70e8ff" stop-opacity="0"/></linearGradient>
+  <filter id="glow"><feGaussianBlur stdDeviation="10" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+</defs>
+<rect width="1080" height="1920" fill="url(#bg)"/>
+<g fill="#bceeff" opacity=".65"> <circle cx="120" cy="240" r="2"/><circle cx="210" cy="420" r="3"/><circle cx="902" cy="270" r="2"/><circle cx="804" cy="510" r="3"/><circle cx="146" cy="1280" r="2"/><circle cx="920" cy="1410" r="2"/><circle cx="680" cy="1220" r="2"/></g>
+<path d="M-40 980 Q270 760 620 1000 T1120 840" fill="none" stroke="#31516f" stroke-width="90" opacity=".2"/>
+<path d="M-40 970 Q270 750 620 990 T1120 830" fill="none" stroke="#78dcf2" stroke-width="2" opacity=".28"/>
+<g transform="translate(540 810) rotate(-7)" filter="url(#glow)">
+  <path d="M-350 20 L-245-62 L70-70 L360 2 L75 66 L-250 58 Z" fill="#a9c7d0" stroke="#d8f5ff" stroke-width="5"/>
+  <path d="M-230-56 L-44-132 L170-100 L92-60 Z" fill="#395c70" stroke="#8ee5f4" stroke-width="4"/>
+  <path d="M-74-131 L0-207 L80-100" fill="#273d53" stroke="#95f2ff" stroke-width="5"/>
+  <path d="M-346 24 L-478 75 L-252 66" fill="#758f9d" stroke="#bceeff" stroke-width="4"/>
+  <path d="M-90 72 L-166 164 L34 82" fill="#718c99" stroke="#bceeff" stroke-width="4"/>
+  <path d="M340 2 L475 38 L360 42" fill="#7d99a7" stroke="#bceeff" stroke-width="4"/>
+  <circle cx="-285" cy="10" r="40" fill="#0a1828" stroke="#77eaff" stroke-width="8"/><circle cx="-285" cy="10" r="23" fill="#8defff" opacity=".65"/>
+  <circle cx="-230" cy="28" r="30" fill="#0a1828" stroke="#77eaff" stroke-width="7"/><circle cx="-230" cy="28" r="17" fill="#8defff" opacity=".65"/>
+  <g stroke="#e37c45" stroke-width="12"><path d="M-160-55h65"/><path d="M-58-60h65"/><path d="M110-32h58"/><path d="M185-20h53"/></g>
+  <text x="30" y="25" fill="#eefaff" font-family="sans-serif" font-size="38" font-weight="700">09</text>
+</g>
+<rect x="110" y="1174" width="860" height="2" fill="url(#beam)"/>
+<text x="540" y="1280" fill="#f0fbff" text-anchor="middle" font-family="sans-serif" font-size="68" font-weight="700" letter-spacing="12">DARK SECTOR</text>
+<text x="540" y="1352" fill="#71e3f5" text-anchor="middle" font-family="sans-serif" font-size="25" letter-spacing="11">ASHEN REACH</text>
+<rect x="180" y="1668" width="720" height="6" rx="3" fill="#1b3d55"/><rect x="180" y="1668" width="360" height="6" rx="3" fill="#73e5f4"/>
+<text x="540" y="1740" fill="#9abccc" text-anchor="middle" font-family="sans-serif" font-size="20" letter-spacing="4">INITIALIZING FLIGHT SYSTEMS</text>
+</svg>

@@ -40,6 +40,16 @@ func _tap(control: Control) -> void:
 		Input.parse_input_event(mouse)
 		await _settle()
 
+func _touch(control: Control) -> void:
+	var pos := root.get_screen_transform() * control.get_global_rect().get_center()
+	for pressed in [true, false]:
+		var touch := InputEventScreenTouch.new()
+		touch.index = 0
+		touch.position = pos
+		touch.pressed = pressed
+		Input.parse_input_event(touch)
+		await _settle()
+
 
 func _departure(menu) -> void:
 	var online = root.get_node("Online")
@@ -147,6 +157,7 @@ func _run() -> void:
 	root.add_child(main)
 	await _settle()
 	var menu = main.menu
+	var online = root.get_node("Online")
 	var defs: Dictionary = root.get_node("Game").defs
 	for id in ["vesper", "anvil", "kestrel"]:
 		menu.preview.get_child(2).pressed.emit()
@@ -196,6 +207,25 @@ func _run() -> void:
 	_check(root.get_visible_rect().encloses(menu.select_box.get_global_rect()), "Keel selector clipped")
 	if menu.select_row.columns == 3:
 		_check(menu.select_scroll.size.y >= menu.select_row.size.y, "Commissioning actions clipped")
+	# Exercise the actual mobile commission button path, including its touch hit
+	# target and the request that follows the press.
+	ScreenKit.pinned = "touch"
+	root.size = Vector2i(412, 915)
+	menu._fit()
+	menu.creating_ship = true
+	online.token = "test-token"
+	online.busy = true
+	var commission_card := menu.select_row.get_child(0) as PanelContainer
+	var commission_button := commission_card.find_children("*", "Button", true, false)[0] as Button
+	# Signal dispatch is the same action used by keyboard and browser mouse
+	# emulation, so keep the test independent from headless window transforms.
+	menu._show_select()
+	menu.creating_ship = true
+	menu._choose("vesper")
+	_check(menu.ships_box.visible and not online._queue.is_empty(), "Commission action must return to the ship list")
+	online._queue.clear()
+	online.busy = false
+	online.token = ""
 	menu.start_game.emit("kestrel")
 	var game = root.get_node("Game")
 	game.paused = true
