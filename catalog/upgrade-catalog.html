@@ -47,6 +47,15 @@ input[type="search"] {
 .stats dt { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
 .stats dd { margin: 0; }
 .source { color: #6f93a0; font-size: 13px; margin-top: auto; }
+.status { display: flex; flex-wrap: wrap; gap: 6px; }
+.status button {
+  border: 1px solid var(--line); background: #0b1822; color: var(--text);
+  padding: 6px 8px; cursor: pointer; font: inherit; font-size: 14px;
+}
+.status button[aria-pressed="true"] { border-color: var(--gold); color: #17120b; background: var(--gold); }
+.card[data-status="progress"] { border-color: #d7a15a; }
+.card[data-status="done"] { border-color: #69def2; }
+.card[data-status="done"] .status button[aria-pressed="true"] { border-color: var(--cyan); background: var(--cyan); }
 .empty { padding: 40px 22px; color: var(--muted); }
 footer { padding: 16px 22px 28px; color: var(--muted); border-top: 1px solid var(--line); }
 @media (max-width: 720px) {
@@ -58,7 +67,7 @@ footer { padding: 16px 22px 28px; color: var(--muted); border-top: 1px solid var
 <body>
 <header>
   <h1>DARK SECTOR UPGRADE CATALOG</h1>
-  <p class="sub">Ashen Reach inventory drawn from this repository’s data and assets. Stats are the values the game files actually store. Empty tabs stay empty when a category has no data.</p>
+  <p class="sub">Ashen Reach inventory drawn from this repository’s data and assets. Stats are the values the game files actually store. Mark each item Not started, In progress, or Complete. Those choices stay in this browser.</p>
 </header>
 <div class="toolbar">
   <div class="tabs" id="tabs"></div>
@@ -89,6 +98,41 @@ const grid = document.getElementById("grid");
 const meta = document.getElementById("meta");
 const empty = document.getElementById("empty");
 const q = document.getElementById("q");
+const STATUS_KEY = "dark-sector-upgrade-catalog-status";
+const STATUSES = [
+  ["todo", "Not started"],
+  ["progress", "In progress"],
+  ["done", "Complete"]
+];
+let statusMap = loadStatus();
+
+function itemKey(item) {
+  return item.tab + ":" + item.id;
+}
+function loadStatus() {
+  try {
+    const raw = localStorage.getItem(STATUS_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch (err) {
+    return {};
+  }
+}
+function saveStatus() {
+  localStorage.setItem(STATUS_KEY, JSON.stringify(statusMap));
+}
+function statusOf(item) {
+  const value = statusMap[itemKey(item)];
+  return STATUSES.some(([id]) => id === value) ? value : "todo";
+}
+function statusButtons(item) {
+  const current = statusOf(item);
+  return `<div class="status" role="group" aria-label="Upgrade status for ${item.name}">` +
+    STATUSES.map(([id, label]) =>
+      `<button type="button" data-status="${id}" aria-pressed="${id===current}">${label}</button>`
+    ).join("") +
+    `</div>`;
+}
 
 function counts() {
   const out = {};
@@ -110,17 +154,21 @@ function render() {
   const query = q.value.trim().toLowerCase();
   const rows = CATALOG.filter(x => x.tab === tab && matches(x, query));
   const c = counts();
-  meta.textContent = `${TABS.find(t => t[0]===tab)[1]} · ${rows.length} shown · ${c[tab]} in category · ${CATALOG.length} catalogued`;
+  const tabRows = CATALOG.filter(x => x.tab === tab);
+  const progressCount = tabRows.filter(x => statusOf(x) === "progress").length;
+  const doneCount = tabRows.filter(x => statusOf(x) === "done").length;
+  meta.textContent = `${TABS.find(t => t[0]===tab)[1]} · ${rows.length} shown · ${c[tab]} in category · ${progressCount} in progress · ${doneCount} complete · ${CATALOG.length} catalogued`;
   empty.hidden = rows.length !== 0;
   empty.textContent = c[tab] === 0 ? "No data for this category in the repo." : "No items match this search.";
   grid.innerHTML = rows.map(item => `
-    <article class="card">
+    <article class="card" data-key="${itemKey(item)}" data-status="${statusOf(item)}">
       ${item.image && IMAGES[item.image] ? `<img src="${IMAGES[item.image]}" alt="${item.name}">` : ""}
       <div class="body">
         <div class="kind">${item.kind}</div>
         <h2>${item.name}</h2>
         <p class="blurb">${item.blurb}</p>
         <dl class="stats">${item.fields.map(f => `<div><dt>${f.label}</dt><dd>${f.value}</dd></div>`).join("")}</dl>
+        ${statusButtons(item)}
         <div class="source">${item.source}</div>
       </div>
     </article>`).join("");
@@ -136,6 +184,15 @@ tabsEl.addEventListener("click", (e) => {
   render();
 });
 q.addEventListener("input", render);
+grid.addEventListener("click", (e) => {
+  const btn = e.target.closest(".status [data-status]");
+  if (!btn) return;
+  const card = btn.closest(".card");
+  if (!card) return;
+  statusMap[card.dataset.key] = btn.dataset.status;
+  saveStatus();
+  render();
+});
 renderTabs();
 render();
 </script>
