@@ -18,6 +18,8 @@ func assemble(world: String, hostile: bool) -> void:
 		var left := Parts.new()
 		var right := Parts.new()
 		var front := Parts.new()
+		for section in [body,left,right,front]:
+			section.hide_type = {"cinder":1,"mire":2,"vellum":3}[site]
 		match site:
 			"cinder":
 				if hunter:
@@ -68,11 +70,19 @@ func _ram(m, head) -> void:
 		var a := Vector3(s*.35,.33,-.96)
 		var b := Vector3(s*.89,.58,-.85)
 		var c := Vector3(s*1.09,.32,-1.31)
+		# Swept horn rings, eye socket and split lower jaw.
+		head.oval(Vector3(s*.32,.245,-1.418),Vector3(.31,.24,.24),"2c1823")
+		head.oval(Vector3(s*.32,.37,-1.395),Vector3(.43,.137,.29),"79352a",Vector3(0,0,.24*s))
+		head.crystal(Vector3(s*.25,-.13,-1.6),Vector3(.16,.42,.17),"efc588",Vector3(-.67,0,-s*.34))
+		head.oval(Vector3(s*.136,-.03,-1.742),Vector3(.096,.07,.07),"120f1b")
+		for j in 7:
+			var t := j/7.
+			head.pipe(b.lerp(c,t),b.lerp(c,t+.065),.39-.061*t,"794333")
 		head.pipe(a,b,.38,"bd7a45")
 		head.pipe(b,c,.31,"dda45a")
 		head.oval(b,Vector3.ONE*.37,"9b582a")
 		head.crystal(c,Vector3(.33,.87,.33),"ffe0a3",Vector3(-1.63,0,s*.46))
-		head.oval(Vector3(s*.34,.24,-1.46),Vector3(.17,.14,.19),"ffb02300")
+		head.oval(Vector3(s*.34,.24,-1.52),Vector3(.17,.115,.13),"ffb02342")
 
 
 func _mantis(m, claws) -> void:
@@ -82,7 +92,12 @@ func _mantis(m, claws) -> void:
 	m.oval(Vector3(0,.36,-.36),Vector3(.51,1.37,.51),"508456",Vector3(-.48,0,0))
 	m.oval(Vector3(0,.93,-.66),Vector3(.97,.43,.61),"759837")
 	for s in [-1,1]:
-		m.oval(Vector3(s*.39,.99,-.79),Vector3(.31,.35,.39),"d9fd3850")
+		m.oval(Vector3(s*.39,.99,-.79),Vector3(.31,.35,.39),"b4d73aa0")
+		m.oval(Vector3(s*.41,.99,-.96),Vector3(.09,.22,.067),"192e33")
+		m.crystal(Vector3(s*.18,.83,-.88),Vector3(.16,.37,.15),"ffce84",Vector3(-2.5,0,-.42*s))
+		for j in 4:
+			m.leaf(Vector3(s*.34,.36+j*.059,j*.24),.29,.82,"327268",Vector3(1.27,0,-s*.84))
+		m.oval(Vector3(s*.58,1.58,-1.21),Vector3.ONE*.084,"d1f6836a")
 		m.pipe(Vector3(s*.18,1.,-.73),Vector3(s*.58,1.58,-1.21),.04,"a4ce7d")
 		m.leaf(Vector3(s*.16,.19,-.12),.66,1.73,"644079",Vector3(1.11,0,-s*.43))
 		var elbow := Vector3(s*.94,.84,-.85)
@@ -106,8 +121,13 @@ func _wolf(m, head) -> void:
 	head.oval(Vector3(0,.28,-1.49),Vector3(.46,.39,.64),"475273")
 	head.oval(Vector3(0,.35,-1.74),Vector3(.33,.24,.22),"1b1a34")
 	for s in [-1,1]:
+		for j in 5:
+			var p := Vector3(s*(.31+.04*sin(j)),.56-j*.104,-1.09)
+			head.crystal(p,Vector3(.26,.56-.034*j,.29),"bed9ef" if j%2 else "859cc4",Vector3(2.09,0,-s*.73))
+		head.oval(Vector3(s*.24,.49,-1.32),Vector3(.254,.151,.19),"182744",Vector3(0,0,s*.2))
+		head.oval(Vector3(0,.139,-1.43),Vector3(.416,.147,.59),"c8dfee")
 		head.crystal(Vector3(s*.26,.58,-.96),Vector3(.28,.63,.31),"695a93",Vector3(.32,0,-s*.24))
-		head.oval(Vector3(s*.257,.48,-1.34),Vector3(.14,.09,.15),"53faff00")
+		head.oval(Vector3(s*.257,.48,-1.395),Vector3(.14,.09,.15),"53faff00")
 		head.crystal(Vector3(s*.18,.31,-1.62),Vector3(.12,.33,.11),"e5ffff",Vector3(PI,0,0))
 
 
@@ -127,7 +147,15 @@ func _legs(m, s: int) -> void:
 		m.pipe(hip,knee,thickness,ink)
 		m.oval(knee,Vector3.ONE*thickness*1.23,ink)
 		m.pipe(knee,foot,thickness*.69,ink)
-		m.oval(foot,Vector3(.29,.17,.39)*len_scale,"273044")
+		if insect:
+			m.crystal(knee,Vector3(.12,.29,.12),"84bf62",Vector3(.44,0,-sign_x*.84))
+			m.crystal(foot,Vector3(.12,.3,.15),"1c3035",Vector3(-1.74,0,-sign_x*.47))
+		else:
+			m.oval(hip.lerp(knee,.45),Vector3(.42,.57,.52)*len_scale,ink)
+			m.oval(foot,Vector3(.29,.17,.39)*len_scale,"273044")
+			for toe in [-1,0,1]:
+				m.crystal(foot+Vector3(.091*toe,0,-.095)*len_scale,Vector3(.112,.22,.11)*len_scale,
+					"b9c4db" if site=="vellum" else "ac7856",Vector3(-1.72,0,-.24*toe))
 
 
 func _newt(m, tail) -> void:
@@ -135,6 +163,11 @@ func _newt(m, tail) -> void:
 	m.oval(Vector3(0,.02,-.39),Vector3(.4,.25,.43),"ea7331")
 	for j in 6:
 		m.oval(Vector3(0,.12,-.31+.12*j),Vector3(.1,.082,.09),"ffe13575")
+	for s in [-1,1]:
+		m.oval(Vector3(.159*s,.061,-.475),Vector3(.091,.1,.11),"2d1426")
+		m.oval(Vector3(.174*s,.071,-.509),Vector3(.038,.041,.067),"ffde604f")
+		for j in 5:
+			m.crystal(Vector3(.085*s,.08,-.28+.14*j),Vector3(.089,.146,.11),"ffae46",Vector3(.8,0,-s*.4))
 	tail.crystal(Vector3(0,0,.29),Vector3(.23,.83,.21),"f89d46",Vector3(1.64,0,0))
 
 
@@ -142,6 +175,8 @@ func _moth(m, head) -> void:
 	m.oval(Vector3.ZERO,Vector3(.15,.17,.54),"ffdb6c36")
 	head.oval(Vector3(0,0,-.24),Vector3.ONE*.18,"332841")
 	for s in [-1,1]:
+		head.oval(Vector3(.062*s,0,-.301),Vector3.ONE*.087,"75cbe488")
+		head.oval(Vector3(.22*s,.15,-.47),Vector3.ONE*.057,"ffcb5555")
 		head.pipe(Vector3(.05*s,0,-.28),Vector3(s*.22,.15,-.47),.016,"f6de8c")
 
 
@@ -149,7 +184,14 @@ func _wing(m, s: int) -> void:
 	for j in 2:
 		var p := Vector3(s*(.39-j*.12),0,-.11+.36*j)
 		m.oval(p,Vector3(.79-.23*j,.062,.46),"4eddb48a" if j else "bb88f38b",Vector3(0,s*.44,0))
-		m.oval(p+Vector3(.11*s,.035,0),Vector3(.18,.023,.18),"fff68d4b")
+		var eye := p+Vector3(.11*s,.035,0)
+		m.oval(eye,Vector3(.268,.023,.252),"3f2364")
+		m.oval(eye+Vector3.UP*.01,Vector3(.195,.022,.19),"ffe6a777")
+		m.oval(eye+Vector3.UP*.02,Vector3(.119,.022,.121),"292151")
+		for k in 5:
+			var radial := Basis(Vector3.UP,s*.44)*Vector3(s*.31*cos(k*.67-1.34),.031,.183*sin(k*.67-1.34))
+			m.pipe(Vector3(0,.019,0),p+radial,.009,"502f64")
+			m.oval(p+radial,Vector3(.05,.018,.043),"fbdb9895")
 
 
 func _hare(m, head) -> void:
@@ -157,6 +199,10 @@ func _hare(m, head) -> void:
 	m.oval(Vector3(0,.18,.4),Vector3.ONE*.27,"ede3ff")
 	head.oval(Vector3(0,.24,-.33),Vector3(.39,.42,.45),"afc8e0")
 	for s in [-1,1]:
+		m.oval(Vector3(s*.147,.02,.19),Vector3(.28,.48,.41),"acbfdd")
+		head.oval(Vector3(s*.054,.184,-.521),Vector3(.125,.104,.123),"f2f1ee")
+		head.oval(Vector3(0,.223,-.585),Vector3(.079,.053,.04),"6c5368")
+		head.oval(Vector3(.11*s,.54,-.22),Vector3(.09,.47,.094),"ceacdc",Vector3(.63,0,-s*.25))
 		head.oval(Vector3(.11*s,.54,-.18),Vector3(.113,.53,.12),"697aa6",Vector3(.63,0,-s*.25))
 		head.oval(Vector3(.15*s,.27,-.45),Vector3.ONE*.09,"273347")
 

@@ -32,7 +32,32 @@ void fragment() {
 	ALBEDO = COLOR.rgb*(.52+.62*dirt+.25*chip);
 	EMISSION = COLOR.rgb * (1.-COLOR.a) * 2.1;
 	ROUGHNESS = .74;
-	if (organic && UV2.x < .5) {
+	if (UV2.y>.5 && UV2.x<.5) {
+		// Hide, chitin and winter fur. UVs stay attached to the animated limb.
+		vec2 skin = UV*vec2(23.,14.);
+		skin.x += .5*mod(floor(skin.y),2.);
+		float close = 1.-smoothstep(.34,1.,length(fwidth(UV)*vec2(23.,14.)));
+		float scale = (1.-smoothstep(.31,.49,length(fract(skin)-.5)))*close;
+		float stripe = smoothstep(.24,.86,sin(local.z*19.+6.*dirt)+.42*chip);
+		float hair = texture(grain,vec2(4.*UV.x,.19*UV.y+.035*dirt)).r;
+		if (UV2.y<1.5) {
+			ALBEDO *= .63+.48*scale+.37*chip-.35*stripe;
+			EMISSION += vec3(.22,.041,.004)*wear*(1.-scale);
+			height = .007*scale+.015*chip;
+			ROUGHNESS = .79-.25*chip;
+		} else if (UV2.y<2.5) {
+			ALBEDO *= .55+.41*scale+.43*dirt+.31*stripe;
+			EMISSION += vec3(.034,.38,.26)*grazing*(.23+stripe);
+			ROUGHNESS = .21+.27*dirt;
+			height = .003*scale+.003*stripe;
+		} else {
+			ALBEDO *= .49+.76*hair+.41*chip-.25*stripe;
+			EMISSION += COLOR.rgb*vec3(.32,.48,.76)*grazing;
+			ROUGHNESS = .94;
+			height = .013*hair+.006*chip;
+		}
+		EMISSION *= .62;
+	} else if (organic && UV2.x < .5) {
 		float fiber = texture(grain,vec2(UV.x*3.,.41*local.y+.15*dirt)).r;
 		float furrow = abs(fiber-.42);
 		ALBEDO *= .39+.68*fiber+.69*smoothstep(.02,.17,furrow);
@@ -41,7 +66,19 @@ void fragment() {
 	} else if (UV2.x < .5) {
 		ALBEDO = mix(ALBEDO,vec3(.47),wear*.65);
 		ROUGHNESS = clamp(.23+.58*dirt+.16*chip-wear*.3,.22,.88);
-		METALLIC = .32;
+		if (UV2.y<-.5) {
+			// BoxMesh uses a three by two atlas. Filter the lip at a distance.
+			vec2 face = UV*vec2(3.,2.);
+			vec2 edge = .5-abs(fract(face)-.5);
+			float near = 1.-smoothstep(.026,.24,length(fwidth(face)));
+			float bevel = (1.-smoothstep(.001,.047,min(edge.x,edge.y)))*near;
+			float bolt = (1.-smoothstep(.017,.031,length(edge-vec2(.088))))*near;
+			ALBEDO = mix(ALBEDO,vec3(.38,.45,.54),.55*bevel+.57*bolt);
+			height += .002*bolt-.004*bevel;
+			ROUGHNESS -= .125*bevel;
+		}
+		METALLIC = .36;
+		EMISSION += COLOR.rgb*grazing*.24;
 	} else if (UV2.x < 1.5) {
 		float band = texture(grain,vec2(p.x*.86,local.y*3.1+.22*dirt)).r;
 		height = .066*dirt+.015*chip+.011*band;
@@ -54,6 +91,9 @@ void fragment() {
 		ALBEDO *= (.36+.85*UV.y+.31*dirt+.09*veins);
 		ALBEDO += vec3(.18,.22,.037)*(midrib*.73+smoothstep(.38,.5,side)*.47);
 		EMISSION += COLOR.rgb*(.12+grazing*.32)*UV.y;
+		float spots = smoothstep(.64,.79,.7*chip+.3*dirt);
+		ALBEDO *= mix(vec3(1.),vec3(1.19,.59,.36),spots);
+		EMISSION += COLOR.rgb*vec3(.56,.81,.29)*smoothstep(.34,.49,side)*UV.y;
 		ROUGHNESS = .49+.17*dirt;
 		height = midrib*.004+chip*.002+veins*.001;
 	} else {
@@ -62,7 +102,11 @@ void fragment() {
 		ALBEDO *= .24+.67*UV.y+.22*band;
 		EMISSION *= .11+.68*UV.y+.32*fault;
 		EMISSION += COLOR.rgb*(.37*grazing+.12*fault);
-		ROUGHNESS = .23+.18*dirt;
+		float bevel = 1.-smoothstep(.0,.088+fwidth(UV.x)*3.,abs(fract(6.*UV.x+.5)-.5));
+		float inclusion = smoothstep(.58,.78,dirt*.54+chip*.46);
+		EMISSION += COLOR.rgb*(bevel*.45+.43*inclusion)+vec3(.052,.08,.112)*bevel*UV.y;
+		ALBEDO *= .81+.41*band+.38*bevel;
+		ROUGHNESS = .13+.22*dirt;
 		height = fault*.002;
 	}
 	NORMAL = relief_normal(VERTEX,NORMAL,height);

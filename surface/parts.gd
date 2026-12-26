@@ -4,6 +4,7 @@ static var primitives := {}
 static var finish: ShaderMaterial
 var draft := SurfaceTool.new()
 var offset := 0
+var hide_type := 0
 
 
 func _init() -> void:
@@ -44,7 +45,7 @@ func _piece(kind: String, p: Vector3, size: Vector3, ink: String, basis: Basis) 
 	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
 	var color := Color(ink).srgb_to_linear()
 	draft.set_color(color)
-	draft.set_uv2(Vector2({"rock":1,"leaf":2,"reed":2,"crystal":3}.get(kind,0),0))
+	draft.set_uv2(Vector2({"rock":1,"leaf":2,"reed":2,"crystal":3}.get(kind,0),-1 if kind=="box" else hide_type))
 	var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
 	for i in verts.size():
 		draft.set_uv(uv[i])

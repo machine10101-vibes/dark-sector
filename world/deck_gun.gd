@@ -35,7 +35,7 @@ func _coat(tint: Color) -> StandardMaterial3D:
 
 
 func build(hull: String, tint: Color) -> void:
-	position = MOUNTS[hull]
+	position = MOUNTS.get(hull,Vector3.ZERO)
 	scale = Vector3.ONE * (.61 if hull == "skiff" else (.76 if hull in ["vesper","cutter"] else 1.))
 	var steel := _coat(Color("9aaaba"))
 	var dark := _coat(Color("243141"))
@@ -60,6 +60,49 @@ func build(hull: String, tint: Color) -> void:
 		_piece(sled,Vector3(7.3,2.35,side*.96),Vector3(4.7,.15,.23),hot)
 		_piece(sled,Vector3(10.4,1.94,side*.96),Vector3(1.3,.97,.93),steel)
 		_piece(sled,Vector3(11.1,1.94,side*.96),Vector3(.13,.56,.56),hot)
+	# Keep the barrel sleeves and breech plumbing on their moving parents.
+	var ribs := preload("res://surface/parts.gd").new()
+	var breech := preload("res://surface/parts.gd").new()
+	for s in [-1.,1.]:
+		var z: float = s*.96
+		for j in 7:
+			var x := 2.46+j*.56
+			ribs.box(Vector3(x,1.94,z),Vector3(.14,1.23,1.09),"414e5c")
+		for j in 3:
+			ribs.box(Vector3(9.98+j*.34,1.94,z),Vector3(.17,1.05,1.),"28394a")
+		ribs.pipe(Vector3(2.13,1.86,z*1.68),Vector3(6.7,1.86,z*1.68),.21,"c58049")
+		breech.pipe(Vector3(-1,1.85,z*2.39),Vector3(-1,1.85,z*2.79),1.42,"253344")
+		breech.pipe(Vector3(-1,1.85,z*2.79),Vector3(-1,1.85,z*2.88),.85,"c2834f")
+		for j in 6:
+			breech.box(Vector3(-1.6+.52*j,2.6,2*s),Vector3(.28,.22,.64),"435465")
+		match hull:
+			"vesper","fighter":
+				ribs.box(Vector3(5.3,2.67,z),Vector3(7.5,.17,.65),"d9dbdc")
+				ribs.box(Vector3(5.3,2.79,z),Vector3(6.3,.09,.16),"6ff5ff5e")
+				if hull=="fighter":
+					breech.box(Vector3(0,2.64,s*2.56),Vector3(5.,.44,1.96),"3e7892",Vector3(0,0,-.34))
+			"anvil","brood":
+				breech.pipe(Vector3(-.23,1.87,s*2.31),Vector3(-.23,1.87,s*3.24),2.92,"be8435" if hull=="anvil" else "a94028")
+				breech.pipe(Vector3(-.23,1.87,s*3.25),Vector3(-.23,1.87,s*3.37),2.41,"1d2939")
+				for j in 8:
+					var p := Vector3(cos(j*PI*.25)-.23,1.87+sin(j*PI*.25),s*3.37)
+					breech.pipe(p,p+Vector3.BACK*s*.18,.36,"b7bfc6")
+			"kestrel","reaver":
+				for j in 5:
+					var p := Vector3(4.9+j*.83,1.94,z)
+					ribs.pipe(p,p+Vector3.RIGHT*.45,1.67,"a0482c" if hull=="reaver" else "8d99a5")
+				if hull=="reaver":
+					ribs.box(Vector3(6,2.8,z),Vector3(8,.19,.27),"ff6e2a58")
+			"skiff","mite":
+				for j in (4 if hull=="skiff" else 2):
+					breech.box(Vector3(-1+j*.71,2.84,s*1.86),Vector3(.32,1.65,.62),"aa4129",Vector3(0,0,.51))
+			"cutter","picket":
+				breech.oval(Vector3(-.29,3.32,0),Vector3(2.81,1.46,2.42),"d9e4ec")
+				breech.box(Vector3(1.05,3.48,0),Vector3(.2,.33,1.03),"6acdfa60")
+				if hull=="picket":
+					breech.pipe(Vector3(-1,2.2,1.72*s),Vector3(-2,5.9,2.54*s),.16,"84c4da")
+	ribs.build(sled)
+	breech.build(turret)
 	flare = _piece(sled,Vector3(11.8,1.94,0),Vector3.ONE,hot)
 	flare.mesh = SphereMesh.new()
 

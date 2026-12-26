@@ -201,7 +201,7 @@ func _bearing(center: Vector2, radius: float) -> void:
 
 
 func _art(id: String) -> Texture2D:
-	var path := "res://world/renders/%s.webp" % preload("res://surface/atlas.gd").find_resource(id).get("art",id)
+	var path := "res://world/renders/%s.webp" % id
 	if not ResourceLoader.exists(path):
 		return null
 	return SectorArt.texture(id)

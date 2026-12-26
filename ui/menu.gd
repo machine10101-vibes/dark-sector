@@ -191,6 +191,7 @@ func _ready() -> void:
 	Online.finished.connect(_on_online)
 	register = preload("res://ui/fleet_register.gd").new()
 	register.closed.connect(_show_root)
+	register.guide_requested.connect(_show_guide)
 	root.add_child(register)
 	chart = preload("res://ui/reach_chart.gd").new()
 	chart.closed.connect(_show_root)
@@ -1059,3 +1060,13 @@ class Backdrop extends Control:
 			draw_line(Vector2(x, 7), Vector2(x + 7, -7), amber, 4, true)
 		draw_set_transform(Vector2(size.x * .07, 42 * k))
 		draw_string(ThemeKit.CONSOLE, Vector2(38, 6) * k, "A S H E N    R E A C H", HORIZONTAL_ALIGNMENT_LEFT, -1, int(17 * k), Color("c6e9ff"))
+
+
+func _show_guide() -> void:
+	_hide_pages()
+	var guide := preload("res://ui/field_guide.gd").new()
+	root.add_child(guide)
+	guide.closed.connect(func():
+		guide.queue_free()
+		_show_register()
+	)

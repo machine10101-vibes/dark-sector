@@ -8,6 +8,9 @@ uniform vec3 trim : source_color;
 uniform float panel_scale = 1.0;
 uniform float metal = 0.4;
 uniform bool glass;
+uniform bool ceramic;
+uniform bool livery;
+uniform float kit = 0.;
 varying vec3 hull;
 varying vec3 facing;
 
@@ -67,7 +70,25 @@ void fragment() {
 	float streak = smoothstep(.56,.77,oil*.65+tool*.35)*close;
 	alloy *= 1.+close*(.37*(oil-.5)+.27*(tool-.5))-.28*streak;
 	alloy = mix(alloy,vec3(.47,.5,.54),min(.8,scuff));
+	// Form the inspection lid with chamfered corners and a recessed latch.
+	vec2 pad = abs(cell-.5)*vec2(1.56,1.);
+	float hatch = max(max(pad.x-.46,pad.y-.32),pad.x+pad.y-.67);
+	float lid = (1.-smoothstep(-blur,.002+blur,hatch))*step(noise,.29)*close;
+	float gasket = (1.-smoothstep(.008,.033+blur,abs(hatch)))*step(noise,.29)*close;
+	float latch = (1.-smoothstep(.014,.046+blur,length((cell-vec2(.29,.5))*vec2(1.,.44))))*lid;
+	alloy = mix(alloy,alloy*.61+vec3(.055,.069,.086),lid)*(1.-.81*gasket-.74*latch);
+	// Match registration stripes across all parts of the same keel. The
+	// proving range's heavy kit uses wide bands, the Runner a narrow slash.
+	float stroke = abs(fract((hull.x+.37*abs(hull.z))*panel_scale*.051+.19)-.5);
+	float span = .042+.026*kit+(livery ? .024 : 0.);
+	float aa = max(.0005,fwidth(stroke));
+	float band = 1.-smoothstep(span-aa,span+aa,stroke);
+	float pin = 1.-smoothstep(.002,.009+aa,abs(stroke-span-.019));
+	float enamel = (ceramic ? 1. : 0.) * (1.-scuff)*(1.-seam)*(1.-recess*close);
+	alloy = mix(alloy,mix(vec3(.012,.026,.05),trim,.08+.33*pin),enamel*min(1.,band+.87*pin));
+	float step_light = (1.-smoothstep(.01,.044+blur,abs(cell.y-.16)))*step(.61,cell.x)*step(cell.x,.82)*lid;
 	float relief = .016*lip-.028*seam-.019*recess*close-.009*vents*fine+.013*rivet;
+	relief += .019*lid-.033*gasket-.021*latch+.009*band*enamel;
 	relief += (.003*tool-.004*scuff)*close;
 	float scale = length(MODEL_MATRIX[0].xyz)/max(.001,panel_scale);
 	vec3 plate_normal = relief_normal(VERTEX,NORMAL,relief*scale);
@@ -76,11 +97,14 @@ void fragment() {
 	float sky = smoothstep(-.1,.68,ray.y);
 	float strip = exp(-abs(ray.y-.42)*35.)+.53*exp(-abs(ray.y+.15)*42.);
 	vec3 reflected = mix(vec3(.055,.036,.024),vec3(.19,.35,.52),sky)+strip*vec3(.54,.69,.81);
-	ALBEDO = glass ? paint*.17 : alloy;
+	float gold = smoothstep(.44,.94,grazing);
+	vec3 coat = mix(vec3(.055,.32,.51),vec3(.95,.42,.09),gold);
+	ALBEDO = glass ? paint*.13+coat*.22 : alloy;
 	ROUGHNESS = glass ? .1 : clamp(mix(.5,.32+noise*.21,close)+.24*seam-.15*lip
 			+.19*streak+.16*(flakes-.5)-.11*scuff,.22,.87);
 	METALLIC = glass ? .61 : metal;
 	EMISSION = trim * (glass ? .084 : light_strip*close*.99+grazing*.09);
-	EMISSION += reflected * (glass ? .32+.59*grazing : (.025+.14*grazing)*metal);
+	EMISSION += reflected * (glass ? .55+.45*grazing : (.043+.19*grazing)*metal);
+	EMISSION += glass ? coat*(.11+.32*strip) : trim*(step_light*1.6+.18*pin*enamel);
 	EMISSION += vec3(1., .67, .29) * windows * .78;
 }

@@ -57,6 +57,9 @@ void fragment() {
 		float pits = dot(axis,vec3(impact(p.yz),impact(p.zx),impact(p.xy)));
 		joint = 1. - smoothstep(.007,.074,abs(beds - .44 - .125 * warp + .072 * chips));
 		relief_height = strata * .28 + beds * .39 + chips * .33 - joint * .16 + pits * .31;
+		float crush = smoothstep(.55,.68,chips*.56+beds*.44);
+		relief_height += .086*crush;
+		stone += vec3(.62,.37,.19)*crush;
 		float layer = local.y*21.+local.z*6.+beds*6.+warp*10.;
 		sediment = sin(layer)*(1.-smoothstep(.5,2.7,fwidth(layer)));
 		relief_height += sediment*.043;
@@ -64,7 +67,7 @@ void fragment() {
 	}
 	vec3 basalt = mix(vec3(.024,.035,.045), vec3(.42,.39,.35), smoothstep(.17,.74,relief_height));
 	ALBEDO = (basalt + stone * .055) * (1. - joint * .58) * (distant ? COLOR.rgb : vec3(1.0));
-	ALBEDO *= 1.+vec3(.084,.045,.013)*sediment;
+	ALBEDO *= 1.+vec3(.22,.13,.06)*sediment;
 	ROUGHNESS = .93 - .22 * relief_height;
 	EMISSION = vec3(.11,.23,.32) * edge * (distant ? COLOR.b * .32 : .48);
 	if (cut > 0.) {

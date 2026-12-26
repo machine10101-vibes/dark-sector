@@ -255,6 +255,8 @@ func build(sim) -> void:
 	docks.newt = _instance(docks.dome, model("cinder_newt"), Vector3(1.4, 5.5, -0.2), 0.2)
 	docks.reed = _instance(docks.dome, model("rime_reed"), Vector3(-1.6, 4.2, 1.5))
 	docks.hare = _instance(docks.dome, model("rime_hare"), Vector3(-0.4, 5.4, 1.3), 0.2)
+	for key in ["kale","hen","lichen","moth","kiln","newt","reed","hare"]:
+		finish.specimen(docks[key],key in ["kale","lichen","kiln","reed"])
 	var ward_mesh := SphereMesh.new()
 	docks.ward = _instance(docks.dome, ward_mesh, Vector3(0, 6.4, 0), 0.28)
 	ward_mesh.material = _emissive(Color("d7b4ff"))
@@ -518,7 +520,10 @@ func _ship(key: String, hull: String, unit: Dictionary, shapes: Array, wreck := 
 		if not wreck:
 			if unit.has("paint"):
 				trim = SectorSim.Penetration.LIVERY[unit.paint]
-			finish.plate(ship, trim, 1.0 if Silhouette.SPINES.has(hull) else 1.75, unit.has("paint"))
+			var wing: String = unit.get("blueprint","")
+			trim = finish.WINGS.get(wing,trim)
+			finish.plate(ship, trim, 1.0 if Silhouette.SPINES.has(hull) else 1.75,
+				unit.has("paint") or finish.WINGS.has(wing),unit.get("plating","Stock"))
 			if DeckGun.MOUNTS.has(hull) and (is_same(unit,Game.sim.player) or unit.get("ai",{}).get("duel",false)):
 				battery = DeckGun.new()
 		for shape in shapes:
@@ -1273,6 +1278,16 @@ func _round_mesh() -> ArrayMesh:
 		for p in [Vector3(-6,1,0),Vector3(-6.6,2.65,0),Vector3(-5.1,2.65,0),
 				Vector3(-6,1,0),Vector3(-5.1,2.65,0),Vector3(-2.5,1,0)]:
 			surface.add_vertex(wing*p)
+		# Guidance vanes and amber markings on the leading edges of the fins.
+		for offset in [0.,7.4]:
+			surface.set_color(Color("e07431" if offset==0. else "596b81"))
+			for point in [Vector3(-6.56,2.56,0),Vector3(-6.6,2.78,0),Vector3(-4.95,2.56,0),
+					Vector3(-6.56,2.56,0),Vector3(-4.95,2.56,0),Vector3(-4.85,2.34,0)]:
+				var v: Vector3 = point
+				if offset>0.:
+					v.x += offset
+					v.y = 1.05+(v.y-2.34)*1.41
+				surface.add_vertex(wing*v)
 	var mat := StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo = true
 	mat.vertex_color_is_srgb = true

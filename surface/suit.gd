@@ -76,6 +76,18 @@ func assemble(role: String) -> void:
 		m.box(Vector3(0,.474,.377),Vector3(.235,.059,.025),light)
 		for i in 4:
 			m.box(Vector3(0,.28+.032*i,.351),Vector3(.18,.017,.027),STEEL)
+		# Independent breather tanks with guard rails and a segmented charge strip.
+		for side in [-1,1]:
+			var x: float = .224*side
+			m.pipe(Vector3(x,.18,.31),Vector3(x,.56,.31),.114,plate)
+			for y in [.21,.31,.5]:
+				m.pipe(Vector3(x,y,.31),Vector3(x,y+.034,.31),.127,STEEL)
+			m.pipe(Vector3(x,.55,.31),Vector3(x,.58,.31),.078,light)
+			m.box(Vector3(x*.54,.812,.052),Vector3(.052,.067,.042),RUBBER)
+			m.box(Vector3(x*.54,.817,.076),Vector3(.042,.024,.017),light)
+			m.box(Vector3(side*.335,.542,.111),Vector3(.042,.126,.037),"e9853e",Vector3(0,0,-.4*side))
+		for j in 5:
+			m.box(Vector3((j-2)*.048,.474,.39),Vector3(.009,.063,.008),RUBBER)
 		body = m.build(self)
 		if soldier:
 			m = Parts.new()
@@ -89,6 +101,10 @@ func assemble(role: String) -> void:
 			m.pipe(Vector3(.086,.073,-.26),Vector3(.086,.073,-.56),.045,RUBBER)
 			for j in 6:
 				m.box(Vector3(0,.093,-.48-j*.052),Vector3(.146,.152,.031),STEEL)
+			m.box(Vector3(0,-.079,-.21),Vector3(.108,.193,.129),STEEL,Vector3(.28,0,0))
+			for i in 4:
+				m.box(Vector3(0,.211,-.31-.049*i),Vector3(.117,.038,.029),RUBBER)
+			m.pipe(Vector3(0,.09,-1.033),Vector3(0,.09,-1.043),.078,RUBBER)
 			rifle = m.build(body,Vector3(.25,.33,-.44))
 	for side in [-1,1]:
 		var hip := Vector3(.153*side,.91,0)
@@ -108,6 +124,10 @@ func assemble(role: String) -> void:
 		leg.oval(Vector3(0,-.041,-.086),Vector3(.21,.22,.166),plate)
 		leg.box(Vector3(0,-.377,-.048),Vector3(.203,.166,.343),RUBBER)
 		leg.box(Vector3(0,-.448,-.048),Vector3(.22,.067,.371),"191926")
+		leg.box(Vector3(0,-.18,.119),Vector3(.148,.226,.043),STEEL)
+		leg.box(Vector3(0,-.12,.144),Vector3(.134,.034,.024),light)
+		for j in 3:
+			leg.box(Vector3(0,-.32-.044*j,.125),Vector3(.217,.02,.051),plate)
 		shins.append(leg.build(thighs[-1],knee))
 	if not models.has(role):
 		models[role] = [body.mesh,thighs[0].mesh,shins[0].mesh,rifle.mesh if soldier else null]
@@ -156,6 +176,13 @@ func loadout(heavy: bool, scatter: bool) -> void:
 			m.pipe(Vector3(s*.063,.1,-.53),Vector3(s*.063,.1,-.87),.118,STEEL)
 			m.pipe(Vector3(s*.063,.1,-.791),Vector3(s*.063,.1,-.915),.126,RUBBER)
 		m.pipe(Vector3(-.14,-.041,-.187),Vector3(.14,-.041,-.187),.245,STEEL)
+		for s in [-1,1]:
+			m.pipe(Vector3(.063*s,.1,-.916),Vector3(.063*s,.1,-.922),.072,"070f18")
+			for i in 4:
+				m.pipe(Vector3(.063*s,.1,-.58-.046*i),Vector3(.063*s,.1,-.6-.046*i),.136,"c87a34")
+			m.pipe(Vector3(.141*s,-.041,-.187),Vector3(.16*s,-.041,-.187),.167,"ce873f")
+			for i in 4:
+				m.box(Vector3(.194*s,.25+i*.047,.406),Vector3(.094,.026,.029),EDGE)
 		shotgun = m.build(body)
 	armor.visible = heavy
 	rifle.visible = not scatter

@@ -132,7 +132,6 @@ func _load_hull() -> void:
 
 func _finish() -> void:
 	ghost.set_shader_parameter("tint", Model.LIVERY[paint])
-	finish.plate(target, Model.LIVERY[paint],1.,true)
 	_refresh()
 
 
@@ -145,6 +144,7 @@ func _reset_target() -> void:
 
 
 func _refresh() -> void:
+	finish.plate(target, Model.LIVERY[paint],1.,true,kit)
 	if dummy.get("class_id") != ship or dummy.get("plating") != kit:
 		_reset_target()
 	power = float(Model.STRIKE[weapon])

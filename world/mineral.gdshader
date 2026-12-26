@@ -22,10 +22,15 @@ void fragment() {
 	float facet = clamp(dot(NORMAL, normalize(vec3(.52,.63,.59))), 0., 1.);
 	float fleck = smoothstep(.56,.79,.71*grit+.29*bed);
 	float seam = fissure*(.23+.84*bed);
-	float light = .08+.23*facet+.68*seam+.36*rim+.17*fleck;
+	float chipped = smoothstep(.38,.68,bed+.22*(grit-.5));
+	float light = .044+.12*facet+.48*seam+.25*rim+.18*fleck;
+	float glint = pow(max(dot(reflect(-VIEW,NORMAL),normalize(vec3(.45,.56,.73))),0.),13.);
+	float band = exp(-abs(fract(strata)-.35)*27.);
 	ALBEDO = mix(base*(.31+bed*.31),vein,.16+.34*seam+.28*fleck);
+	ALBEDO *= .78+.91*chipped;
+	ALBEDO += vec3(.34,.27,.18)*gloss*band;
 	ROUGHNESS = clamp(.65-.37*gloss-.21*fleck+.2*(bed-.5),.19,.85);
 	METALLIC = .23+.45*gloss;
 	NORMAL = relief_normal(VERTEX,NORMAL,(.021*bed-.009*seam+.006*grit)*length(MODEL_MATRIX[0].xyz));
-	EMISSION = vein*light+light*light*vec3(.13,.16,.22);
+	EMISSION = vec3(.7,.85,1.)*glint*(.26+.58*gloss)+vein*light+light*light*vec3(.13,.16,.22);
 }

@@ -29,6 +29,7 @@ const REFITS := {
 }
 
 signal closed
+signal guide_requested
 
 var plate := Illustration.new()
 var buttons: Dictionary = {}
@@ -88,9 +89,12 @@ func _ready() -> void:
 		thumbnail.size = Vector2(44, 20)
 		rail.add_child(entry)
 		buttons[id] = entry
-	var space := Control.new()
-	space.custom_minimum_size.y = 6
-	rail.add_child(space)
+	var guide := ThemeKit.button("3D field guide")
+	guide.add_theme_font_size_override("font_size",16)
+	guide.add_theme_color_override("font_color",Silhouette.CYAN)
+	guide.custom_minimum_size.y = 34
+	guide.pressed.connect(guide_requested.emit)
+	rail.add_child(guide)
 	toggle.pressed.connect(_toggle_view)
 	var keys := HBoxContainer.new()
 	keys.add_theme_constant_override("separation", 4)
