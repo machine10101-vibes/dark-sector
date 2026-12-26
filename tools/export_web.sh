@@ -44,7 +44,7 @@ if [[ "${1:-}" == "--pack-only" ]]; then
 	cp web/index.wasm "$OUT/"
 	bytes=$(wc -c < "$OUT/index.pck" | tr -d ' ')
 	key=$(git hash-object "$OUT/index.pck" | cut -c1-12)
-	sed -E "s/(\"index[.]pck\":[[:space:]]*)[0-9]+/\1$bytes/; s/index[.]pck[?]v=[a-f0-9]+/index.pck?v=$key/" web/index.html > "$OUT/index.html"
+	sed -E "/pack-loader[.]js/d; s/(\"index[.]pck\":[[:space:]]*)[0-9]+/\1$bytes/; s/index[.]pck[?]v=[a-f0-9]+/index.pck?v=$key/" web/index.html > "$OUT/index.html"
 	grep -Fq "index.pck?v=$key" "$OUT/index.html"
 	bash tools/check_web_pack.sh "$OUT"
 	cp "$OUT/index.pck" "$OUT/index.html" web/

@@ -14,6 +14,7 @@ const PALETTE := {
 }
 var rng := RandomNumberGenerator.new()
 var pilot := Suit.new()
+var jumper := preload("res://surface/lander.gd").new()
 var actors := {}
 var palette: Array
 var plumes := []
@@ -112,6 +113,7 @@ func build(run) -> void:
 	_weather(run.site)
 	add_child(terrain)
 	terrain.setup(run,palette)
+	add_child(jumper)
 	add_child(pad)
 	if run.pad:
 		_platform(run)
@@ -138,7 +140,7 @@ func _platform(run) -> void:
 	floor_mesh.mesh = plane
 	pad.add_child(floor_mesh)
 	var m := Parts.new()
-	for i in run.blocks.size():
+	for i in range(1,run.blocks.size()):
 		var shell := Parts.new()
 		_container(shell,run.blocks[i],palette[4] if i%2 == 0 else "4d5261")
 		crates.append(shell.build(pad))
@@ -234,6 +236,8 @@ func _effect(e: Array, terrain_height: float) -> void:
 
 func update(run, cam: Camera3D, dt: float, aspect: float) -> void:
 	if terrain.last != run.origin:
+		var landing: Vector2 = run.base+run.bay.PAD
+		jumper.position = Vector3(landing.x,run.height(landing),landing.y)
 		pad.position = Vector3(run.base.x,0,run.base.y)
 		pad.visible = run.base.length() < 56.
 		terrain.sync(run)
@@ -268,6 +272,7 @@ func update(run, cam: Camera3D, dt: float, aspect: float) -> void:
 				actors[u.id] = model
 		alive[u.id] = true
 		var unit = actors[u.id]
+		unit.visible = true
 		if unit is Creature:
 			unit.animate(u,run)
 		else:
@@ -291,8 +296,9 @@ func update(run, cam: Camera3D, dt: float, aspect: float) -> void:
 	cam.position = anchor + arm*zoom + Vector3(sin(run.elapsed*97.),cos(run.elapsed*81.),0)*shake
 	var toward := Vector2(arm.x,arm.z).normalized()
 	for i in crates.size():
-		var blocked = run._hit(run.blocks[i].grow(.22),run.pos,run.pos+toward*1.61)
+		var blocked = run._hit(run.blocks[i+1].grow(.22),run.pos,run.pos+toward*1.61)
 		crates[i].visible = blocked == null
+	jumper.visible = run.pos.distance_to(run.base+run.bay.PAD)<62. and run._hit(run.blocks[0].grow(.28),run.pos,run.pos+toward*3.1)==null
 	cam.look_at(anchor+Vector3(0,0,-3.66).rotated(Vector3.UP,yaw)*zoom)
 
 
@@ -319,3 +325,22 @@ func _weather(site: String) -> void:
 	flakes.custom_aabb = AABB(Vector3(-38,-38,-38),Vector3.ONE*76.)
 	flakes.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(flakes)
+
+func approach(run, cam: Camera3D, t: float, aspect: float, services := false) -> void:
+	var p: Vector2 = run.base+run.bay.PAD
+	var floor_pos := Vector3(p.x,run.height(p),p.y)
+	var lift := 1.-smoothstep(0.,.52,t)
+	for unit in actors.values():
+		unit.visible = false
+	jumper.visible = true
+	jumper.position = floor_pos+Vector3(0,lift*11.,lift*4.)
+	jumper.rotation.z = .08*lift*sin(t*12.)
+	jumper.deploy(t)
+	pilot.visible = t>.92 and not services
+	var zoom := maxf(1.,.97/aspect)
+	var angle := -.71+.4*smoothstep(.04,.91,t)
+	var focus := jumper.position+Vector3.UP*1.26
+	cam.position = focus+Vector3(0,3.21,-(13. if services else 10.8)).rotated(Vector3.UP,angle)*zoom
+	cam.look_at(focus)
+	cam.h_offset = -3.42 if services and aspect>1.24 else 0.
+	cam.v_offset = -4.1 if services and aspect<=1.24 else 0.

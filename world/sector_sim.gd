@@ -47,6 +47,7 @@ var hover: Dictionary = {}
 var ui_open := ""
 var scans: Dictionary = {}
 var deposits: Dictionary = {}
+var jumper: Dictionary = {}
 var heat: Dictionary = {}
 var memory: Dictionary = {}
 var heat_log: Array = []
@@ -80,6 +81,7 @@ func _init(defs_in: Dictionary = {}) -> void:
 
 
 func new_game(class_id: String) -> void:
+	jumper = {}
 	seed_value = int(defs.system.seed)
 	time = 0.0
 	scans = {}
@@ -701,7 +703,7 @@ func _pay_stipend(planet_id: String) -> void:
 	say("%s dossier sealed. The Latch posts 15 scrip." % name)
 
 
-func try_extract(planet_id: String, limit := 2, item_id := "") -> String:
+func try_extract(planet_id: String, limit := 2, item_id := "", consumed := false) -> String:
 	var body = planet(planet_id)
 	if body == null:
 		return "missing"
@@ -715,17 +717,18 @@ func try_extract(planet_id: String, limit := 2, item_id := "") -> String:
 	if int(deposits.get(key, 0)) <= 0:
 		return "empty"
 	var stats = Fit.stats(defs, player)
-	if Fit.cargo_used(player) >= int(stats.cargo_cap):
+	if not consumed and Fit.cargo_used(player) >= int(stats.cargo_cap):
 		return "full"
 	deposits[key] = int(deposits[key]) - 1
-	_add_cargo(str(res.id), 1)
+	if not consumed:
+		_add_cargo(str(res.id), 1)
 	var took := 1
-	if limit > 1 and int(deposits[key]) >= 4 and Fit.cargo_used(player) < int(stats.cargo_cap):
+	if not consumed and limit > 1 and int(deposits[key]) >= 4 and Fit.cargo_used(player) < int(stats.cargo_cap):
 		deposits[key] = int(deposits[key]) - 1
 		_add_cargo(str(res.id), 1)
 		took = 2
 	var crates: String = str(res.name) if took == 1 else "2 %s" % str(res.name)
-	say("%s aboard from %s. %d left in the seam." % [crates, body.name, int(deposits[key])])
+	say("%s used in the jumper." % crates if consumed else "%s aboard from %s. %d left in the seam." % [crates, body.name, int(deposits[key])])
 	sfx("extract")
 	if bool(body.protected):
 		Ownership.add_heat(self, "vellum_compact", 28.0, "harvested_protected", player.agent_id)
@@ -1329,6 +1332,7 @@ func to_dict() -> Dictionary:
 		"wrecks": wreck_rows,
 		"scans": scans.duplicate(true),
 		"deposits": deposits.duplicate(true),
+		"jumper": jumper.duplicate(true),
 		"heat": heat.duplicate(true),
 		"memory": memory.duplicate(true),
 		"heat_log": heat_log.duplicate(true),
@@ -1383,6 +1387,7 @@ func from_dict(data: Dictionary) -> void:
 		wrecks.append(wreck)
 	scans = data.scans.duplicate(true)
 	deposits = data.deposits.duplicate(true)
+	jumper = data.get("jumper",{}).duplicate(true)
 	for body in planets:
 		Atlas.seed_stocks(body,deposits)
 	for key in deposits.keys():

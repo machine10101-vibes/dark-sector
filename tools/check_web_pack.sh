@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
 # Run against the actual directory that will be published, including pack-only updates.
 set -euo pipefail
+tools_dir="$(cd "$(dirname "$0")" && pwd)"
 cd "${1:-web}"
+if grep -Fq "pack-loader.js" index.html; then
+    test -f pack-loader.js
+    python3 "$tools_dir/web_update.py" --check .
+fi
 
 read -r magic format major minor patch < <(od -An -tu4 -N20 -w20 index.pck)
 if [[ "$magic" != 1129333831 ]]; then

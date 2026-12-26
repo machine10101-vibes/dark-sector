@@ -91,6 +91,15 @@ The site is a Godot **4.7** HTML5 export with **thread support off**. GitHub Pag
 
 Before publishing, run `bash tools/check_web_pack.sh web` against the assembled site. For a pack-only refresh, run `GODOT=/path/to/godot-4.7.2 bash tools/export_web.sh --pack-only` with the deployed editor version. This refreshes the size and cache key and checks the package against the existing WebAssembly runtime before updating `web/`. Launch the result in a browser.
 
+The incremental release keeps the original `web/index.pck` and supplies
+changed ranges in `web/update.bin`. Keep the loader, update, HTML and base
+pack together. To prepare another incremental release, copy the original
+base outside the project before running the pack-only export. Then run
+`python3 tools/web_update.py /path/to/base.pck export/web/index.pck web`
+and `bash tools/check_web_pack.sh web`. This compares the reconstructed game
+to the full export by SHA-256. Each update stands on its own. A normal
+pack-only export disables the incremental loader.
+
 Export (needs Godot 4.7.x and the matching `web_nothreads_*` export templates):
 
 ```bash
@@ -238,7 +247,7 @@ open **Dossier** (I), choose Cinder, Mire or Vellum, and select **Land**.
 For distant worlds, **Set course** first and reopen Dossier on approach.
 Alternatively, open **Compass → Worlds** and select **Landing map** when
 in range. Choose the industrial pad, tap a wilderness point, or select a
-biome to place the pin inside that habitat. Select **Deploy shuttle**.
+biome to place the pin inside that habitat. Select **Launch jumper**.
 Enter can skip the descent. The globe, terrain and biome map use the same
 spherical coordinates. Nearby ground streams in as the pilot moves.
 
@@ -247,6 +256,27 @@ spherical coordinates. Nearby ground streams in as the pilot moves.
 | Cinder | Basalt calderas · Cinder-ore, Glass dunes · Obsidian, Sulfur vents · Sulfur, Ember steppe · Ember kale |
 | Mire | Peat marsh · Mire peat, Flooded delta · Blue resin, Spore forest · Lamp lichen, Reed terraces · Glasswheat |
 | Vellum | Rime shelf · Vellum rime, Brine fissures · Cryosalt, Frost meadows · Rime reed, Polar spires · Aurora quartz |
+
+### Jumper service bay
+
+The jumper leaves its cradle, lands at your pin, spreads its engines and lowers
+its ramp. Press **J** or tap **Open jumper** within 3.6 metres of the ramp.
+Away from the ramp the same control turns the camera toward the cyan radar
+diamond. Walk forward to return. Surface combat pauses inside the bay.
+
+| Station | Functions |
+| --- | --- |
+| Storage | Select a local material, store or take one, or store the entire eight-slot field pack. Pack and locker share the available cargo capacity. Hold shows previously banked local stock. |
+| Gear | Choose the faster Scout suit or 25 extra shield with Heavy. Treat wounds, recharge shields and refill from the four stored medkits. |
+| Armory | Equip either weapon. Resupply transfers ammunition from the finite locker to both magazines and reserves. |
+| Forge | Select a local material and use one unit to fabricate ammunition, three kits or a permanent barrel upgrade. |
+| R&D | Spend one local material to unlock faster reloads on Cinder, stronger medkits on Mire or 20 extra shield on Vellum. Each unlock works on every planet. |
+
+Crafting uses the selected material from the locker, field pack or ship hold,
+in that order. Stored samples and carried samples go into ship cargo on
+**Return to orbit**. Suit choice, barrel upgrades, research and their costs
+are committed at that point. Ammo and medical supplies reset on each launch.
+Abort, rescue and practice leave campaign inventory and upgrades unchanged.
 
 ### Wildlife and field materials
 

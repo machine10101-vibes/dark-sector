@@ -19,6 +19,9 @@ var cam := Camera3D.new()
 var overlay := preload("res://surface/hud.gd").new()
 var planet: MeshInstance3D
 var descent := 0.
+var deployment := 0.
+var shuttle: Node3D
+var rails: Node3D
 var altitude := 0.
 var move_id := -5
 var fire_id := -5
@@ -108,9 +111,48 @@ func descend() -> void:
 	screen = "descent"
 	audio.play("boost")
 	descent = 0.
+	shuttle = preload("res://surface/lander.gd").new()
+	cam.add_child(shuttle)
+	rails = Node3D.new()
+	cam.add_child(rails)
+	var cradle := preload("res://surface/parts.gd").new()
+	for side in [-1,1]:
+		cradle.box(Vector3(side*4.35,-.86,0),Vector3(.72,1.22,11.),"354354")
+		for j in 9:
+			cradle.box(Vector3(side*4.35,-.22,-4.5+j*1.15),Vector3(.58,.07,.94),"919dae")
+			cradle.box(Vector3(side*3.97,-.59,-4.5+j*1.15),Vector3(.09,.17,.67),"ff983400")
+		cradle.box(Vector3(side*2.81,-1.69,0),Vector3(2.74,.48,10.),"415169")
+		cradle.box(Vector3(side*1.49,-1.44,0),Vector3(.08,.06,9.9),"62dcff00")
+	cradle.build(rails)
+	var light := DirectionalLight3D.new()
+	shuttle.add_child(light)
+	light.rotation = Vector3(-.72,.42,0)
+	light.light_energy = 1.35
+	var fill := OmniLight3D.new()
+	shuttle.add_child(fill)
+	fill.position = Vector3(-1.4,3.6,-5.6)
+	fill.light_color = Color("bedfff")
+	fill.omni_range = 11.
+	fill.light_energy = 4.8
+	_flight(0.)
 
 
-func touchdown() -> void:
+func _flight(t: float) -> void:
+	_fly(t)
+	var depth := (9.+13.*t+26.*t*t)/minf(1.,maxf(.4,overlay.size.aspect()))
+	var release := smoothstep(0.,.24,t)
+	rails.position = Vector3(cam.h_offset,cam.v_offset-1.76,-9.+18.*release)
+	rails.visible = t<.18 and overlay.size.aspect()>1.15
+	shuttle.position = Vector3(cam.h_offset-1.85*(1.-t)*release,cam.v_offset-1.6+sin(t*PI),-depth)
+	shuttle.rotation = Vector3(-.39*release+.21*t,PI+.45*(1.-t)*release,.17*sin(t*TAU))
+	shuttle.deploy(0.)
+
+
+func touchdown(animate := false) -> void:
+	if is_instance_valid(shuttle):
+		rails.queue_free()
+		shuttle.queue_free()
+		shuttle = null
 	if is_instance_valid(planet):
 		planet.queue_free()
 	if is_instance_valid(yard):
@@ -127,7 +169,10 @@ func touchdown() -> void:
 	view.add_child(yard)
 	yard.build(run)
 	yard.update(run,cam,0.,overlay.size.aspect())
-	screen = "walk"
+	screen = "landing" if animate else "walk"
+	deployment = 0.
+	if animate:
+		yard.approach(run,cam,0.,overlay.size.aspect())
 	hits.clear()
 	_release()
 	audio.play("aegis",0.,-7.)
@@ -165,9 +210,21 @@ func _process(delta: float) -> void:
 		_fly(0.)
 	if screen == "descent":
 		descent = minf(1.,descent+dt/DESCENT)
-		_fly(descent)
+		_flight(descent)
 		if descent >= 1.:
-			touchdown()
+			touchdown(true)
+		return
+	if screen == "landing":
+		var previous := deployment
+		deployment = minf(1.,deployment+dt/3.5)
+		if previous<.52 and deployment>=.52:
+			audio.play("scan_done")
+		yard.approach(run,cam,deployment,overlay.size.aspect())
+		if deployment>=1.:
+			_on_foot()
+		return
+	if screen == "jumper":
+		yard.approach(run,cam,1.,overlay.size.aspect(),true)
 		return
 	if screen != "walk":
 		return
@@ -204,7 +261,37 @@ func _process(delta: float) -> void:
 		screen = "down"
 
 
+func _on_foot() -> void:
+	cam.h_offset = 0.
+	cam.v_offset = 0.
+	yard.jumper.deploy(1.)
+	yard.jumper.rotation = Vector3.ZERO
+	var p: Vector2 = run.base+run.bay.PAD
+	yard.jumper.position = Vector3(p.x,run.height(p),p.y)
+	yard.pilot.visible = true
+	yard.update(run,cam,0.,overlay.size.aspect())
+	screen = "walk"
+	_release()
+
+
 func command(action: String) -> void:
+	if screen == "jumper":
+		if action == "leave":
+			_on_foot()
+			return
+		if action != "return":
+			run.bay.operate(run,action)
+			return
+	if screen == "walk" and action == "jumper":
+		if run.bay.accessible(run):
+			screen = "jumper"
+			run.bay.note = ""
+			_release()
+		else:
+			var to_ramp: Vector2 = run.base+run.bay.RAMP-run.pos
+			yard.yaw = to_ramp.angle()+PI*.5
+			run.notify("Facing jumper   /   Walk to the cyan diamond")
+		return
 	if screen == "map" and action.begins_with("biome_"):
 		pin = chart.pins[int(action.trim_prefix("biome_"))]
 		return
@@ -217,7 +304,12 @@ func command(action: String) -> void:
 			screen = "closed"
 			finished.emit()
 		"land": descend()
-		"skip","retry": touchdown()
+		"skip":
+			if screen == "landing":
+				_on_foot()
+			elif screen == "descent":
+				touchdown()
+		"retry": touchdown(true)
 		"reset": pin = Vector2.ZERO
 		"pause":
 			_release()
@@ -237,21 +329,27 @@ func command(action: String) -> void:
 
 
 func _key(code: Key) -> void:
+	if screen == "jumper":
+		if code in [KEY_ESCAPE,KEY_J]:
+			command("leave")
+		return
 	if code == KEY_ESCAPE:
 		if screen == "map" or screen == "down":
 			command("exit")
 		elif screen == "walk" or screen == "pause":
 			command("pause" if screen == "walk" else "resume")
-	elif code == KEY_ENTER and screen in ["map","descent"]:
+	elif code == KEY_ENTER and screen in ["map","descent","landing"]:
 		command("land" if screen == "map" else "skip")
 	elif screen == "walk":
-		var actions := {KEY_E:"scan",KEY_SHIFT:"dash",KEY_G:"grenade",KEY_Q:"med",
+		var actions := {KEY_J:"jumper",KEY_E:"scan",KEY_SHIFT:"dash",KEY_G:"grenade",KEY_Q:"med",
 			KEY_R:"load",KEY_1:"one",KEY_2:"two",KEY_Z:"zoom",KEY_TAB:"pause"}
 		if actions.has(code):
 			command(actions[code])
 
 
 func _press(id: int, p: Vector2) -> void:
+	if not overlay.drawn_screen.is_empty() and overlay.drawn_screen != screen:
+		return
 	var action: String = overlay.pick(p)
 	if action == "pin":
 		var uv: Vector2 = (p/overlay.k-overlay.chart.position)/overlay.chart.size

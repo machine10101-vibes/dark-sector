@@ -24,6 +24,8 @@ var dash_cd := 0.
 var grenade_cd := 0.
 var meds := 2
 var magazine := [30, 8]
+var reserve := [120,32]
+var bay := preload("res://surface/jumper.gd").new()
 var weapon := 0
 var cooldown := 0.
 var loading := 0.
@@ -54,6 +56,7 @@ var events := []
 var result := ""
 var settled := false
 var serial := 0
+var landing_level := 0.
 
 
 static func in_range(sim, body: Dictionary) -> bool:
@@ -69,6 +72,9 @@ func _init(body: Dictionary, pin := Vector2.ZERO) -> void:
 	atlas = Atlas.new(body,landing)
 	Atlas.seed_stocks(body,stocks)
 	pad = landing == Vector2.ZERO
+	var ground := atlas.point(bay.PAD)
+	landing_level = atlas.elevation(ground,Atlas.weights(atlas.field(ground)))
+	blocks.append(Rect2(-2.96,8.55,5.92,5.68))
 	_stream()
 	if not pad:
 		return
@@ -89,15 +95,11 @@ func settle(sim) -> String:
 	sim.reveal_layer(site, "surface")
 	for layer in surveyed:
 		sim.reveal_layer(site,layer)
-	var status := "survey"
-	for id in pack:
-		for i in int(pack[id]):
-			var outcome: String = sim.try_extract(site,1,id)
-			if outcome != "ok":
-				return outcome
-			status = outcome
+	var status := bay.settle(self,sim)
+	if status in ["full","empty"]:
+		return status
 	# Older single-resource field packs record only the total.
-	if pack.is_empty() and samples > 0:
+	if pack.is_empty() and bay.locker.is_empty() and samples > 0:
 		for i in samples:
 			status = sim.try_extract(site,1)
 			if status != "ok":
@@ -106,12 +108,14 @@ func settle(sim) -> String:
 
 
 func use_hold(sim) -> void:
+	bay.load_ship(sim)
+	shield = bay.shield_cap()
 	stocks = sim.deposits.duplicate()
 	room = maxi(0,int(Fit.stats(sim.defs,sim.player).cargo_cap)-Fit.cargo_used(sim.player))
 
 
 func remaining(id: String) -> int:
-	return maxi(0,int(stocks.get(Atlas.stock_key(site,id),0))-int(pack.get(id,0)))
+	return maxi(0,int(stocks.get(Atlas.stock_key(site,id),0))-int(pack.get(id,0))-int(bay.locker.get(id,0))-int(bay.used.get(id,0)))
 
 
 func coordinates() -> Vector2:
@@ -121,7 +125,9 @@ func coordinates() -> Vector2:
 
 func vertex_height(d: Vector2, n: Vector3, blend: Color) -> float:
 	var hills := atlas.elevation(n,blend)
-	return hills*smoothstep(14.,32.,d.length()) if pad else hills
+	if pad:
+		return hills*smoothstep(14.,32.,d.length())
+	return lerpf(landing_level,hills,smoothstep(4.8,9.,d.distance_to(bay.PAD)))
 
 
 func _corner(d: Vector2) -> float:
@@ -221,6 +227,9 @@ func scan() -> void:
 	if not item.is_empty() and remaining(item.id) > 0 and samples >= room:
 		notify("Cargo hold full   /   Return to the Spindle")
 		return
+	if not item.is_empty() and remaining(item.id)>0 and bay.pack_size(self)>=bay.BAG:
+		notify("Pack full   /   Store samples at the jumper")
+		return
 	nearby.done = true
 	mapped[nearby.tile] = true
 	var layer: String = LAYERS.get(nearby.kind,"biosign" if site=="mire" else "crust")
@@ -237,6 +246,8 @@ func scan() -> void:
 func _pack(item: Dictionary) -> void:
 	if remaining(item.id) <= 0:
 		notify(item.name+" depleted")
+	elif bay.pack_size(self)>=bay.BAG:
+		notify("Pack full   /   "+item.name+" left behind")
 	elif samples >= room:
 		notify("Cargo full   /   "+item.name+" left behind")
 	else:
@@ -292,8 +303,11 @@ func swap(slot: int) -> void:
 
 
 func reload_clip() -> void:
-	if loading <= 0 and magazine[weapon] < CLIPS[weapon]:
-		loading = 1.12 if weapon == 0 else 1.55
+	if reserve[weapon]<=0:
+		if message_time<=0:
+			notify("Reserve empty   /   Resupply at the jumper")
+	elif loading <= 0 and magazine[weapon] < CLIPS[weapon]:
+		loading = (1.12 if weapon == 0 else 1.55)*(.7 if bay.plans.has("cinder") else 1.)
 
 
 func evade(move: Vector2) -> void:
@@ -306,7 +320,7 @@ func evade(move: Vector2) -> void:
 
 func medkit() -> void:
 	if meds > 0 and hp < 100:
-		hp = minf(100., hp+60.)
+		hp = minf(100., hp+(90. if bay.plans.has("mire") else 60.))
 		meds -= 1
 		events.append(["heal",pos])
 
@@ -361,7 +375,7 @@ func _shoot() -> void:
 			victims.append(u)
 	events.append(["gun" if weapon == 0 else "flak",pos,pos+face*end])
 	for u in victims:
-		_damage(u,19 if weapon == 0 else 62)
+		_damage(u,(24 if weapon == 0 else 78) if bay.plans.has("barrel") else (19 if weapon == 0 else 62))
 	if magazine[weapon] <= 0:
 		reload_clip()
 
@@ -446,13 +460,15 @@ func tick(dt: float, move: Vector2, aim: Vector2, fire: bool) -> void:
 	dash = maxf(0,dash-dt)
 	hurt = maxf(0,hurt-dt)
 	if hurt <= 0:
-		shield = minf(60,shield+dt*9.)
+		shield = minf(bay.shield_cap(),shield+dt*9.)
 	if loading > 0:
 		loading = maxf(0,loading-dt)
 		if loading <= 0:
-			magazine[weapon] = CLIPS[weapon]
+			var take := mini(CLIPS[weapon]-magazine[weapon],reserve[weapon])
+			magazine[weapon] += take
+			reserve[weapon] -= take
 	message_time -= dt
-	velocity = drift*15. if dash > 0 else move.limit_length()*4.6
+	velocity = drift*15. if dash > 0 else move.limit_length()*(4.6 if bay.plans.get("rig",0)==1 else 5.2)
 	var next := _move(pos,velocity*dt)
 	traveled += next.distance_to(pos)
 	pos = next

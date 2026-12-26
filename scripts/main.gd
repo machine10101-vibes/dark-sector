@@ -186,7 +186,7 @@ func approach_planet(id: String) -> void:
 		if body == null or not body.has("radius_km"):
 			return
 		if Game.combat or sim.hail_open or sim.gather.active or sim.player.get("hurt_cd",0.) > 0:
-			sim.say("Leave combat, hails or mining before deploying your shuttle.")
+			sim.say("Leave combat, hails or mining before deploying your jumper.")
 			return
 		if not preload("res://surface/sortie.gd").in_range(sim,body):
 			sim.focus = {"kind":"planet","id":id,"name":body.name,"pos":body.pos,"radius":body.radius}

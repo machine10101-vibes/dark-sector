@@ -111,6 +111,8 @@ func _scatter(run, node: Node3D, local: Vector2, region: Dictionary) -> void:
 	for i in 139:
 		var point: Vector2 = Vector2(rng.randf()-.5,rng.randf()-.5)*run.TILE
 		var p := point+local
+		if p.distance_to(run.base+run.bay.PAD)<5.5:
+			continue
 		if run.pad and (p-run.base).abs().x < 10. and absf(p.y-run.base.y)<12.:
 			continue
 		if p.distance_to(region.pos)<2. or p.distance_to(run.base+Vector2(0,5))<1.3:
