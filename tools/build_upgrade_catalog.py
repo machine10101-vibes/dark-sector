@@ -69,6 +69,12 @@ FAUNA = {
     "vellum": {"hunter": "Shard wolf", "grazer": "Rime hare", "attack": "Pounce", "hp": 108, "speed": 3.45, "reach": 4.6, "wind": 0.83, "damage": 28.0, "area": 1.65, "cooldown": 1.65},
 }
 PRINT_SOURCES = {"ember": "Red Keel 1", "prism": "Vellum Cutter 1", "grudge": "Old Grudge", "rust": "Mother Rust"}
+LANDING_SITES = {"cinder": "Kiln Nine", "mire": "Floodworks", "vellum": "Pale Relay"}
+GOOD_ART = {}
+for _entries in list(ATLAS_WORLDS.values()) + list(ATLAS_EXTRAS.values()):
+    for _entry in _entries:
+        if _entry.get("art"):
+            GOOD_ART[_entry["id"]] = _entry["art"]
 TRAFFIC = {"cutter": ["cutter", "cutter_53"], "skiff": ["skiff", "skiff_18", "skiff_19"]}
 PLATE = {"vesper": 21.0, "anvil": 42.0, "kestrel": 34.0, "cutter": 29.0, "skiff": 24.0}
 ROUNDS = ["pivot", "broadside", "starfall", "arc", "seeker", "flak"]
@@ -220,7 +226,7 @@ def build_armor():
 
     for hull, thickness in PLATE.items():
         ship = SHIPS[hull]
-        rows.append(item("armor", f"plate_{hull}", f"{ship['class_name']} plate", "Hull plate thickness", "Base plate thickness in the four-face armor model. Faces: FRONT 1.00, STARBOARD 0.76, AFT 0.55, PORT 0.76.", "world/penetration.gd", first_image(f"ships/renders/{hull}_portrait.webp", f"ships/renders/{hull}.webp"), [
+        rows.append(item("armor", f"plate_{hull}", f"{ship['class_name']} plate", "Hull plate thickness", "Base plate thickness in the four-face armor model. Faces: FRONT 1.00, STARBOARD 0.76, AFT 0.55, PORT 0.76.", "world/penetration.gd", first_image(f"ships/renders/{hull}_plate.webp", f"ships/renders/{hull}_portrait.webp", f"ships/renders/{hull}.webp"), [
             ("Hull", hull), ("Plate mm", thickness), ("Hull HP", ship["hp"]), ("Screen", ship.get("screen", 0)),
         ], ["plate", hull]))
     rows.append(item("armor", "plate_default", "Unlisted hull plate", "Hull plate thickness", "Fallback plate thickness when a hull is not in the PLATE table.", "world/penetration.gd", None, [
@@ -384,6 +390,13 @@ def build_terrain():
         rows.append(item("terrain", f"{planet['id']}_surface", f"{planet['name']} surface map", "Surface texture", "Spherical surface texture used by the orbital globe.", "world/renders", first_image(f"world/renders/{planet['id']}_surface.webp"), [
             ("Asset", f"world/renders/{planet['id']}_surface.webp"),
         ], ["surface", planet["id"]]))
+        site = LANDING_SITES.get(planet["id"])
+        if site:
+            rows.append(item("terrain", f"site_{planet['id']}", site, "Landing site", f"Named landing site on {planet['name']}.", "surface/sortie.gd, ui/compass_catalog.gd", first_image(f"world/renders/{planet['id']}_surface.webp", f"world/renders/{planet['id']}.webp"), [
+                ("World", planet["name"]),
+                ("World id", planet["id"]),
+                ("Planet radius km", planet["radius_km"]),
+            ], ["landing", planet["id"]]))
 
     rows.append(item("terrain", "mire_moon", "Mire moon", "Moon", "Airless moon above Mire.", "data/system.json, ui/compass_catalog.gd", first_image("world/renders/moon.webp", "world/renders/moon_surface.webp"), [
         ("Parent", "Mire"), ("Moon flag", True),
@@ -438,6 +451,9 @@ def build_terrain():
 
 def build_environment():
     rows = []
+    rows.append(item("environment", SYSTEM["id"], SYSTEM["name"], "Star system", "Playable Reach. The sky render is the sector backdrop.", "data/system.json, world/renders/reach.webp", first_image("world/renders/reach.webp"), [
+        ("Id", SYSTEM["id"]), ("Seed", SYSTEM["seed"]),
+    ], ["reach"]))
     star = SYSTEM["star"]
     rows.append(item("environment", star["id"], star["name"], "Star", "Ashen Reach star.", "data/system.json", first_image("world/renders/ash_lamp.webp"), [
         ("Radius", star["radius"]), ("Color", star["color"]),
@@ -537,8 +553,10 @@ def build_environment():
         if gid in listed_goods:
             continue
         listed_goods.add(gid)
-        rows.append(item("environment", f"good_{gid}", name, "Harvest good", "Priced cargo good from harvest or planetfall.", "data/harvest.json, surface/atlas.gd", first_image(f"world/renders/{gid}.webp"), [
+        art = GOOD_ART.get(gid, "")
+        rows.append(item("environment", f"good_{gid}", name, "Harvest good", "Priced cargo good from harvest or planetfall.", "data/harvest.json, surface/atlas.gd", first_image(f"world/renders/{gid}.webp", f"world/renders/{art}.webp" if art else ""), [
             ("Price", PRICES.get(gid)),
+            ("Art", art or gid),
         ], ["good"]))
 
     for job in HARVEST["forge"]:
