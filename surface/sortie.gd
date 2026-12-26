@@ -74,7 +74,10 @@ func _init(body: Dictionary, pin := Vector2.ZERO) -> void:
 	pad = landing == Vector2.ZERO
 	var ground := atlas.point(bay.PAD)
 	landing_level = atlas.elevation(ground,Atlas.weights(atlas.field(ground)))
-	blocks.append(Rect2(-2.96,8.55,5.92,5.68))
+	blocks.append(Rect2(-3.62,8.55,7.24,5.68))
+	# Keep a walkable corridor between the two extended cabinets.
+	blocks.append(Rect2(-3.68,7.03,2.22,1.58))
+	blocks.append(Rect2(1.46,7.03,2.22,1.58))
 	_stream()
 	if not pad:
 		return
@@ -227,7 +230,7 @@ func scan() -> void:
 	if not item.is_empty() and remaining(item.id) > 0 and samples >= room:
 		notify("Cargo hold full   /   Return to the Spindle")
 		return
-	if not item.is_empty() and remaining(item.id)>0 and bay.pack_size(self)>=bay.BAG:
+	if not item.is_empty() and remaining(item.id)>0 and bay.pack_size(self)>=bay.capacity():
 		notify("Pack full   /   Store samples at the jumper")
 		return
 	nearby.done = true
@@ -246,7 +249,7 @@ func scan() -> void:
 func _pack(item: Dictionary) -> void:
 	if remaining(item.id) <= 0:
 		notify(item.name+" depleted")
-	elif bay.pack_size(self)>=bay.BAG:
+	elif bay.pack_size(self)>=bay.capacity():
 		notify("Pack full   /   "+item.name+" left behind")
 	elif samples >= room:
 		notify("Cargo full   /   "+item.name+" left behind")
@@ -296,10 +299,17 @@ func nearest() -> Vector2:
 
 
 func swap(slot: int) -> void:
+	if bay.stowed[slot]:
+		notify("Weapon stored at the jumper")
+		return
 	if slot != weapon:
 		weapon = slot
 		loading = 0.
 		cooldown = maxf(.18, cooldown)
+
+
+func reload_duration() -> float:
+	return (1.12 if weapon == 0 else 1.55)*(.7 if bay.plans.has("cinder") else 1.)
 
 
 func reload_clip() -> void:
@@ -307,14 +317,14 @@ func reload_clip() -> void:
 		if message_time<=0:
 			notify("Reserve empty   /   Resupply at the jumper")
 	elif loading <= 0 and magazine[weapon] < CLIPS[weapon]:
-		loading = (1.12 if weapon == 0 else 1.55)*(.7 if bay.plans.has("cinder") else 1.)
+		loading = reload_duration()
 
 
 func evade(move: Vector2) -> void:
 	if dash_cd <= 0:
 		drift = move.normalized() if move.length() > .1 else face
 		dash = .21
-		dash_cd = 2.7
+		dash_cd = 1.8 if bay.plans.has("vellum_2") else 2.7
 		events.append(["boost",pos])
 
 
@@ -468,7 +478,7 @@ func tick(dt: float, move: Vector2, aim: Vector2, fire: bool) -> void:
 			magazine[weapon] += take
 			reserve[weapon] -= take
 	message_time -= dt
-	velocity = drift*15. if dash > 0 else move.limit_length()*(4.6 if bay.plans.get("rig",0)==1 else 5.2)
+	velocity = drift*15. if dash > 0 else move.limit_length()*bay.speed()
 	var next := _move(pos,velocity*dt)
 	traveled += next.distance_to(pos)
 	pos = next

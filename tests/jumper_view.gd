@@ -40,9 +40,15 @@ func _run() -> void:
 	trip.command("jumper")
 	for tab in ["storage","gear","armory","forge","lab"]:
 		trip.command(tab)
+		if tab=="gear":
+			trip.command("guard")
+		if tab=="armory":
+			trip.command("rack1")
 		await capture(tab)
-	trip.command("leave")
-	trip.command("exit")
+	trip.command("return")
+	trip.deployment = .39
+	await capture("Liftoff")
+	trip.command("skip")
 	main.queue_free()
 	await process_frame
 	quit()

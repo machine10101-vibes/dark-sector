@@ -51,6 +51,7 @@ var compass: Control
 var galaxy := ThemeKit.button("Galaxy  [N]")
 var helm_readout := preload("res://ui/flight_badge.gd").new()
 var cluster
+var ribbon := preload("res://ui/route_ribbon.gd").new()
 var strip := CommandStrip.new()
 var hint: Label
 var hail_box: PanelContainer
@@ -122,6 +123,7 @@ func _ready() -> void:
 	root.add_child(touch_pad)
 	cluster = preload("res://ui/helm_cluster.gd").new()
 	cluster.command.connect(_on_cluster)
+	ribbon.console = cluster
 	root.add_child(cluster)
 	root.move_child(cluster, panel.get_index())
 	strip.ordered.connect(_order)
@@ -405,6 +407,10 @@ func _process(_delta: float) -> void:
 		industry.refresh(Game.sim, root.size)
 		if industry.visible and (industry.mode == "print" or not Game.combat):
 			banner.hide()
+	ribbon.visible = cluster.visible and not blocked and not banner.visible and not industry.visible \
+		and not Game.duel and Game.sim.player.alive and not cluster.route.is_empty() and not cluster.solution.get("has_hull",false)
+	if ribbon.visible:
+		ribbon.fit(root.size,helm_readout.get_rect().end.x+10.,combat_button.position.x-10.,strip,log_label.get_rect())
 	_refresh_hail()
 	if not Game.sim.player.alive:
 		dead_box.show()
@@ -581,6 +587,8 @@ func _build_helm() -> void:
 	helm_readout.position = Vector2(12,10)
 	helm_readout.pressed.connect(_flight_detail)
 	root.add_child(helm_readout)
+	root.add_child(ribbon)
+	ribbon.hide()
 	helm_name = ThemeKit.label("DARK SECTOR", 18, Color("74e7ff"))
 	helm_name.add_theme_font_override("font", ThemeKit.CONSOLE)
 	helm_flight = ThemeKit.label("", 15, Color("e7f7ff"))
@@ -799,6 +807,20 @@ func _close_compass() -> void:
 
 func _on_cluster(action: String, id: String) -> void:
 	match action:
+		"land","plot","cancel_course":
+			var sim = Game.sim
+			if sim==null or Game.paused or Game.combat or Game.duel or panel.visible or options_box.visible or sim.hail_open:
+				return
+			if action=="cancel_course":
+				if sim.helm.course.get("id","")==id:
+					HelmAssist.clear_course(sim,"Course cleared. The helm is yours.")
+				return
+			var body = sim.planet(id)
+			if body==null or not body.has("radius_km"):
+				return
+			# Never turn a late tap on a moving range boundary into a different action.
+			if (action=="land")==preload("res://surface/sortie.gd").in_range(sim,body):
+				get_parent().approach_planet(id)
 		"compass":
 			_open_compass()
 		"options":
@@ -1466,6 +1488,8 @@ func _claim_act(action: String) -> void:
 
 
 func reset_overlays() -> void:
+	cluster.preview = ""
+	ribbon.hide()
 	if compass != null:
 		_close_compass()
 	if touch_pad.get_parent() != root:

@@ -1,19 +1,48 @@
 extends Node3D
 const Parts := preload("res://surface/parts.gd")
 const STONES := {"cinder":["393344","603c39"],"mire":["283932","535337"],"vellum":["467393","a3c5dc"]}
+var grove := preload("res://surface/grove.gd").new()
 var tiles := {}
 var ground := {}
+var harvest := {}
+var prints := PackedVector4Array()
+var footprint := 0
+var step := 0
+var previous_base := Vector2.ZERO
 var material := ShaderMaterial.new()
 var last := Vector2i(99999,99999)
 
 
 func setup(run, palette: Array) -> void:
+	prints.resize(8)
+	prints.fill(Vector4(0,0,-100.,0))
 	material.shader = preload("res://surface/soil.gdshader")
 	material.set_shader_parameter("grain",SectorArt.vapor())
 	material.set_shader_parameter("dust",Color(palette[0]))
 	material.set_shader_parameter("mineral",Color(palette[1]))
 	material.set_shader_parameter("hot",run.site == "cinder")
 	material.set_shader_parameter("wet",run.site == "mire")
+
+
+func update(run) -> void:
+	if previous_base!=run.base:
+		var delta: Vector2 = run.base-previous_base
+		for i in prints.size():
+			prints[i] += Vector4(delta.x,delta.y,0.,0.)
+		previous_base = run.base
+	var stride := floori(run.traveled*3.6/PI)
+	if stride!=step:
+		step = stride
+		var along: Vector2 = run.velocity.normalized()
+		var p: Vector2 = run.pos+along.orthogonal()*(.147 if step%2 else -.147)
+		prints[footprint] = Vector4(p.x,p.y,run.elapsed,along.angle())
+		footprint = (footprint+1)%prints.size()
+	material.set_shader_parameter("tracks",prints)
+	material.set_shader_parameter("clock",run.elapsed)
+	material.set_shader_parameter("walker",run.pos)
+	for batch in harvest.values():
+		for sample in batch:
+			sample.mesh.visible = not sample.site.done and run.remaining(sample.site.resource.id)>0
 
 
 func sync(run) -> void:
@@ -40,12 +69,14 @@ func sync(run) -> void:
 		if not run.regions.has(key):
 			tiles[key].queue_free()
 			tiles.erase(key)
+			harvest.erase(key)
 	for key in run.regions:
 		var local := Vector2((key-run.origin)*run.TILE)
 		if not tiles.has(key):
 			var node := Node3D.new()
 			add_child(node)
 			tiles[key] = node
+			harvest[key] = []
 			_scatter(run,node,local,run.regions[key])
 		tiles[key].position = Vector3(local.x,0,local.y)
 
@@ -96,6 +127,7 @@ func _land(run, node: Node3D, local: Vector2) -> void:
 
 
 func _scatter(run, node: Node3D, local: Vector2, region: Dictionary) -> void:
+	grove.scatter(run,node,local,region)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = region.seed
 	var m := Parts.new()
@@ -107,7 +139,9 @@ func _scatter(run, node: Node3D, local: Vector2, region: Dictionary) -> void:
 			break
 	if not outcrop.is_empty():
 		var q: Vector2 = outcrop.pos-local
-		_deposit(m,Vector3(q.x,run.height(outcrop.pos),q.y),run.site)
+		var extra := Parts.new()
+		_deposit(extra,Vector3(q.x,run.height(outcrop.pos),q.y),run.site)
+		_collectible(node,region.tile,outcrop,extra)
 	for i in 139:
 		var point: Vector2 = Vector2(rng.randf()-.5,rng.randf()-.5)*run.TILE
 		var p := point+local
@@ -175,8 +209,30 @@ func _scatter(run, node: Node3D, local: Vector2, region: Dictionary) -> void:
 						m.crystal(foot,Vector3(.26,.79,.24)*size,"ff61166a",Vector3(.62,rot.y+j,0))
 	var mark: Vector2 = region.pos-local
 	var root := Vector3(mark.x,run.height(region.pos),mark.y)
-	_landmark(m,root,region.kind,run.site,region.get("resource",{}))
-	m.build(node)
+	if region.has("resource"):
+		var crop := Parts.new()
+		_landmark(crop,root,"ridge",run.site,region.resource)
+		_collectible(node,region.tile,region,crop)
+		# Leave a spent bed in place once the harvestable part is gone.
+		for j in 6:
+			var foot := root+Vector3(sin(j*2.4),0,cos(j*2.4))*.76
+			m.rock(foot,Vector3(.46,.23,.39),STONES[run.site][j%2],Vector3(.12,j,.18))
+		if region.kind=="vent":
+			_landmark(m,root,region.kind,run.site,region.resource)
+		elif region.kind=="garden":
+			for j in 10:
+				var a := j*2.4
+				var foot := root+Vector3(sin(a),0,cos(a))*1.11
+				m.leaf(foot,.34,.84,region.resource.color,Vector3(.87,a,0))
+	else:
+		_landmark(m,root,region.kind,run.site,{})
+	m.build(node).material_override = grove.material
+
+
+func _collectible(parent: Node, tile: Vector2i, site: Dictionary, parts) -> void:
+	var mesh: MeshInstance3D = parts.build(parent)
+	mesh.material_override = grove.material
+	harvest[tile].append({"site":site,"mesh":mesh})
 
 
 # Each habitat gets its own silhouette. Keep plants and outcrops in
@@ -243,11 +299,6 @@ func _landmark(m, p: Vector3, kind: String, site: String, resource: Dictionary) 
 				var q := p+Vector3(sin(i*1.047),0,cos(i*1.047))*2.55
 				m.box(q+Vector3.UP,Vector3(.77,3.37,.85),"585663",Vector3(.14,i,.16))
 				m.box(q+Vector3.UP*2.17,Vector3(.88,.15,.96),"ff562900")
-		"garden":
-			for i in 10:
-				var q := p+Vector3(sin(i*2.4),.4,cos(i*2.4))
-				m.pipe(p,q,.095,"758e70")
-				m.oval(q,Vector3(.45,.73,.43),"c1ee5d33")
 		"vent":
 			for i in 4:
 				var q := p+Vector3(.5*sin(i*1.57),0,.5*cos(i*1.57))

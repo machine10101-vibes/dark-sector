@@ -2,14 +2,27 @@ shader_type spatial;
 #include "res://world/relief.gdshaderinc"
 
 uniform sampler2D grain : repeat_enable, filter_linear_mipmap;
+uniform bool wild = false;
+uniform bool organic = false;
+uniform bool protect_view = false;
+uniform vec3 pilot;
+varying vec3 world_position;
 varying vec3 local;
 void vertex() {
+	world_position = (MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
 	local = VERTEX;
 	if (UV2.x > 1.5 && UV2.x < 2.5) {
-		VERTEX.xz += vec2(.039,.022)*sin(TIME*1.64+VERTEX.x*.79+VERTEX.z)*UV.y*UV.y;
+		VERTEX.xz += vec2(.039,.022)*sin(TIME*1.64+dot(world_position.xz,vec2(.785398,.981748)))*UV.y*UV.y;
 	}
 }
 void fragment() {
+	if (wild && protect_view) {
+		// Cut a narrow sightline through foreground foliage only.
+		vec3 axis = pilot-CAMERA_POSITION_WORLD;
+		vec3 offset = world_position-CAMERA_POSITION_WORLD;
+		float t = dot(offset,axis)/max(dot(axis,axis),.01);
+		if (t<1. && length(offset-axis*t)<.7+.42*t) discard;
+	}
 	vec2 p = local.xz + local.y * vec2(.44,.93);
 	float dirt = texture(grain,p*.34).r;
 	float chip = texture(grain,p*3.4).r;
@@ -19,7 +32,13 @@ void fragment() {
 	ALBEDO = COLOR.rgb*(.52+.62*dirt+.25*chip);
 	EMISSION = COLOR.rgb * (1.-COLOR.a) * 2.1;
 	ROUGHNESS = .74;
-	if (UV2.x < .5) {
+	if (organic && UV2.x < .5) {
+		float fiber = texture(grain,vec2(UV.x*3.,.41*local.y+.15*dirt)).r;
+		float furrow = abs(fiber-.42);
+		ALBEDO *= .39+.68*fiber+.69*smoothstep(.02,.17,furrow);
+		height = .038*furrow+.009*chip;
+		ROUGHNESS = .86;
+	} else if (UV2.x < .5) {
 		ALBEDO = mix(ALBEDO,vec3(.47),wear*.65);
 		ROUGHNESS = clamp(.23+.58*dirt+.16*chip-wear*.3,.22,.88);
 		METALLIC = .32;

@@ -257,24 +257,89 @@ spherical coordinates. Nearby ground streams in as the pilot moves.
 | Mire | Peat marsh · Mire peat, Flooded delta · Blue resin, Spore forest · Lamp lichen, Reed terraces · Glasswheat |
 | Vellum | Rime shelf · Vellum rime, Brine fissures · Cryosalt, Frost meadows · Rime reed, Polar spires · Aurora quartz |
 
+### Flight and surface instruments
+
+On the flight console, the orange radar pointer shows the bearing to a
+selected planet or active planetary course. With no target selected, the
+console suggests the nearest landable planet. Distance is measured from
+the surface. Choose **Plot course** to start autopilot, **Cancel course**
+to take the helm or **Landing map** to choose a landing site when in range.
+Before setting a course, use the arrows on the planet panel to compare
+destinations. Tap **Preview** to return to the current selection. The amber
+pointer around the globe shows the turn relative to the bow. The estimate
+uses current closing speed and ends at jumper range. It will change as you
+turn or accelerate. Alerts and industry controls take priority over this panel.
+
+The ship preview opens flight details. Empty module slots open the outfitter.
+Use the page counter in the hold for more than eight cargo stacks.
+
+On the ground, the heading strip shows the camera bearing. The small
+arrow points toward the suggested signal or your pin. Tap the heading
+strip to face it. Tap the radar or press **M** to pause and open the field
+scanner. Select a diamond or a row to track a site. The list can include
+sites beyond the 64 m scope. **Clear pin** restores automatic guidance.
+Collecting a tracked deposit advances the guide. A full pack directs the
+automatic guide back to the jumper.
+
+Tap the location panel for cargo or the suit panel for your loadout.
+Each cargo row shows a habitat or source. Tap a distance to follow a
+nearby deposit or hunter. The guide tracks a moving creature and switches
+to another matching source after collection when one is nearby. **No signal**
+means no source is currently loaded nearby. **Empty** means the planetary
+stock is exhausted. Tap **Stop** under the heading to end tracking. Choosing
+a different pin on the scanner also replaces this route.
+
+Selecting the active weapon reloads it. A red arc points toward an
+attacking creature, and the countdown shows its remaining windup.
+
+### Exploring the landscape
+
+The default third-person camera looks across the horizon. Pull back with
+the wheel or tap **Z** for an overhead view during a fight. The lens rises
+over steep ground and nearby vegetation clears the line of sight to the pilot.
+
+- **Cinder** has banded basalt, glass dune crests, sulfur chimneys and
+  patches of ember rosettes.
+- **Mire** has raised marsh roots, trees with hanging blue pods, glowing
+  mushroom canopies and banks of glasswheat.
+- **Vellum** has tilted ice shelves, brine channels, frost reed beds and
+  violet spires under auroras.
+
+Boot prints fade on land. In shallow water, each step sends out ripples.
+Follow the gold and green markers to harvestable deposits. Collecting a
+sample removes its growth or crystals and leaves a spent bed. Leaving the
+area and returning during the same outing does not refill it.
+
 ### Jumper service bay
 
 The jumper leaves its cradle, lands at your pin, spreads its engines and lowers
-its ramp. Press **J** or tap **Open jumper** within 3.6 metres of the ramp.
+its ramp. As the two service cabinets slide out, their covers rise and the
+pilot walks down the ramp. Press **J** or tap **Open jumper** within 3.6
+metres of the ramp. Tap a tab or use **1–5** to focus on a station.
 Away from the ramp the same control turns the camera toward the cyan radar
 diamond. Walk forward to return. Surface combat pauses inside the bay.
 
 | Station | Functions |
 | --- | --- |
-| Storage | Select a local material, store or take one, or store the entire eight-slot field pack. Pack and locker share the available cargo capacity. Hold shows previously banked local stock. |
+| Storage | Select a local material, store or take one, or store the entire field pack. Pack and locker share the available cargo capacity. Hold shows previously banked local stock. |
 | Gear | Choose the faster Scout suit or 25 extra shield with Heavy. Treat wounds, recharge shields and refill from the four stored medkits. |
-| Armory | Equip either weapon. Resupply transfers ammunition from the finite locker to both magazines and reserves. |
+| Armory | Equip a weapon or store it with its ammunition. Carrying just one weapon adds 0.4 m/s. Transfer one clip of the active weapon or resupply all carried weapons from the finite locker. |
 | Forge | Select a local material and use one unit to fabricate ammunition, three kits or a permanent barrel upgrade. |
 | R&D | Spend one local material to unlock faster reloads on Cinder, stronger medkits on Mire or 20 extra shield on Vellum. Each unlock works on every planet. |
 
+After the first project, develop a second upgrade using one local outcrop
+sample and one predator drop. Bring both ingredients to the jumper.
+
+| Planet | Second project | Effect |
+| --- | --- | --- |
+| Cinder | Ammo harness | Carry 180 carbine and 48 scattergun rounds in reserve |
+| Mire | Field panniers | Increase field pack capacity from 8 to 12 |
+| Vellum | Dash regulator | Shorten dash cooldown from 2.7 to 1.8 seconds |
+
 Crafting uses the selected material from the locker, field pack or ship hold,
 in that order. Stored samples and carried samples go into ship cargo on
-**Return to orbit**. Suit choice, barrel upgrades, research and their costs
+**Return to orbit**. The jumper seals its cabinets and lifts off. Press
+**Enter** to skip the flight. Suit choice, barrel upgrades, research and their costs
 are committed at that point. Ammo and medical supplies reset on each launch.
 Abort, rescue and practice leave campaign inventory and upgrades unchanged.
 
@@ -297,6 +362,13 @@ These supplies are separate from the four biome deposits. As with other
 samples, return to orbit to keep them. New stock is initialized on first
 load of an older campaign. Existing stock is preserved.
 
+On a phone, choose **Planetfall** for practice. Tap a habitat or drag the
+marker across the landing chart. Tap **Launch jumper**, then **Skip** to
+go straight to the surface. Rotate between portrait and landscape without
+leaving the expedition. Lift and place your thumbs again after a rotation.
+The left thumb moves your pilot while your right thumb controls the view.
+Tap the upper-left jumper button at the ramp to use the five stations.
+
 The pilot can travel in any direction. Follow gold pips on the local radar
 for mineral ridges, vents, gardens and survey relays. Red marks warn of
 guarded ruins. Combat is optional. No wave, countdown, score or kill
@@ -306,9 +378,11 @@ threshold gates travel or extraction.
 | --- | --- | --- |
 | Walk and look | WASD, drag with right mouse or use arrow keys | Drag left half to move, right half to look |
 | Survey or collect within 3 m | E | Tap Gather or Scan |
-| Camera distance | Wheel or Z | Tap Z |
-| Fire | Left mouse to aim or hold Space for assisted aim | Hold crosshair |
-| Switch guns | 1 or 2, R to reload | Tap weapon, automatic reload |
+| Local scanner | M | Tap radar |
+| Face the tracked signal | Click heading strip | Tap heading strip |
+| Camera distance | Wheel or Z | Tap the lens or pinch with two fingers on the right |
+| Fire | Left mouse to aim or hold Space for assisted aim | Hold Fire for assisted aim. Drag while holding to turn. |
+| Switch guns | 1 or 2, R to reload | Tap other weapon to swap, active weapon to reload |
 | Dash, grenade, medkit | Shift, G, Q | Chevron, cluster, cross |
 | Field log and extraction | Escape or Tab | Pause icon |
 
@@ -336,3 +410,13 @@ This version is solo. Each pin generates a local region. Adjacent pins
 do not share a continuous spherical mesh. There is no planet-wide
 multiplayer replication or mid-walk save. Relaunching starts at the
 landing point. Test with `godot --headless --script tests/planetfall.gd`.
+Run `godot --headless --script tests/mobile_planetfall.gd` for multi-touch
+movement, zoom, rotation, gathering, jumper tabs and return to the title.
+Run `godot --headless --script tests/jumper.gd` for deployment, equipment,
+ammunition transfers, research and campaign settlement.
+Run `godot --headless --script tests/hud_navigation.gd` to exercise scanner
+controls, persistent bearings, material tracking, weapon controls and flight previews.
+Run `godot --headless --script tests/field_environment.gd` to test canopy
+placement, tracks, harvest state and tile unloading. To capture the 12
+habitats, set `SHOT` to an absolute output prefix and run
+`godot --fixed-fps 60 --resolution 1920x1080 -s tests/landscapes.gd`.
