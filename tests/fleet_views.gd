@@ -40,8 +40,8 @@ func _tap(control: Control) -> void:
 		Input.parse_input_event(mouse)
 		await _settle()
 
-func _touch(control: Control) -> void:
-	var pos := root.get_screen_transform() * control.get_global_rect().get_center()
+func _touch(control: Control, point := Vector2.INF) -> void:
+	var pos := root.get_screen_transform() * (control.get_global_rect().get_center() if point == Vector2.INF else point)
 	for pressed in [true, false]:
 		var touch := InputEventScreenTouch.new()
 		touch.index = 0
@@ -169,6 +169,66 @@ func _check_flight(view, sim) -> void:
 	_check(picked_ore, "No visible ore could be picked after orbiting")
 
 
+func _commission(menu) -> void:
+	var online = root.get_node("Online")
+	var picker = menu.select_box
+	var initial_size := root.size
+	online.token = "test-token"
+	online.busy = true
+	var final := 0
+	for size in [Vector2i(360,714), Vector2i(412,915), Vector2i(844,390), Vector2i(1280,720)]:
+		root.size = size
+		ScreenKit.pinned = "touch" if size.x < 900 else "desk"
+		menu._show_ships()
+		online._queue.clear()
+		menu._fill_ships(true, {"motherships":[]})
+		await _settle()
+		await _tap(menu.commission)
+		_check(picker.is_visible_in_tree(), "Cannot open commission screen at %s" % size)
+		for action in picker.buttons + [picker.confirm, picker.back]:
+			_check(root.get_visible_rect().encloses(action.get_global_rect()), "Clipped %s at %s" % [action.text, size])
+		for i in [1,2,0,2,final]:
+			var button: Button = picker.buttons[i]
+			var id: String = menu.Yard.HULLS[i]
+			var hull: Dictionary = root.get_node("Game").defs.ships[id]
+			var pos: Vector3 = menu.stage.hulls[id].root.global_position
+			var point: Vector2 = menu.stage.camera.unproject_position(pos) / menu.stage_view.get_visible_rect().size * picker.size
+			_check(button.get_global_rect().has_point(point), "Misaligned model for %s at %s" % [id,size])
+			if size.x >= 900:
+				await _tap(button)
+			else:
+				await _touch(button,point)
+			_check(button.button_pressed and picker.selected == id, "Could not select %s at %s" % [id,size])
+			_check(picker.art == Silhouette.portrait(id) and picker.confirm.text == "Commission " + hull.callsign, "Wrong preview for " + id)
+			_check(picker.stats.yaw_deg == Fit.stats(root.get_node("Game").defs, {"class_id":id,"modules":[]}).yaw_deg,"Wrong stats for " + id)
+			_check(online._queue.is_empty(), "Preview must never create a ship")
+		var chosen: String = menu.Yard.HULLS[final]
+		await _touch(picker.confirm)
+		await _touch(picker.confirm)
+		_check(picker.pending and online._queue.size() == 1, "Commission exactly once at %s" % size)
+		if not online._queue.is_empty():
+			var job: Dictionary = online._queue.pop_front()
+			_check(job.method == "POST" and job.path == "/api/motherships" and job.body.class_id == chosen, "Wrong class sent")
+		if final == 1:
+			menu._on_online("/api/motherships",false,{"error":"Try again"})
+			_check(not picker.pending and picker.selected == chosen and not picker.confirm.disabled, "Keep selection for retry")
+			await _touch(picker.confirm)
+			online._queue.clear()
+		var built := {"id":"built","class_id":chosen}
+		menu._on_online("/api/motherships",true,{"mothership":built})
+		_check(menu.ships_box.visible and online._queue.size() == 1 and online._queue[0].method == "GET","Refresh after commission")
+		online._queue.clear()
+		menu._on_online("/api/motherships",true,{"motherships":[{"id":"old","class_id":"vesper"},built]})
+		await _settle()
+		_check(menu.selected_id == "built" and menu.selected_class == chosen, "Select newly commissioned ship")
+		final = (final+1)%3
+	online.busy = false
+	online.token = ""
+	root.size = initial_size
+	ScreenKit.pinned = ""
+	await _settle()
+
+
 func _run() -> void:
 	# Some headless drivers start with a 64px window, triggering phone scaling.
 	if DisplayServer.get_name() == "headless" and root.size.x < 128:
@@ -177,7 +237,6 @@ func _run() -> void:
 	root.add_child(main)
 	await _settle()
 	var menu = main.menu
-	var online = root.get_node("Online")
 	var defs: Dictionary = root.get_node("Game").defs
 	for id in ["vesper", "anvil", "kestrel"]:
 		menu.preview.get_child(2).pressed.emit()
@@ -222,30 +281,7 @@ func _run() -> void:
 	register.closed.emit()
 	_check(menu.root_box.visible and not register.visible, "Back must return to the menu")
 	_check(_has_button(menu.root_box, "Reach chart") and menu.chart != null, "Reach chart is on the menu")
-	menu._show_select()
-	await _settle()
-	_check(root.get_visible_rect().encloses(menu.select_box.get_global_rect()), "Keel selector clipped")
-	if menu.select_row.columns == 3:
-		_check(menu.select_scroll.size.y >= menu.select_row.size.y, "Commissioning actions clipped")
-	# Exercise the actual mobile commission button path, including its touch hit
-	# target and the request that follows the press.
-	ScreenKit.pinned = "touch"
-	root.size = Vector2i(412, 915)
-	menu._fit()
-	menu.creating_ship = true
-	online.token = "test-token"
-	online.busy = true
-	var commission_card := menu.select_row.get_child(0) as PanelContainer
-	var commission_button := commission_card.find_children("*", "Button", true, false)[0] as Button
-	# Signal dispatch is the same action used by keyboard and browser mouse
-	# emulation, so keep the test independent from headless window transforms.
-	menu._show_select()
-	menu.creating_ship = true
-	menu._choose("vesper")
-	_check(menu.ships_box.visible and not online._queue.is_empty(), "Commission action must return to the ship list")
-	online._queue.clear()
-	online.busy = false
-	online.token = ""
+	await _commission(menu)
 	menu.start_game.emit("kestrel")
 	var game = root.get_node("Game")
 	game.paused = true

@@ -13,6 +13,7 @@ var clock := 0.0
 var mode := "title"
 var shown := "kestrel"
 var featured := "kestrel"
+var berths := Rect2(0.,.14,1.,.40)
 var hub: Node3D
 var finish := preload("res://world/ship_finish.gd").new()
 var rings: Array = []
@@ -87,9 +88,9 @@ func set_mode(next: String) -> void:
 		for id in HULLS:
 			_refit(hulls[id], _signature(id))
 	elif mode == "select":
-		var seats := {"vesper": -14.4, "anvil": 0.0, "kestrel": 14.4}
-		for id in HULLS:
-			_seat(id, Vector3(seats[id], 11.6, 0.0), 11.5, true)
+		for i in HULLS.size():
+			var id: String = HULLS[i]
+			_seat(id, Vector3((i-1)*15., 11.6, 0.0), 13., true)
 			_refit(hulls[id], _signature(id))
 		hub.position = Vector3(0, 36, -120)
 		hub.scale = Vector3.ONE * 0.42
@@ -207,17 +208,15 @@ func _frame() -> void:
 		camera.position = Vector3(sin(clock * 0.07) * 0.6, 2.4, 40.0)
 		camera.look_at(Vector3(0.0, -2.0, -4.0))
 	elif mode == "select":
-		var view := get_viewport().get_visible_rect().size
-		if view.y > view.x:
-			camera.keep_aspect = Camera3D.KEEP_WIDTH
-			camera.fov = 55
-			camera.position = Vector3(drift * 0.3, 15.2, 42.0)
-			camera.look_at(Vector3(0, 11.6 - 7.0 / view.aspect(), 0.0))
-		else:
-			camera.keep_aspect = Camera3D.KEEP_WIDTH
-			camera.fov = 60
-			camera.position = Vector3(drift * 0.4, 14.8, 40.0)
-			camera.look_at(Vector3(0, 6.5, 0.0))
+		# Keep each animated model centered inside its tappable berth.
+		var aspect := get_viewport().get_visible_rect().size.aspect()
+		var center := berths.get_center()
+		var width := 45./berths.size.x
+		camera.keep_aspect = Camera3D.KEEP_WIDTH
+		camera.fov = 36.
+		var distance := width / (2.*tan(deg_to_rad(camera.fov*.5)))
+		camera.rotation = Vector3.ZERO
+		camera.position = Vector3((.5-center.x)*width,11.6+(center.y-.5)*width/aspect,distance)
 	else:
 		camera.fov = 34
 		camera.position = Vector3(-11.0 + drift * 0.25, 4.8, 16.0)
