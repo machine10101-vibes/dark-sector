@@ -5,7 +5,10 @@ from __future__ import annotations
 
 import base64
 import json
+from io import BytesIO
 from pathlib import Path
+
+from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "catalog" / "upgrade-catalog.html"
@@ -99,6 +102,9 @@ WEAPON_MODULES = {"ember_relic", "gun_sponson", "coil_cannon", "shard_lance"}
 
 
 IMAGE_BANK: dict[str, str] = {}
+THUMB_MAX = 160
+THUMB_QUALITY = 55
+MAX_HTML_CHARS = 1_000_000
 
 
 def data_uri(rel: str) -> str | None:
@@ -114,11 +120,25 @@ def data_uri(rel: str) -> str | None:
     return f"data:{mime};base64,{base64.b64encode(path.read_bytes()).decode('ascii')}"
 
 
+def thumb_uri(rel: str) -> str | None:
+    path = ROOT / rel
+    if not path.is_file():
+        return None
+    with Image.open(path) as im:
+        im = im.convert("RGBA")
+        im.thumbnail((THUMB_MAX, THUMB_MAX), Image.Resampling.LANCZOS)
+        buf = BytesIO()
+        im.save(buf, format="WEBP", quality=THUMB_QUALITY, method=6)
+    return "data:image/webp;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+
+
 def first_image(*candidates: str) -> str | None:
     for rel in candidates:
         if not rel:
             continue
-        uri = data_uri(rel)
+        if rel in IMAGE_BANK:
+            return rel
+        uri = thumb_uri(rel)
         if uri:
             IMAGE_BANK[rel] = uri
             return rel
@@ -732,6 +752,8 @@ const TABS = [
   ["upgrade", "Ship upgrade"]
 ];
 let tab = "armor";
+const initialTab = location.hash.replace("#", "");
+if (TABS.some(([id]) => id === initialTab)) tab = initialTab;
 const tabsEl = document.getElementById("tabs");
 const grid = document.getElementById("grid");
 const meta = document.getElementById("meta");
@@ -772,11 +794,14 @@ function render() {
         <div class="source">${item.source}</div>
       </div>
     </article>`).join("");
+  document.documentElement.dataset.catalogCounts = JSON.stringify(c);
+  document.documentElement.dataset.shown = String(rows.length);
 }
 tabsEl.addEventListener("click", (e) => {
   const btn = e.target.closest("[data-tab]");
   if (!btn) return;
   tab = btn.dataset.tab;
+  history.replaceState(null, "", "#" + tab);
   renderTabs();
   render();
 });
@@ -810,9 +835,16 @@ def main() -> None:
     counts = {}
     for row in catalog:
         counts[row["tab"]] = counts.get(row["tab"], 0) + 1
+    env_ids = [row["id"] for row in catalog if row["tab"] == "environment"]
+    if len(env_ids) != len(set(env_ids)):
+        raise SystemExit("environment tab has duplicate ids")
+    chars = len(html)
+    if chars >= MAX_HTML_CHARS:
+        raise SystemExit(f"catalog HTML is {chars} characters; must stay under {MAX_HTML_CHARS}")
     print(f"wrote {OUT}")
     print(json.dumps(counts, indent=2))
     print("total", len(catalog))
+    print("chars", chars)
     print("bytes", OUT.stat().st_size)
 
 
