@@ -14,6 +14,9 @@ uniform bool wet;
 uniform bool volcanic;
 uniform bool airless;
 uniform float weather = 0.;
+// Only set on the isolated compass model. Flight keeps its normal weather.
+uniform float survey_detail = 0.;
+uniform float survey_radius = 0.;
 varying vec3 land;
 varying vec3 up;
 
@@ -172,6 +175,27 @@ void fragment() {
 		color = mix(color,air*.54,twilight*.18*pow(rim,1.45));
 		color += air * (.015 + .985 * twilight) * (.41 * pow(rim, 2.8) + .67 * pow(rim, 14.));
 		color += vec3(.85,.36,.12) * exp(-abs(sun) * 15.) * pow(rim, 4.) * .43;
+	}
+	if (survey_detail > 0.) {
+		// Direction-space rock fields continue through the poles and across
+		// longitude 180. Mipmaps remove frequencies too small for this zoom.
+		vec3 metres = local*survey_radius;
+		float ranges = field(metres/154000.0,w);
+		float valleys = field(metres/18400.0 + .22*ranges,w);
+		float stone = field(metres/2100.0 + .16*valleys,w);
+		float ridge_line = abs(ranges-.49 + .23*(valleys-.5));
+		float strata = .63*ranges+.26*valleys+.11*stone;
+		vec3 rock_normal = relief_normal(VERTEX,NORMAL,14000.0/survey_radius*(strata-ridge_line));
+		float light = max(0.,dot(rock_normal,mat3(VIEW_MATRIX)*sunlight));
+		vec3 bed = ground*(.42+.99*strata)*(.43+light);
+		if (volcanic) {
+			bed += glow*exp(-ridge_line*112.)*smoothstep(.27,.68,valleys);
+		} else if (wet) {
+			bed = mix(bed,vec3(.012,.11,.14)*(.36+stone),smoothstep(.55,.78,valleys));
+		} else {
+			bed += vec3(.013,.19,.27)*exp(-ridge_line*95.);
+		}
+		color = mix(color,bed+emission*.3,survey_detail);
 	}
 	ALBEDO = vec3(.003,.006,.013) + color;
 }

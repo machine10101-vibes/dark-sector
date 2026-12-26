@@ -170,7 +170,7 @@ func show_menu() -> void:
 var expedition: CanvasLayer
 
 
-func approach_planet(id: String) -> void:
+func approach_planet(id: String, pin := Vector2.ZERO) -> void:
 	if is_instance_valid(expedition):
 		return
 	var sim := Game.sim
@@ -206,6 +206,7 @@ func approach_planet(id: String) -> void:
 	add_child(expedition)
 	expedition.finished.connect(_leave_surface)
 	expedition.open(id,tones)
+	expedition.pin = pin
 
 
 func _leave_surface() -> void:

@@ -775,9 +775,9 @@ func _open_compass() -> void:
 	compass = preload("res://ui/universe_compass.gd").new()
 	add_child(compass)
 	compass.dismissed.connect(_close_compass)
-	compass.approach.connect(func(id: String):
+	compass.approach.connect(func(id: String, pin: Vector2):
 		_close_compass()
-		get_parent().approach_planet(id)
+		get_parent().approach_planet(id,pin)
 	)
 	compass.navigate.connect(_compass_course)
 	compass.open(Game.sim, sector.stage)

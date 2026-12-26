@@ -1,7 +1,7 @@
 extends Control
 
 signal dismissed
-signal approach(id: String)
+signal approach(id: String, pin: Vector2)
 signal navigate(mark: Dictionary)
 const Catalog := preload("res://ui/compass_catalog.gd")
 const PAGE_SIZE := 32
@@ -129,6 +129,9 @@ func _tool(title: String, action: Callable) -> void:
 
 
 func _toggle_pan() -> void:
+	if chart.inspecting():
+		chart.planet.toggle_distance()
+		return
 	chart.pan_mode = not chart.pan_mode
 	tools[2].text = "Rotate" if chart.pan_mode else "Pan"
 	chart.mouse_default_cursor_shape = CURSOR_DRAG if chart.pan_mode else CURSOR_CROSS
@@ -188,6 +191,15 @@ func _place(button: Button, at: Vector2, box: Vector2, pixels := 17) -> void:
 	button.size = box
 
 
+func _process(_delta: float) -> void:
+	var caption := "Rotate" if chart.pan_mode else "Pan"
+	if chart.inspecting():
+		caption = "Globe" if chart.planet.span <= chart.PlanetView.NEAR else "Terrain"
+	if tools.size()>2 and tools[2].text != caption:
+		tools[2].text = caption
+		queue_redraw()
+
+
 func _draw() -> void:
 	if catalog == null:
 		return
@@ -196,7 +208,9 @@ func _draw() -> void:
 	draw_rect(Rect2(0, bottom, chart.size.x, chart.position.y), Color("04101dfb"))
 	if chart.size.x > 768. * unit:
 		var hint := "Drag to orbit   /   Right-drag to pan   /   Wheel to zoom"
-		if touch:
+		if chart.inspecting():
+			hint = "Drag to explore   /   Tap to center   /   Pinch or scroll to zoom"
+		elif touch:
 			hint = "Pinch to zoom   /   Two fingers to pan"
 		elif chart.pan_mode:
 			hint = "Drag to pan   /   Wheel to zoom"
@@ -357,6 +371,10 @@ func _preview(mark: Dictionary) -> void:
 	_populate()
 
 
+func _approach(id: String) -> void:
+	approach.emit(id,chart.planet.pin())
+
+
 func _detail(entry: Dictionary) -> void:
 	var nav := HBoxContainer.new()
 	rows.add_child(nav)
@@ -374,7 +392,7 @@ func _detail(entry: Dictionary) -> void:
 		preview.disabled = entry.distance < 1.
 		if entry.kind == "planet" and entry.source.has("radius_km") and entry.source.id in Catalog.Sortie.SITES:
 			var near := Catalog.Sortie.in_range(catalog.sim, entry.source)
-			action = _button(controls, "Landing map" if near else "Set course", approach.emit.bind(entry.source.id), 1.4)
+			action = _button(controls, "Landing map" if near else "Set course", _approach.bind(entry.source.id), 1.4)
 		else:
 			action = _button(controls, "Set course", navigate.emit.bind(mark), 1.4)
 		action.add_theme_color_override("font_color", Catalog.JADE)
@@ -387,6 +405,8 @@ func _detail(entry: Dictionary) -> void:
 			var note := "First turn around a body" if chart.route.size() > 2 else "Direct approach"
 			_text("PREVIEW    /    %03d°    /    %s" % [bearing, note], 16, Catalog.GOLD)
 	if entry.kind == "planet":
+		if chart.inspecting():
+			_text("Drag to rotate. Tap a spot, then choose Terrain or zoom in.",16,Catalog.CYAN)
 		var known := catalog.survey_count(entry)
 		var total: int = entry.source.layers.size()
 		_text("SURVEY    %d / %d" % [known, total], 15, Catalog.CYAN)
