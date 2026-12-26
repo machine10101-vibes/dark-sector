@@ -571,6 +571,8 @@ const types = {
   ".wasm": "application/wasm",
   ".pck": "application/octet-stream",
   ".png": "image/png",
+  ".webp": "image/webp",
+  ".ttf": "font/ttf",
   ".json": "application/json; charset=utf-8",
   ".svg": "image/svg+xml",
 };

@@ -22,6 +22,9 @@ func _ready() -> void:
 	menu.enter_world.connect(_on_enter_world)
 	menu.quit_game.connect(_on_quit)
 	menu.chart_changed.connect(_on_chart)
+	if OS.has_feature("web"):
+		await RenderingServer.frame_post_draw
+		JavaScriptBridge.eval("window.dispatchEvent(new Event('sector-ready'))", true)
 
 
 func _process(delta: float) -> void:
