@@ -152,7 +152,7 @@ func _move() -> Vector2:
 func _process(delta: float) -> void:
 	if body.is_empty():
 		return
-	var shrink := 2 if touch and maxf(overlay.size.x,overlay.size.y) > 1550. else 1
+	var shrink := 2 if touch and overlay.size.x * overlay.size.y > 2800000. else 1
 	if host.stretch_shrink != shrink:
 		host.stretch_shrink = shrink
 	overlay.queue_redraw()

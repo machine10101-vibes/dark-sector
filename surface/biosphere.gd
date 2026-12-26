@@ -69,6 +69,12 @@ func _land(run, node: Node3D, local: Vector2) -> void:
 		var x := i%(n+1)
 		var dx := verts[i - int(x>0)].y - verts[i+int(x<n)].y
 		var dz := verts[i-n-1 if i>n else i].y - verts[i+n+1 if i<n*(n+1) else i].y
+		# Match central differences on both sides of streaming seams.
+		var pos := local+Vector2(verts[i].x,verts[i].z)
+		if x == 0 or x == n:
+			dx = run.height(pos-Vector2.RIGHT)-run.height(pos+Vector2.RIGHT)
+		if i <= n or i >= n*(n+1):
+			dz = run.height(pos-Vector2.DOWN)-run.height(pos+Vector2.DOWN)
 		normals.append(Vector3(dx,2.,dz).normalized())
 	var surface := ArrayMesh.new()
 	var arrays := []
@@ -100,28 +106,46 @@ func _scatter(run, node: Node3D, local: Vector2, region: Dictionary) -> void:
 			size *= 2.45
 		var rot := Vector3(rng.randf_range(-.4,.4),rng.randf()*TAU,rng.randf_range(-.46,.46))
 		m.rock(at,Vector3(1.45,.93,1.)*size,STONES[run.site][i%2],rot)
+		# Reeds and low ground cover gather at the foot of larger stones.
+		if run.site == "mire" and size > .41:
+			for k in 3:
+				var angle := rot.y+2.09*k
+				var clump := at+Vector3(sin(angle),0,cos(angle))*.52*size
+				for j in 4:
+					var tilt := Vector3(.26+.23*j,angle+j*2.39,.24)
+					var length := size*(.62+.18*sin(point.x+j))
+					m.reed(clump,length,tilt)
 		if i%4 != 0:
 			continue
 		match run.site:
 			"mire":
-				for j in 8:
+				# Botanical variation must not advance the region scatter RNG.
+				var phase := point.x*2.3+point.y
+				var tall := sin(phase) > .28
+				var length := size*(2.26 if tall else 1.46)
+				for j in 10:
 					rot.y += 2.4
-					rot.x = .57+.1*j
-					var stem := Vector3(.0,.64*size,0)
-					m.oval(at+Basis.from_euler(rot)*stem,Vector3(.32,1.48,.068)*size,"728231" if j%2 else "25846a",rot)
-				m.pipe(at,at+Vector3.UP*size*1.37,.07,"829849")
-				m.oval(at+Vector3.UP*size*1.37,Vector3(.25,.4,.25),"ffb14a33")
+					rot.x = .04+.101*j+.15*sin(j+phase)
+					var blade := length*(.79+.26*sin(j*7.2+phase))
+					var ink: String = ["34734a","779737","236553","a4a948"][(j+i/4)%4]
+					m.leaf(at,blade*(.16 if tall else .27),blade,ink,rot)
+				if cos(phase) > .44:
+					var bud := at+Vector3.UP*length*1.08
+					m.pipe(at,bud,size*.045,"829849")
+					for j in 5:
+						m.leaf(bud,size*.19,size*.41,"fa803995" if j%2 else "ffd98579",Vector3(.66,j*1.257,0))
 			"vellum":
 				for j in 5:
 					rot.y += 1.7
 					rot.x += .16
-					m.box(at+Vector3.UP*size*.34,Vector3(.23,1.3+.54*sin(j*1.65),.23)*size,"79bcda" if j%2 else "c5eaff",rot)
+					m.crystal(at,Vector3(.37,1.36+.54*sin(j*1.65),.34)*size,"69bada" if j%2 else "c5eaff",rot)
 			"cinder":
 				for j in 4:
 					var tip := at+Vector3(.24*j,rng.randf_range(.34,1.4),.19*j)*size
-					m.pipe(at+Vector3(.24*j,-.12,.19*j)*size,tip,size*.42,STONES.cinder[j%2])
+					var foot := at+Vector3(.24*j,-.12,.19*j)*size
+					m.crystal(foot,Vector3(size*.59,tip.y-foot.y,size*.55),STONES.cinder[j%2],rot)
 					if j%2 == 0:
-						m.pipe(tip,tip+Vector3.UP*.034,size*.36,"ff611654")
+						m.crystal(foot,Vector3(.26,.79,.24)*size,"ff61166a",Vector3(.62,rot.y+j,0))
 	var mark: Vector2 = region.pos-local
 	var root := Vector3(mark.x,run.height(region.pos),mark.y)
 	_landmark(m,root,region.kind,run.site)
@@ -154,4 +178,4 @@ func _landmark(m, p: Vector3, kind: String, site: String) -> void:
 			var color: String = {"cinder":"ff92469e","mire":"92f15c99","vellum":"77f6ff99"}[site]
 			for i in 9:
 				m.oval(p+Vector3(.58*sin(i),0,.63*cos(i)),Vector3(.8,.66,.64),STONES[site][i%2])
-				m.box(p+Vector3(.38*sin(i),.52,.35*cos(i)),Vector3(.18,.72+.51*absf(sin(i)),.19),color,Vector3(.54*sin(i),i,.69*cos(i)))
+				m.crystal(p+Vector3(.38*sin(i),-.05,.35*cos(i)),Vector3(.35,1.02+.67*absf(sin(i)),.34),color,Vector3(.54*sin(i),i,.69*cos(i)))

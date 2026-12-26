@@ -68,15 +68,11 @@ func _batch() -> void:
 	# Repeated deck ribs, warning stripes and gantry details share one draw per finish.
 	for key in batches:
 		var mesh := BoxMesh.new()
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = key[0]
-		mat.metallic = .46
-		mat.roughness = .84
-		mat.metallic_specular = .17
-		if key[1]:
-			mat.emission_enabled = true
-			mat.emission = key[0]
-			mat.emission_energy_multiplier = 1.25
+		var mat := ShaderMaterial.new()
+		mat.shader = preload("res://ui/gantry.gdshader")
+		mat.set_shader_parameter("enamel",key[0])
+		mat.set_shader_parameter("lamp",key[1])
+		mat.set_shader_parameter("grain",SectorArt.vapor())
 		mesh.material = mat
 		var multi := MultiMesh.new()
 		multi.transform_format = MultiMesh.TRANSFORM_3D
@@ -135,6 +131,9 @@ func _platform() -> void:
 			var offset: Vector3 = Vector3(v.z,0,-v.x) * side
 			_box(v*5.6 + offset*.42 + Vector3.DOWN*2.72, Vector3(.105,.16,2.92), EDGE, a)
 			_box(v*6.92 + offset*.32 + Vector3.DOWN*2.51, Vector3(.27,.38,.8), SAFETY, a)
+			_box(v*4.8 + offset*.25 + Vector3.DOWN*2.59, Vector3(.06,.04,2.16), EDGE, a)
+			for tooth in 5:
+				_box(v*(5.5+.27*tooth) + offset*.51 + Vector3.DOWN*2.65, Vector3(.095,.11,.119), SAFETY, a)
 		_box(v*6.92 + Vector3.DOWN*2.48, Vector3(.3,.3,.94), STEEL, a)
 		finish.corona(self, v*6.9 + Vector3.DOWN*2.25, 2.65, FIRE)
 
@@ -159,6 +158,18 @@ func _hall() -> void:
 		for h in [2.8,3.5,7.8]:
 			_box(v*23.1 + Vector3.UP*h, Vector3(12.6,.28,1.1), STEEL, a)
 		for s in [-1.,1.]:
+			# Inspection walkways, conduit runs and recessed service bays.
+			for j in 3:
+				_box(v*21.97 + t*s*(1.31+j*.23) + Vector3.UP*2.,Vector3(.15,12.,.16),EDGE,a)
+			for j in 6:
+				var window: Vector3 = v*23.76 + t*s*(2.29+j*.69) + Vector3.UP*1.29
+				_box(window,Vector3(.67,1.05,.41),IRON,a)
+				if (j+i)%4 != 0:
+					_box(window-v*.23,Vector3(.5,.46,.052),FIRE if i%3 == 1 else ICE,a,true)
+			for j in 2:
+				_box(v*22.47 + t*s*3.91 + Vector3.UP*(.19+j*.38),Vector3(4.17,.068,.09),SAFETY,a)
+			for j in 7:
+				_box(v*22.47 + t*s*(1.88+j*.68) + Vector3.UP*.13,Vector3(.07,1.,.07),EDGE,a)
 			var pos: Vector3 = v*21.35 + t*s*1.02 + Vector3.UP*2.2
 			_box(pos,Vector3(1.58,.25,.3), ICE,a,true)
 			finish.corona(self,pos-v*.3,7.,ICE)

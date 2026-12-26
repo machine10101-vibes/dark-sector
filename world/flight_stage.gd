@@ -885,6 +885,7 @@ func _mineral(deposit: MeshInstance3D, id: String) -> void:
 			var coat := deposit.mesh.surface_get_material(i) as StandardMaterial3D
 			var mat := ShaderMaterial.new()
 			mat.shader = preload("res://world/mineral.gdshader")
+			mat.set_shader_parameter("grain", SectorArt.vapor())
 			mat.set_shader_parameter("base", coat.albedo_color if coat else Color(spec.albedo))
 			mat.set_shader_parameter("vein", SectorArt.ore_light(id, Color(spec.vein)))
 			mat.set_shader_parameter("gloss", float(spec.gloss))

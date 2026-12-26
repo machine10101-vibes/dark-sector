@@ -53,6 +53,19 @@ func assemble(role: String) -> void:
 		m.oval(Vector3(0,.774,-.223),Vector3(.34,.155,.25),"151628")
 		m.oval(Vector3(0,.774,-.25),Vector3(.332,.06,.217),light)
 		for sign_x in [-1,1]:
+			var x := .198*float(sign_x)
+			m.pipe(Vector3(x,.75,-.094),Vector3(x*1.09,.75,-.094),.105,EDGE)
+			m.box(Vector3(.081*sign_x,.952,-.13),Vector3(.039,.037,.148),STEEL)
+			# Helmet umbilicals attach to the backpack manifold.
+			var port := Vector3(x*.78,.746,.002)
+			var bend := Vector3(x*.93,.68,.164)
+			m.pipe(port,bend,.043,RUBBER)
+			m.pipe(bend,Vector3(x*.88,.548,.219),.046,EDGE)
+			m.box(Vector3(x,.366,.246),Vector3(.065,.35,.154),STEEL)
+			for j in 3:
+				m.box(Vector3(x,.25+.096*j,.323),Vector3(.068,.039,.033),plate)
+			m.box(Vector3(x*1.58,.476,.095),Vector3(.176,.093,.037),RUBBER)
+			m.box(Vector3(x*1.58,.478,.117),Vector3(.132,.028,.018),EDGE)
 			m.box(Vector3(.172*sign_x,.75,-.093),Vector3(.058,.146,.123),RUBBER)
 			m.pipe(Vector3(.127*sign_x,.24,.24),Vector3(.127*sign_x,.56,.24),.126,STEEL)
 		m.box(Vector3(0,.387,.21),Vector3(.375,.38,.224),RUBBER)
@@ -69,6 +82,9 @@ func assemble(role: String) -> void:
 			m.box(Vector3(0,.23,-.16),Vector3(.1,.119,.18),STEEL)
 			m.box(Vector3(0,.23,-.065),Vector3(.071,.065,.02),BLUE)
 			m.pipe(Vector3(0,.09,-.52),Vector3(0,.09,-.99),.085,EDGE)
+			m.pipe(Vector3(0,.09,-.91),Vector3(0,.09,-1.034),.115,STEEL)
+			m.box(Vector3(0,.108,.214),Vector3(.14,.181,.193),STEEL)
+			m.pipe(Vector3(.086,.073,-.26),Vector3(.086,.073,-.56),.045,RUBBER)
 			for j in 6:
 				m.box(Vector3(0,.093,-.48-j*.052),Vector3(.146,.152,.031),STEEL)
 			rifle = m.build(body,Vector3(.25,.33,-.44))

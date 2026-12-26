@@ -74,6 +74,12 @@ func _container(m, rect: Rect2, color: String) -> void:
 		for x in [-1.18,-.89,-.19,.19,.89,1.18]:
 			m.pipe(p+Vector3(x,.08,1.697*side),p+Vector3(x,1.85,1.697*side),.075,SEAM)
 			m.box(p+Vector3(x,1.97,1.64*side),Vector3(.14,.085,.11),IRON)
+		for corner in [-1.,1.]:
+			var latch := p+Vector3(side*1.04,1.999,corner*1.46)
+			m.box(latch,Vector3(.27,.08,.29),SEAM)
+			m.box(latch+Vector3.UP*.043,Vector3(.16,.015,.083),DARK)
+		for k in 6:
+			m.box(p+Vector3(side*.72,2.001,.36+.15*k),Vector3(.43,.012,.068),"d7b473",Vector3(0,.28,0))
 		m.box(p+Vector3(side*.59,.61,1.72),Vector3(.43,.13,.058),DARK)
 		m.box(p+Vector3(side*.59,.65,1.76),Vector3(.25,.038,.02),AMBER)
 	m.box(p+Vector3(-.56,1.39,1.68),Vector3(.38,.23,.02),"c2bdaa")
@@ -86,18 +92,18 @@ func build(run) -> void:
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color("100d20")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("a1a1d9")
-	env.ambient_light_energy = .48
+	env.ambient_light_color = Color("9fb4d2")
+	env.ambient_light_energy = .53
 	env.fog_enabled = true
-	env.fog_light_color = Color("47406d") if run.site == "cinder" else Color(palette[1])*.49
-	env.fog_density = .014
+	env.fog_light_color = Color({"cinder":"9f6753","mire":"78a59b","vellum":"b8daee"}[run.site])
+	env.fog_density = .008
 	space.environment = env
 	add_child(space)
 	var sun := DirectionalLight3D.new()
 	add_child(sun)
-	sun.rotation_degrees = Vector3(-51,-145,0)
-	sun.light_color = Color("c6dcff")
-	sun.light_energy = 1.35
+	sun.rotation_degrees = Vector3(-36,-122,0)
+	sun.light_color = Color({"cinder":"ffbd89","mire":"fff1bc","vellum":"fff5ec"}[run.site])
+	sun.light_energy = 1.14
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 37.
 	sun.shadow_blur = 1.25
@@ -156,13 +162,13 @@ func _platform(run) -> void:
 			m.box(p,Vector3(size,size*.66,size*1.6),IRON if i%2 else SEAM,Vector3(i*.7,i*.49,0))
 			if i%6 == 0:
 				_detail(m,p,run.site)
-		_lamp(Vector3(4.15*side,3.05,4.),palette[1],9.,9.)
-		_lamp(Vector3(5.44*side,2.8,-8.),palette[1],6.,8.)
+		_lamp(Vector3(4.15*side,3.05,4.),palette[1],4.2,9.)
+		_lamp(Vector3(5.44*side,2.8,-8.),palette[1],3.6,8.)
 		m.box(Vector3(3.63*side,1.74,-11.),Vector3(.095,3.46,.13),COLD)
 		m.box(Vector3(1.77*side,.08,8.16),Vector3(3.45,.16,.34),IRON)
 		m.box(Vector3(1.77*side,.167,8.16),Vector3(3.21,.026,.045),COLD)
 	m.box(Vector3(0,3.49,-11.),Vector3(7.21,.12,.11),COLD)
-	_lamp(Vector3(0,3.8,-9.),palette[3],12.,13.)
+	_lamp(Vector3(0,3.8,-9.),palette[3],7.,13.)
 	_lamp(Vector3(.4,3.5,1.4),palette[3],4.,8.)
 	m.build(pad)
 

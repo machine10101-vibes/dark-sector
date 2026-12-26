@@ -1,4 +1,6 @@
 shader_type spatial;
+#include "res://world/relief.gdshaderinc"
+uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
 
 // Rebuild the yard's object-space panel joints, lost on export to glTF.
 uniform vec3 paint : source_color;
@@ -55,10 +57,30 @@ void fragment() {
 	float windows = (1. - smoothstep(.05, .105, abs(cell.y - .45))) *
 			step(.16, cell.x) * step(cell.x, .84) * step(.59, noise) *
 			smoothstep(.24, .36, fract(cell.x * 6.)) * (1. - facing.y) * close;
-	float reflection = smoothstep(.36, .58, abs(reflect(-VIEW, NORMAL).y));
-	ALBEDO = glass ? paint * .25 : alloy;
-	ROUGHNESS = glass ? .12 : mix(.48, .34 + noise * .23, close) + .18 * seam - .14 * lip;
-	METALLIC = glass ? .64 : metal;
-	EMISSION = trim * (glass ? .10 + .34 * reflection + .44 * grazing : light_strip * close * 1.15 + grazing * .18);
-	EMISSION += vec3(1., .67, .29) * windows * .86;
+	// Streaks follow the plates. Keep the texture coordinates continuous
+	// across staggered rows so mip selection stays stable at their edges.
+	vec2 uv = plane * panel_scale;
+	float oil = texture(grain,uv*.19).r;
+	float tool = texture(grain,uv*vec2(.52,4.8)).r;
+	float flakes = texture(grain,uv*1.68).r;
+	float scuff = smoothstep(.56,.79,flakes*.63+tool*.37)*(.26+lip+.34*seam)*close;
+	float streak = smoothstep(.56,.77,oil*.65+tool*.35)*close;
+	alloy *= 1.+close*(.37*(oil-.5)+.27*(tool-.5))-.28*streak;
+	alloy = mix(alloy,vec3(.47,.5,.54),min(.8,scuff));
+	float relief = .016*lip-.028*seam-.019*recess*close-.009*vents*fine+.013*rivet;
+	relief += (.003*tool-.004*scuff)*close;
+	float scale = length(MODEL_MATRIX[0].xyz)/max(.001,panel_scale);
+	vec3 plate_normal = relief_normal(VERTEX,NORMAL,relief*scale);
+	NORMAL = glass ? NORMAL : plate_normal;
+	vec3 ray = mat3(INV_VIEW_MATRIX)*reflect(-VIEW,NORMAL);
+	float sky = smoothstep(-.1,.68,ray.y);
+	float strip = exp(-abs(ray.y-.42)*35.)+.53*exp(-abs(ray.y+.15)*42.);
+	vec3 reflected = mix(vec3(.055,.036,.024),vec3(.19,.35,.52),sky)+strip*vec3(.54,.69,.81);
+	ALBEDO = glass ? paint*.17 : alloy;
+	ROUGHNESS = glass ? .1 : clamp(mix(.5,.32+noise*.21,close)+.24*seam-.15*lip
+			+.19*streak+.16*(flakes-.5)-.11*scuff,.22,.87);
+	METALLIC = glass ? .61 : metal;
+	EMISSION = trim * (glass ? .084 : light_strip*close*.99+grazing*.09);
+	EMISSION += reflected * (glass ? .32+.59*grazing : (.025+.14*grazing)*metal);
+	EMISSION += vec3(1., .67, .29) * windows * .78;
 }

@@ -48,8 +48,11 @@ vec3 local_arm(vec3 d, sampler2D field, float px) {
 	float f = cloud_layer(field,p*3.1+.18*n,w);
 	float g = cloud_layer(field,p*13.7+.13*f,w);
 	float detail = .4*n+.36*f+.24*g;
+	// Backlit sheets of gas, broken up by colder foreground dust.
+	float veil = smoothstep(.38,.69,.32*n+.46*f+.22*g);
+	float thread = exp(-abs(f+.19*g-.64)*21.);
 	float lane = p.y + (n-.5)*.056 + (f-.5)*.029 + (g-.5)*.013;
-	float lat = abs(lane);
+	float lat = abs(lane+.044*(veil-.5));
 	float haze = exp(-abs(p.y)*7.);
 	float dust = exp(-lat*40.)*clamp(1.04+1.4*(detail-.5),.25,1.25);
 	float knot = smoothstep(.665,.91,.48*f+.29*g+.23*n);
@@ -58,11 +61,14 @@ vec3 local_arm(vec3 d, sampler2D field, float px) {
 	vec3 gas = mix(vec3(.52,.64,.87),vec3(1.,.81,.67),warm);
 	vec3 band = gas*(.35+.53*detail)*haze + vec3(.052,.078,.123)*detail*detail;
 	band += vec3(1.,.24,.39)*knot*(.145+.72*haze);
-	vec3 points = starlight(d,px)*1.34;
+	band *= .67+.52*veil;
+	band += mix(vec3(.044,.138,.25),vec3(.38,.084,.12),warm)*veil*(.28+.79*thread)*(.26+.91*haze);
+	absorption *= exp(-thread*(1.-veil)*vec3(.23,.29,.38));
+	vec3 points = starlight(d,px)*1.14;
 	points += star_field(d.xz+.69,185.,px,2.2)*w.y;
 	points += star_field(p.xy+1.4,218.,px,2.3)*w.z;
 	points += star_field(p.zy-.75,209.,px,2.3)*w.x;
-	return band*absorption + points*(.85+3.1*haze*sqrt(absorption));
+	return band*absorption + points*(.77+2.37*haze*sqrt(absorption));
 }
 
 // Perspective projection of a barred spiral. The camera and its ray are

@@ -16,9 +16,9 @@ static func vapor() -> Texture2D:
 	if not _textures.has("_vapor"):
 		var noise := FastNoiseLite.new()
 		noise.seed = 532
-		noise.frequency = .014
-		noise.fractal_octaves = 6
-		var field := noise.get_seamless_image(384, 384)
+		noise.frequency = .007
+		noise.fractal_octaves = 7
+		var field := noise.get_seamless_image(768, 768)
 		field.generate_mipmaps()
 		_textures["_vapor"] = ImageTexture.create_from_image(field)
 	return _textures["_vapor"]
@@ -34,8 +34,8 @@ static func globe(radius: float) -> MeshInstance3D:
 	var sphere := SphereMesh.new()
 	sphere.radius = radius
 	sphere.height = radius * 2
-	sphere.radial_segments = 112
-	sphere.rings = 72
+	sphere.radial_segments = 144
+	sphere.rings = 88
 	var planet := MeshInstance3D.new()
 	planet.mesh = sphere
 	var air := MeshInstance3D.new()

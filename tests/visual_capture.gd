@@ -1,0 +1,65 @@
+extends SceneTree
+## Run with a real renderer and --fixed-fps 60. SHOT is an optional output path
+## prefix. Compare images at the same resolution, with identical landing pins.
+var prefix := OS.get_environment("SHOT")
+var failed := false
+
+
+func _initialize() -> void:
+	if prefix.is_empty():
+		prefix = ProjectSettings.globalize_path("user://Dark-Sector")
+	call_deferred("_run")
+
+
+func capture(label: String) -> void:
+	for i in 3:
+		await process_frame
+	await RenderingServer.frame_post_draw
+	var frame := root.get_texture().get_image()
+	var path := prefix+"-"+label+".png"
+	print(path," ",frame.get_size()," draws ",Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
+			" primitives ",Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
+	if frame.save_png(path) != OK:
+		push_error("Unable to write "+path)
+		failed = true
+
+
+func _run() -> void:
+	var main = load("res://scenes/main.tscn").instantiate()
+	root.add_child(main)
+	for i in 3:
+		await process_frame
+	Engine.time_scale = 0.
+	await capture("Title")
+	main.menu.planetfall.emit()
+	var expedition = main.expedition
+	for site in ["cinder","mire","vellum"]:
+		expedition.command(site)
+		await capture(site+"-Orbit")
+		expedition.pin = Vector2.ZERO if site == "cinder" else Vector2(13.,26.)
+		expedition.touchdown()
+		await capture(site)
+		expedition.screen = "map"
+		expedition.view.remove_child(expedition.yard)
+		expedition.yard.queue_free()
+		expedition.yard = null
+	expedition.command("exit")
+	await process_frame
+	main._on_start("kestrel")
+	for i in 4:
+		await process_frame
+	await capture("Flight")
+	var game = root.get_node("Game")
+	game.sim.player.pos = game.sim.city_pos
+	main.hud._open("bay")
+	main.hud.dock._choose("ion_booster")
+	await capture("Hangar")
+	main.hud.dock.world.yaw = 1.22
+	main.hud.dock.world.zoom = .72
+	main.hud.dock.world.frame()
+	await capture("Inspection")
+	main.hud._close_panel()
+	await process_frame
+	main.queue_free()
+	await process_frame
+	quit(1 if failed else 0)
