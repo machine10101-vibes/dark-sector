@@ -362,6 +362,13 @@ These supplies are separate from the four biome deposits. As with other
 samples, return to orbit to keep them. New stock is initialized on first
 load of an older campaign. Existing stock is preserved.
 
+On a phone, choose **Planetfall** for practice. Tap a habitat or drag the
+marker across the landing chart. Tap **Launch jumper**, then **Skip** to
+go straight to the surface. Rotate between portrait and landscape without
+leaving the expedition. Lift and place your thumbs again after a rotation.
+The left thumb moves your pilot while your right thumb controls the view.
+Tap the upper-left jumper button at the ramp to use the five stations.
+
 The pilot can travel in any direction. Follow gold pips on the local radar
 for mineral ridges, vents, gardens and survey relays. Red marks warn of
 guarded ruins. Combat is optional. No wave, countdown, score or kill
@@ -373,8 +380,8 @@ threshold gates travel or extraction.
 | Survey or collect within 3 m | E | Tap Gather or Scan |
 | Local scanner | M | Tap radar |
 | Face the tracked signal | Click heading strip | Tap heading strip |
-| Camera distance | Wheel or Z | Tap Z |
-| Fire | Left mouse to aim or hold Space for assisted aim | Hold crosshair |
+| Camera distance | Wheel or Z | Tap the lens or pinch with two fingers on the right |
+| Fire | Left mouse to aim or hold Space for assisted aim | Hold Fire for assisted aim. Drag while holding to turn. |
 | Switch guns | 1 or 2, R to reload | Tap other weapon to swap, active weapon to reload |
 | Dash, grenade, medkit | Shift, G, Q | Chevron, cluster, cross |
 | Field log and extraction | Escape or Tab | Pause icon |
@@ -403,6 +410,8 @@ This version is solo. Each pin generates a local region. Adjacent pins
 do not share a continuous spherical mesh. There is no planet-wide
 multiplayer replication or mid-walk save. Relaunching starts at the
 landing point. Test with `godot --headless --script tests/planetfall.gd`.
+Run `godot --headless --script tests/mobile_planetfall.gd` for multi-touch
+movement, zoom, rotation, gathering, jumper tabs and return to the title.
 Run `godot --headless --script tests/jumper.gd` for deployment, equipment,
 ammunition transfers, research and campaign settlement.
 Run `godot --headless --script tests/hud_navigation.gd` to exercise scanner

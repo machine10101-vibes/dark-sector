@@ -26,6 +26,10 @@ var altitude := 0.
 var move_id := -5
 var fire_id := -5
 var orbit_id := -5
+var pinch_id := -5
+var chart_id := -5
+var orbit_at := Vector2.ZERO
+var pinch_at := Vector2.ZERO
 var move_from := Vector2.ZERO
 var stick := Vector2.ZERO
 var pointer := Vector2.ZERO
@@ -64,7 +68,7 @@ func open(id: String, tones: Node) -> void:
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	overlay.trip = self
-	overlay.resized.connect(_release)
+	overlay.resized.connect(_resize)
 	for item in Game.defs.system.planets:
 		if practice or item.id == id:
 			select(item)
@@ -110,6 +114,7 @@ func _fly(t: float) -> void:
 
 
 func descend() -> void:
+	_release()
 	screen = "descent"
 	audio.play("boost")
 	descent = 0.
@@ -181,15 +186,23 @@ func touchdown(animate := false) -> void:
 	audio.play("aegis",0.,-7.)
 
 
+func _resize() -> void:
+	_release()
+	overlay.drawn_screen = "resizing"
+	overlay.queue_redraw()
+
+
 func _release() -> void:
 	move_id = -5
 	orbit_id = -5
+	pinch_id = -5
+	chart_id = -5
 	fire_id = -5
 	stick = Vector2.ZERO
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED]:
 		_release()
 		if screen == "walk":
 			screen = "pause"
@@ -204,7 +217,10 @@ func _move() -> Vector2:
 func _process(delta: float) -> void:
 	if body.is_empty():
 		return
-	var shrink := 2 if touch and overlay.size.x * overlay.size.y > 2800000. else 1
+	# Bound the 3D buffer on high-density phones. The HUD stays full resolution.
+	var shrink := 1
+	if touch:
+		shrink = clampi(ceili(sqrt(overlay.size.x*overlay.size.y/1800000.)),1,4)
 	if host.stretch_shrink != shrink:
 		host.stretch_shrink = shrink
 	overlay.queue_redraw()
@@ -448,21 +464,73 @@ func _press(id: int, p: Vector2) -> void:
 		return
 	var action: String = overlay.pick(p)
 	if action == "pin":
-		var uv: Vector2 = (p/overlay.k-overlay.chart.position)/overlay.chart.size
-		pin = Vector2((uv.x-.5)*360,(.5-uv.y)*180).snapped(Vector2.ONE*.01)
+		if id>=0 and chart_id<0:
+			chart_id = id
+		if id<0 or id==chart_id:
+			_place_pin(p)
 	elif action == "fire":
-		fire_id = id if id >= 0 else -2
+		if fire_id==-5:
+			fire_id = id if id >= 0 else -2
 	elif action != "":
 		command(action)
 	elif screen == "walk":
 		if id < 0:
 			fire_id = id
 			pointer = p
-		elif p.x < overlay.size.x*.48 and move_id < 0:
-			move_id = id
-			move_from = p
-		else:
+		elif p.x < overlay.size.x*.48:
+			if move_id<0:
+				move_id = id
+				move_from = p
+		elif orbit_id<0:
 			orbit_id = id
+			orbit_at = p
+		elif pinch_id<0:
+			pinch_id = id
+			pinch_at = p
+
+
+func _place_pin(point: Vector2) -> void:
+	var uv: Vector2 = (point/overlay.k-overlay.chart.position)/overlay.chart.size
+	uv = uv.clamp(Vector2.ZERO,Vector2.ONE)
+	pin = Vector2((uv.x-.5)*360,(.5-uv.y)*180).snapped(Vector2.ONE*.01)
+
+
+func _lift(id: int) -> void:
+	if id==chart_id:
+		chart_id = -5
+	if id==move_id:
+		move_id = -5
+		stick = Vector2.ZERO
+	if id==orbit_id:
+		orbit_id = pinch_id
+		orbit_at = pinch_at
+		pinch_id = -5
+	elif id==pinch_id:
+		pinch_id = -5
+	if id==fire_id:
+		fire_id = -5
+
+
+func _drag(event: InputEventScreenDrag) -> void:
+	if screen=="map" and event.index==chart_id:
+		_place_pin(event.position)
+	if screen!="walk":
+		return
+	if event.index==move_id:
+		stick = ((event.position-move_from)/(68.*overlay.k)).limit_length()
+	elif event.index==orbit_id or event.index==pinch_id:
+		var before := orbit_at.distance_to(pinch_at)
+		if event.index==orbit_id:
+			orbit_at = event.position
+		else:
+			pinch_at = event.position
+		if pinch_id>=0:
+			var change := (before-orbit_at.distance_to(pinch_at))/overlay.k
+			yard.distance = clampf(yard.distance+change*.004,.86,1.6)
+		else:
+			yard.yaw -= event.relative.x*.005/overlay.k
+	elif event.index==fire_id and orbit_id<0:
+		yard.yaw -= event.relative.x*.005/overlay.k
 
 
 func _input(event: InputEvent) -> void:
@@ -473,21 +541,12 @@ func _input(event: InputEvent) -> void:
 			_key(event.keycode)
 	elif event is InputEventScreenTouch:
 		touch = true
-		if event.pressed:
+		if event.pressed and not event.canceled:
 			_press(event.index,event.position)
 		else:
-			if move_id == event.index:
-				move_id = -5
-				stick = Vector2.ZERO
-			if orbit_id == event.index:
-				orbit_id = -5
-			if fire_id == event.index:
-				fire_id = -5
+			_lift(event.index)
 	elif event is InputEventScreenDrag:
-		if event.index == move_id:
-			stick = ((event.position-move_from)/(68.*overlay.k)).limit_length()
-		if event.index == orbit_id and screen == "walk":
-			yard.yaw -= event.relative.x*.005
+		_drag(event)
 	elif event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			if event.pressed:

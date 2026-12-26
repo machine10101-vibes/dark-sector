@@ -261,6 +261,12 @@ func _circle(p: Vector2, r: float, id: String, glyph: String, key: String, col: 
 			"+":
 				draw_rect(Rect2(p-Vector2(10,3),Vector2(20,6)),col)
 				draw_rect(Rect2(p-Vector2(3,10),Vector2(6,20)),col)
+			"view":
+				draw_circle(p-Vector2(3,3),12,col,false,2.5,true)
+				draw_line(p+Vector2(6,6),p+Vector2(16,16),col,3.5,true)
+				draw_line(p-Vector2(9,3),p+Vector2(3,-3),col,2.)
+				if trip.yard.distance>=1.3:
+					draw_line(p-Vector2(3,9),p+Vector2(-3,3),col,2.)
 			"fire","scan":
 				draw_circle(p,r*.4,col,false,2.,true)
 				for v in [Vector2.LEFT,Vector2.RIGHT,Vector2.UP,Vector2.DOWN]:
@@ -361,24 +367,32 @@ func _walk() -> void:
 		_text(str(item[1]),_project(item[0]+run.base,2.52-item[2]),23,WHITE)
 	_location(run)
 	_heading(run,goal)
-	_circle(Vector2(w-52,50),28,"pause","II","ESC",WHITE)
-	_circle(Vector2(w-127,50),28,"zoom","Z","VIEW",CYAN)
+	var mobile: bool = trip.touch or tall
+	_circle(Vector2(w-52,50),34 if mobile else 28,"pause","II","ESC",WHITE)
+	_circle(Vector2(w-136 if mobile else w-127,50),34 if mobile else 28,"zoom","view" if mobile else "Z","VIEW",CYAN)
 	_radar(Vector2(w-99,183),70.)
 	_suit(run)
 	_weapons(run)
-	var mobile: bool = trip.touch or tall
-	var row := Vector2(w-53,h-157 if tall else h-64)
-	_circle(row,30,"med","+","Q   ×%d" % run.meds,MINT if run.meds else DIM)
-	_circle(row-Vector2(76,0),30,"grenade","frag","G",GOLD,run.grenade_cd)
-	_circle(row-Vector2(152,0),30,"dash","dash","SHIFT",WHITE,run.dash_cd)
+	var row := Vector2(w-56 if mobile else w-53,h-158 if tall else h-64)
+	var spacing := 86. if mobile else 76.
+	var radius := 36. if mobile else 30.
+	_circle(row,radius,"med","+","Q   ×%d" % run.meds,MINT if run.meds else DIM)
+	_circle(row-Vector2(spacing,0),radius,"grenade","frag","G",GOLD,run.grenade_cd)
+	_circle(row-Vector2(spacing*2,0),radius,"dash","dash","SHIFT",WHITE,run.dash_cd)
 	if mobile:
-		_circle(row-Vector2(26,107),47,"fire","fire","",WHITE)
+		var pad := row-Vector2(25,117)
+		_circle(pad,51,"fire","fire","",WHITE)
+		if trip.fire_id>=0:
+			draw_circle(pad,55,GOLD,false,3.,true)
+		_text("FIRE",pad+Vector2(0,35),14,GOLD if trip.fire_id>=0 else WHITE)
 		var base: Vector2 = trip.move_from/k if trip.move_id >= 0 else Vector2(99,h-310 if tall else h-215)
 		draw_circle(base,60,Color(INK,.38))
 		draw_circle(base,60,Color(WHITE,.48),false,2,true)
+		for axis in [Vector2.UP,Vector2.RIGHT,Vector2.DOWN,Vector2.LEFT]:
+			draw_line(base+axis*49,base+axis*59,CYAN,2.5,true)
 		draw_circle(base+trip.stick*44,21,Color(WHITE,.55))
 	if not run.nearby.is_empty() and not run.nearby.done:
-		var box := Rect2(w*.5-142,h-385 if tall else h-167,284,54)
+		var box := Rect2(w*.5-142,h-452 if tall else (h-185 if mobile else h-167),284,70 if mobile else 54)
 		var prompt: String = "Scan "+run.nearby.kind.capitalize()
 		if run.nearby.has("resource") and run.remaining(run.nearby.resource.id)>0:
 			prompt = "Gather "+run.nearby.resource.name
@@ -410,6 +424,8 @@ func _walk() -> void:
 		_text("STOP   ×",strip.position+Vector2(292,25),16,MINT)
 	elif run.elapsed<6. and run.nearby.is_empty():
 		label = "Drag left to move   ·   Drag right to look" if mobile else "WASD   Move     /     Right drag   Look     /     Space   Fire"
+		if mobile and run.elapsed>3.:
+			label = "Pinch on the right to zoom   ·   Hold Fire to shoot"
 	if label!="":
 		var y := 291. if tall else 121.
 		var width := minf(w-26.,ThemeKit.CONSOLE.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x+32)
