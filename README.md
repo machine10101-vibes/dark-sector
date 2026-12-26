@@ -16,7 +16,7 @@ In campaign flight, choose **Compass** at the helm, tap a blank part of the rada
 
 * Drag to orbit through 360°. Right-drag or choose **Pan** to move. Pinch, scroll or use **− / +** to zoom. Two fingers also pan. Tap the dial for a north-up view. The scale shows distance at the center of the chart.
 * **Map only** hides the index. **Layers** controls place, fleet and salvage markers, names and orbital paths. **Overview** or Home restores all layers and the opening view. **My ship** centers the flagship.
-* Select a globe, label or index row to inspect it. **Worlds** shows portraits, planetary profiles, physical radii, landing sites and survey progress. Flight distances use the game's compressed scale. Probe and surface discoveries fill in the log as you play.
+* Select a globe, label or index row to inspect it. Search **Worlds** by planet, biome or resource. The planet profile lists each habitat and remaining supply alongside the physical radius, landing site and survey progress. Flight distances use the game's compressed scale. Probe and surface discoveries fill in the log as you play.
 * Tap overlapping markers to choose a nearby object. Search **Salvage** by name or material to highlight matches. Use **Prev** and **Next** or the arrow keys to cycle through entries. **Back** or Backspace returns to your previous view and list.
 * **Route** previews the initial heading and the first turn the helm would take around a planet or star. **Close-up** returns to the object. Distances are straight-line estimates. The helm adjusts the course during flight.
 * Use **Set course** to approach a supported planet, city, station, resource site, wreck or beacon. When a planet is within shuttle range, choose **Landing map**. Browsing and previewing leave your course and survey progress intact. **Return to ship**, M or Escape closes the compass.
@@ -236,8 +236,17 @@ See `LOOP_STATE.md` for what is in this build and what the next pass should do. 
 Choose **Planetfall** on the title screen for a practice trip. In a campaign,
 open **Dossier** (I), choose Cinder, Mire or Vellum, and select **Land**.
 For distant worlds, **Set course** first and reopen Dossier on approach.
-Choose the default industrial pad or tap a wilderness point on the orbital
-map. Select **Deploy shuttle**. Enter can skip the descent.
+Alternatively, open **Compass → Worlds** and select **Landing map** when
+in range. Choose the industrial pad, tap a wilderness point, or select a
+biome to place the pin inside that habitat. Select **Deploy shuttle**.
+Enter can skip the descent. The globe, terrain and biome map use the same
+spherical coordinates. Nearby ground streams in as the pilot moves.
+
+| Planet | Habitats and resources |
+| --- | --- |
+| Cinder | Basalt calderas · Cinder-ore, Glass dunes · Obsidian, Sulfur vents · Sulfur, Ember steppe · Ember kale |
+| Mire | Peat marsh · Mire peat, Flooded delta · Blue resin, Spore forest · Lamp lichen, Reed terraces · Glasswheat |
+| Vellum | Rime shelf · Vellum rime, Brine fissures · Cryosalt, Frost meadows · Rime reed, Polar spires · Aurora quartz |
 
 The pilot can travel in any direction. Follow gold pips on the local radar
 for mineral ridges, vents, gardens and survey relays. Red marks warn of
@@ -247,7 +256,7 @@ threshold gates travel or extraction.
 | Action | Desktop | Touch |
 | --- | --- | --- |
 | Walk and look | WASD, drag with right mouse or use arrow keys | Drag left half to move, right half to look |
-| Survey or collect within 3 m | E | Tap the scan prompt |
+| Survey or collect within 3 m | E | Tap Gather or Scan |
 | Camera distance | Wheel or Z | Tap Z |
 | Fire | Left mouse to aim or hold Space for assisted aim | Hold crosshair |
 | Switch guns | 1 or 2, R to reload | Tap weapon, automatic reload |
@@ -255,8 +264,9 @@ threshold gates travel or extraction.
 | Field log and extraction | Escape or Tab | Pause icon |
 
 **Return to orbit** transfers observations and collected samples into the
-campaign, subject to hold capacity and seam stock. Taking protected rime
-raises Compact heat. Abort or rescue discards the field pack. Practice
+campaign, subject to hold capacity and seam stock. Each habitat has its own stock.
+Sell samples at the Spindle or Hollow Latch. Taking any resource from
+Vellum raises Compact heat. Abort or rescue discards the field pack. Practice
 leaves the campaign untouched.
 
 ### Implementation map

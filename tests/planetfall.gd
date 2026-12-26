@@ -22,6 +22,10 @@ func _exercise() -> void:
 	var t = main.expedition
 	check(game.mode == "surface" and t.practice and game.sim == null,"Practice is isolated")
 	t.command("mire")
+	t.command("biome_2")
+	check(t.atlas.at_pin(t.pin).id == "lamp_lichen","Biome shortcut")
+	t.command("reset")
+	check(t.pin == Vector2.ZERO,"Spaceport pin")
 	t.pin = Vector2(23,14)
 	t.command("land")
 	t.command("skip")

@@ -2,6 +2,7 @@ extends RefCounted
 ## Surface coordinates are metres in the XZ plane. The renderer and navigation
 ## share the same container footprints. A sortie never owns campaign state.
 
+const Atlas := preload("res://surface/atlas.gd")
 const TILE := 32
 const LAYERS := {"ridge":"crust","relay":"orbit","garden":"biosign","ruin":"ruins","vent":"atmosphere"}
 const CLIPS := [30, 8]
@@ -30,13 +31,15 @@ var radius: float
 var landing: Vector2
 var origin := Vector2i.ZERO
 var base := Vector2.ZERO
-var noise := FastNoiseLite.new()
+var atlas: Atlas
 var regions := {}
 var surveyed := {}
 var mapped := {}
 var cleared := {}
 var samples := 0
-var stock := 0
+var stocks := {}
+var pack := {}
+var room := 99
 var traveled := 0.
 var nearby := {}
 var message := ""
@@ -57,12 +60,12 @@ static func in_range(sim, body: Dictionary) -> bool:
 func _init(body: Dictionary, pin := Vector2.ZERO) -> void:
 	site = body.id
 	radius = float(body.radius_km)*1000.
-	landing = pin
-	stock = int(body.resource.amount)
-	noise.seed = hash([site,landing])
-	noise.frequency = .024
-	noise.fractal_octaves = 3
-	pad = pin == Vector2.ZERO
+	landing = Vector2(wrapf(pin.x,-180.,180.),clampf(pin.y,-90.,90.))
+	if absf(landing.y) == 90.:
+		landing.x = 0.
+	atlas = Atlas.new(body,landing)
+	Atlas.seed_stocks(body,stocks)
+	pad = landing == Vector2.ZERO
 	_stream()
 	if not pad:
 		return
@@ -84,31 +87,57 @@ func settle(sim) -> String:
 	for layer in surveyed:
 		sim.reveal_layer(site,layer)
 	var status := "survey"
-	var left := samples
-	while left > 0:
-		var before := int(sim.deposits.get(site,0))
-		status = sim.try_extract(site,left)
-		if status != "ok":
-			break
-		left -= before-int(sim.deposits[site])
+	for id in pack:
+		for i in int(pack[id]):
+			var outcome: String = sim.try_extract(site,1,id)
+			if outcome != "ok":
+				return outcome
+			status = outcome
+	# Older single-resource field packs record only the total.
+	if pack.is_empty() and samples > 0:
+		for i in samples:
+			status = sim.try_extract(site,1)
+			if status != "ok":
+				break
 	return status
 
 
-# Destination on a sphere from distance and bearing out of the drop site.
+func use_hold(sim) -> void:
+	stocks = sim.deposits.duplicate()
+	room = maxi(0,int(Fit.stats(sim.defs,sim.player).cargo_cap)-Fit.cargo_used(sim.player))
+
+
+func remaining(id: String) -> int:
+	return maxi(0,int(stocks.get(Atlas.stock_key(site,id),0))-int(pack.get(id,0)))
+
+
 func coordinates() -> Vector2:
-	var p := pos-base
-	var angle := p.length()/radius
-	var bearing := atan2(p.x,-p.y)
-	var lat := deg_to_rad(landing.y)
-	var y := asin(clampf(sin(lat)*cos(angle)+cos(lat)*sin(angle)*cos(bearing),-1,1))
-	var x := atan2(sin(bearing)*sin(angle)*cos(lat),cos(angle)-sin(lat)*sin(y))
-	return Vector2(wrapf(landing.x+rad_to_deg(x),-180.,180.),rad_to_deg(y))
+	var n := atlas.point(pos-base)
+	return Vector2(wrapf(rad_to_deg(atan2(n.x,n.z)),-180.,180.),rad_to_deg(atan2(n.y,Vector2(n.x,n.z).length())))
 
 
+func vertex_height(d: Vector2, n: Vector3, blend: Color) -> float:
+	var hills := atlas.elevation(n,blend)
+	return hills*smoothstep(14.,32.,d.length()) if pad else hills
+
+
+func _corner(d: Vector2) -> float:
+	var n := atlas.point(d)
+	return vertex_height(d,n,Atlas.weights(atlas.field(n)))
+
+
+# Match the diagonal of each rendered terrain quad even on sharp ridges.
 func height(p: Vector2) -> float:
 	var d := p-base
-	var hills := noise.get_noise_2d(d.x,d.y)*4.6+noise.get_noise_2d(d.x*.26,d.y*.26)*8.
-	return hills * smoothstep(14.,32.,d.length()) if pad else hills
+	var a := d.floor()
+	var uv := d-a
+	if uv == Vector2.ZERO:
+		return _corner(a)
+	var b := _corner(a+Vector2.RIGHT)
+	var c := _corner(a+Vector2.DOWN)
+	if uv.x+uv.y <= 1.:
+		return _corner(a)*(1.-uv.x-uv.y)+b*uv.x+c*uv.y
+	return _corner(a+Vector2.ONE)*(uv.x+uv.y-1.)+b*(1.-uv.y)+c*(1.-uv.x)
 
 
 func _stream() -> void:
@@ -141,7 +170,8 @@ func _stream() -> void:
 			if regions.has(key):
 				continue
 			var rng := RandomNumberGenerator.new()
-			rng.seed = hash([noise.seed,key])
+			var globe := atlas.point(Vector2(key*TILE))*radius
+			rng.seed = hash([site,Vector3i((globe/8.).round())])
 			var kind: String = LAYERS.keys()[rng.randi_range(0,4)]
 			var center := Vector2(x,z)*TILE+Vector2(rng.randf_range(-8.,8.),rng.randf_range(-8.,8.))
 			if key == Vector2i.ZERO:
@@ -151,6 +181,8 @@ func _stream() -> void:
 				kind = "relay"
 			var guarded := kind == "ruin"
 			regions[key] = {"kind":kind,"pos":center,"seed":rng.seed,"done":mapped.has(key),"tile":key,"guarded":guarded}
+			if kind in ["ridge","garden","vent"]:
+				regions[key].resource = atlas.biome(center-base)
 			if guarded:
 				for i in 2:
 					if cleared.has([key,i]):
@@ -170,16 +202,23 @@ func scan() -> void:
 	if nearby.done:
 		notify("Already mapped")
 		return
+	var item: Dictionary = nearby.get("resource",{})
+	if not item.is_empty() and remaining(item.id) > 0 and samples >= room:
+		notify("Cargo hold full   /   Return to the Spindle")
+		return
 	nearby.done = true
 	mapped[nearby.tile] = true
 	var layer: String = LAYERS[nearby.kind]
 	surveyed[layer] = true
 	events.append(["scan",nearby.pos])
-	if layer == "crust" and samples < stock:
-		samples += 1
-		notify("Sample secured   /   %d in pack" % samples)
-	else:
+	if item.is_empty():
 		notify("%s mapped   /   %s" % [nearby.kind.capitalize(),layer.capitalize()])
+	elif remaining(item.id) == 0:
+		notify("%s depleted   /   Site mapped" % item.name)
+	else:
+		pack[item.id] = int(pack.get(item.id,0))+1
+		samples += 1
+		notify("+1 %s   /   %d in pack" % [item.name,samples])
 
 
 func notify(text: String) -> void:

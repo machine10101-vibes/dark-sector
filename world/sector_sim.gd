@@ -1,6 +1,7 @@
 class_name SectorSim
 extends RefCounted
 
+const Atlas := preload("res://surface/atlas.gd")
 const Penetration := preload("res://world/penetration.gd")
 const ARMOR_FACES := Penetration.FACE
 var trial := {}
@@ -700,25 +701,31 @@ func _pay_stipend(planet_id: String) -> void:
 	say("%s dossier sealed. The Latch posts 15 scrip." % name)
 
 
-func try_extract(planet_id: String, limit := 2) -> String:
+func try_extract(planet_id: String, limit := 2, item_id := "") -> String:
 	var body = planet(planet_id)
 	if body == null:
 		return "missing"
-	if int(deposits.get(planet_id, 0)) <= 0:
+	var res: Dictionary = body.resource
+	var key := planet_id
+	if item_id != "" and item_id != res.id:
+		res = Atlas.find_resource(item_id)
+		if res.is_empty() or res not in Atlas.WORLDS.get(planet_id,[]):
+			return "missing"
+		key = Atlas.stock_key(planet_id,item_id)
+	if int(deposits.get(key, 0)) <= 0:
 		return "empty"
 	var stats = Fit.stats(defs, player)
 	if Fit.cargo_used(player) >= int(stats.cargo_cap):
 		return "full"
-	deposits[planet_id] = int(deposits[planet_id]) - 1
-	var res: Dictionary = body.resource
+	deposits[key] = int(deposits[key]) - 1
 	_add_cargo(str(res.id), 1)
 	var took := 1
-	if limit > 1 and int(deposits[planet_id]) >= 4 and Fit.cargo_used(player) < int(stats.cargo_cap):
-		deposits[planet_id] = int(deposits[planet_id]) - 1
+	if limit > 1 and int(deposits[key]) >= 4 and Fit.cargo_used(player) < int(stats.cargo_cap):
+		deposits[key] = int(deposits[key]) - 1
 		_add_cargo(str(res.id), 1)
 		took = 2
 	var crates: String = str(res.name) if took == 1 else "2 %s" % str(res.name)
-	say("%s aboard from %s. %d left in the seam." % [crates, body.name, int(deposits[planet_id])])
+	say("%s aboard from %s. %d left in the seam." % [crates, body.name, int(deposits[key])])
 	sfx("extract")
 	if bool(body.protected):
 		Ownership.add_heat(self, "vellum_compact", 28.0, "harvested_protected", player.agent_id)
@@ -760,6 +767,9 @@ func try_salvage(wreck_id: String) -> String:
 
 
 func resource_name(id: String) -> String:
+	var item := Atlas.find_resource(id)
+	if not item.is_empty():
+		return item.name
 	if id == "salvage_parts":
 		return "keel salvage"
 	if id == "scrap":
@@ -1373,6 +1383,8 @@ func from_dict(data: Dictionary) -> void:
 		wrecks.append(wreck)
 	scans = data.scans.duplicate(true)
 	deposits = data.deposits.duplicate(true)
+	for body in planets:
+		Atlas.seed_stocks(body,deposits)
 	for key in deposits.keys():
 		deposits[key] = int(deposits[key])
 	heat = data.heat.duplicate(true)
@@ -1943,6 +1955,7 @@ func _ensure_fab_slots(ship: Dictionary) -> void:
 
 
 func _build_static() -> void:
+	deposits = {}
 	var rng = RandomNumberGenerator.new()
 	rng.seed = seed_value
 	planets = []
@@ -1954,6 +1967,7 @@ func _build_static() -> void:
 		planets.append(body)
 	for body in planets:
 		deposits[body.id] = int(body.resource.amount)
+		Atlas.seed_stocks(body,deposits)
 	var anchor = planet(str(defs.system.pocket.anchor))
 	pocket_pos = anchor.pos + Vector2.from_angle(float(defs.system.pocket.angle)) * float(defs.system.pocket.distance)
 	nest_pos = Vector2.from_angle(float(defs.system.nest.angle)) * float(defs.system.nest.distance)

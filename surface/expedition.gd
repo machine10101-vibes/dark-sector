@@ -9,6 +9,8 @@ var screen := "map"
 var body: Dictionary
 var pin := Vector2.ZERO
 var run
+var atlas: Sortie.Atlas
+var chart: Dictionary
 var yard
 var audio
 var view := SubViewport.new()
@@ -65,7 +67,9 @@ func open(id: String, tones: Node) -> void:
 
 
 func select(item: Dictionary) -> void:
-	body = item
+	body = item if practice else Game.sim.planet(item.id)
+	atlas = Sortie.Atlas.new(body)
+	chart = atlas.chart()
 	pin = Vector2.ZERO
 	if is_instance_valid(planet):
 		planet.queue_free()
@@ -88,7 +92,7 @@ func _fly(t: float) -> void:
 	var r := float(body.radius_km)
 	var aspect := maxf(.26,overlay.size.aspect())
 	altitude = lerpf(r*(2.24/minf(1.,aspect)),14.,1.-pow(1.-t,3.))
-	planet.rotation = Vector3(deg_to_rad(pin.y),-deg_to_rad(pin.x)+(.42-.42*t),0)
+	planet.basis = Basis(Vector3.RIGHT,deg_to_rad(pin.y))*Basis(Vector3.UP,-deg_to_rad(pin.x))
 	cam.position = Vector3(0,0,r+altitude)
 	var limb := asin(r/(r+altitude))
 	cam.rotation = Vector3(smoothstep(.1,.97,t)*(limb-.12),0,.11*sin(PI*t))
@@ -118,7 +122,7 @@ func touchdown() -> void:
 	cam.far = 150.
 	run = Sortie.new(body,pin)
 	if not practice:
-		run.stock = int(Game.sim.deposits.get(body.id,0))
+		run.use_hold(Game.sim)
 	yard = Yard.new()
 	view.add_child(yard)
 	yard.build(run)
@@ -200,6 +204,9 @@ func _process(delta: float) -> void:
 
 
 func command(action: String) -> void:
+	if screen == "map" and action.begins_with("biome_"):
+		pin = chart.pins[int(action.trim_prefix("biome_"))]
+		return
 	match action:
 		"exit":
 			screen = "closed"

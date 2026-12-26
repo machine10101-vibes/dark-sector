@@ -33,16 +33,25 @@ func _run() -> void:
 	await capture("Title")
 	main.menu.planetfall.emit()
 	var expedition = main.expedition
-	for site in ["cinder","mire","vellum"]:
+	var all_biomes := OS.get_environment("BIOMES") == "1"
+	for body in root.get_node("Game").defs.system.planets:
+		var site: String = body.id
 		expedition.command(site)
 		await capture(site+"-Orbit")
-		expedition.pin = Vector2.ZERO if site == "cinder" else Vector2(13.,26.)
-		expedition.touchdown()
-		await capture(site)
-		expedition.screen = "map"
-		expedition.view.remove_child(expedition.yard)
-		expedition.yard.queue_free()
-		expedition.yard = null
+		for i in (4 if all_biomes else 1):
+			expedition.command(site)
+			var label := site
+			if all_biomes:
+				expedition.command("biome_"+str(i))
+				label += "-"+str(expedition.atlas.at_pin(expedition.pin).label).replace(" ","-")
+			else:
+				expedition.pin = Vector2.ZERO if site == "cinder" else Vector2(13.,26.)
+			expedition.touchdown()
+			await capture(label)
+			expedition.screen = "map"
+			expedition.view.remove_child(expedition.yard)
+			expedition.yard.queue_free()
+			expedition.yard = null
 	expedition.command("exit")
 	await process_frame
 	main._on_start("kestrel")
@@ -50,6 +59,14 @@ func _run() -> void:
 		await process_frame
 	await capture("Flight")
 	var game = root.get_node("Game")
+	if all_biomes:
+		main.hud._open_compass()
+		await capture("Compass")
+		var atlas = main.hud.compass
+		atlas._inspect(atlas.catalog.groups[0][0])
+		await capture("Profile")
+		atlas.dismissed.emit()
+		await process_frame
 	game.sim.player.pos = game.sim.city_pos
 	main.hud._open("bay")
 	main.hud.dock._choose("ion_booster")

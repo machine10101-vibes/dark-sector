@@ -3,9 +3,12 @@ extends RefCounted
 
 ## Shared by the helm, title screen and cargo panels. Nodes never own textures.
 static var _textures: Dictionary = {}
+const Atlas := preload("res://surface/atlas.gd")
 
 
 static func texture(id: String) -> Texture2D:
+	var item := Atlas.find_resource(id)
+	id = item.get("art",id)
 	if not _textures.has(id):
 		_textures[id] = load("res://world/renders/" + id + ".webp")
 	return _textures[id]
@@ -51,6 +54,8 @@ static func light_globe(planet: MeshInstance3D, look: String, sunlight: Vector3)
 	const COLORS := {"cinder": "ff822e", "mire": "52edce", "vellum": "54baff", "moon": "59617a"}
 	var surface := ShaderMaterial.new()
 	surface.shader = preload("res://world/planet.gdshader")
+	if look in Atlas.WORLDS:
+		surface.set_shader_parameter("habitats",Atlas.new({"id":look}).chart().texture)
 	surface.set_shader_parameter("surface_map", texture(look + "_surface"))
 	surface.set_shader_parameter("grain", vapor())
 	surface.set_shader_parameter("volcanic", look == "cinder")

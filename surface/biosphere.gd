@@ -53,12 +53,17 @@ func sync(run) -> void:
 func _land(run, node: Node3D, local: Vector2) -> void:
 	var verts := PackedVector3Array()
 	var normals := PackedVector3Array()
+	var blends := PackedColorArray()
 	var indices := PackedInt32Array()
 	var n: int = run.TILE
 	for z in n+1:
 		for x in n+1:
 			var p := Vector2(x,z)-Vector2.ONE*n*.5
-			var h: float = run.height(local+p)
+			var d: Vector2 = local+p-run.base
+			var globe: Vector3 = run.atlas.point(d)
+			var blend: Color = run.Atlas.weights(run.atlas.field(globe))
+			blends.append(blend)
+			var h: float = run.vertex_height(d,globe,blend)
 			verts.append(Vector3(p.x,h-.055,p.y))
 			if x == n or z == n:
 				continue
@@ -81,6 +86,7 @@ func _land(run, node: Node3D, local: Vector2) -> void:
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts
 	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_COLOR] = blends
 	arrays[Mesh.ARRAY_INDEX] = indices
 	surface.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
 	var terrain := MeshInstance3D.new()
@@ -105,7 +111,11 @@ func _scatter(run, node: Node3D, local: Vector2, region: Dictionary) -> void:
 		if i%6 == 0:
 			size *= 2.45
 		var rot := Vector3(rng.randf_range(-.4,.4),rng.randf()*TAU,rng.randf_range(-.46,.46))
-		m.rock(at,Vector3(1.45,.93,1.)*size,STONES[run.site][i%2],rot)
+		var zone: Dictionary = run.atlas.biome(p-run.base)
+		var ink_stone: String = STONES[run.site][i%2] if i%3 else zone.color
+		if zone.id in ["obsidian","blue_resin","cryosalt"]:
+			size *= .62
+		m.rock(at,Vector3(1.45,.93,1.)*size,ink_stone,rot)
 		# Reeds and low ground cover gather at the foot of larger stones.
 		if run.site == "mire" and size > .41:
 			for k in 3:
@@ -115,7 +125,9 @@ func _scatter(run, node: Node3D, local: Vector2, region: Dictionary) -> void:
 					var tilt := Vector3(.26+.23*j,angle+j*2.39,.24)
 					var length := size*(.62+.18*sin(point.x+j))
 					m.reed(clump,length,tilt)
-		if i%4 != 0:
+		if i%4 != 0 and not (zone.id == "lamp_lichen" and i%5 == 1):
+			continue
+		if _special(m,zone.id,at,size,rot,i):
 			continue
 		match run.site:
 			"mire":
@@ -148,11 +160,63 @@ func _scatter(run, node: Node3D, local: Vector2, region: Dictionary) -> void:
 						m.crystal(foot,Vector3(.26,.79,.24)*size,"ff61166a",Vector3(.62,rot.y+j,0))
 	var mark: Vector2 = region.pos-local
 	var root := Vector3(mark.x,run.height(region.pos),mark.y)
-	_landmark(m,root,region.kind,run.site)
+	_landmark(m,root,region.kind,run.site,region.get("resource",{}))
 	m.build(node)
 
 
-func _landmark(m, p: Vector3, kind: String, site: String) -> void:
+# Each habitat gets its own silhouette. Keep plants and outcrops in
+# the existing tile batch. They are decorative cover, not collision walls.
+func _special(m, id: String, p: Vector3, size: float, rot: Vector3, i: int) -> bool:
+	match id:
+		"obsidian":
+			for j in 3:
+				m.crystal(p,Vector3(.44,1.8+.7*sin(j*3.9),.28)*size,"282333" if j else "523847",Vector3(.86,j*.27+rot.y,.17))
+		"sulfur":
+			for j in 6:
+				var q := p+Vector3(cos(j*1.047),0,sin(j*1.047))*size*.37
+				m.rock(q,Vector3(.61,.92,.51)*size,"ae9231" if j%2 else "b9753a",rot)
+			m.crystal(p,Vector3(.42,1.07,.42)*size,"ffe65b66",rot*.19)
+		"ember_kale","rime_reed","glasswheat":
+			var shade: String = {"ember_kale":"be3d2b","rime_reed":"4fada1","glasswheat":"ca9b40"}[id]
+			var head: String = {"ember_kale":"ff863868","rime_reed":"c4fffaa9","glasswheat":"ffe68dad"}[id]
+			for j in 7:
+				var angle := rot.y+j*2.39
+				var tilt := Vector3(.055+j*(.19 if id == "ember_kale" else .078),angle,.14)
+				var h := size*(1.24+.36*cos(j*2.9))
+				m.leaf(p,h*(.31 if id == "ember_kale" else .12),h,shade,tilt)
+				if j%3 == 0:
+					m.crystal(p+Basis.from_euler(tilt)*Vector3(0,h*.91,h*.25),Vector3(.13,.39,.13)*size,head,tilt)
+		"blue_resin":
+			for j in 5:
+				var tip := p+Vector3(cos(j*2.4),.34,sin(j*2.4))*size
+				m.pipe(p,tip,.06*size,"397967")
+				m.rock(tip,Vector3(.82,.18,.79)*size,"69b77d",Vector3(0,j,.1))
+			m.crystal(p,Vector3(.25,1.42,.25)*size,"59e7ff65",rot)
+		"lamp_lichen":
+			var cap := p+Vector3(.25,2.7+.69*cos(i),.1)*size
+			m.pipe(p,cap,.27*size,"654e46")
+			m.rock(cap-Vector3.UP*.34*size,Vector3(1.83,.29,1.76)*size,"76eda97d",rot*.13)
+			for j in 6:
+				var tendril := Vector3(cos(j*1.047),-.33,sin(j*1.047))*size*.65
+				m.pipe(cap+tendril,cap+tendril-Vector3.UP*(.31+.27*sin(i+j))*size,.036*size,"9eefa694")
+			m.rock(cap,Vector3(2.,.87,1.87)*size,"614079",rot*.13)
+			for j in 4:
+				var root := Vector3(cos(j*1.57),.0,sin(j*1.57))*size*.62
+				m.pipe(p+root,p+Vector3.UP*size*.66,.13*size,"665644")
+		"cryosalt":
+			for j in 4:
+				var axis := Vector3(sin(rot.y),0,cos(rot.y))
+				m.crystal(p+axis*j*size*.4,Vector3(.59,.63+.25*j,.34)*size,"73d4f4" if j%2 else "c7eaf6",Vector3(.9,rot.y,.28))
+		"aurora_quartz":
+			for j in 4:
+				var tilt := Vector3(.13*j,rot.y+j*2.4,.08)
+				m.crystal(p,Vector3(.63,2.65-.48*j,.73)*size,"ae95fba3" if j%2 else "7162bb",tilt)
+		_:
+			return false
+	return true
+
+
+func _landmark(m, p: Vector3, kind: String, site: String, resource: Dictionary) -> void:
 	match kind:
 		"relay":
 			for side in [-1,1]:
@@ -175,7 +239,11 @@ func _landmark(m, p: Vector3, kind: String, site: String) -> void:
 				m.pipe(q-Vector3.UP*.32,q+Vector3.UP*.74,.54,"777482")
 				m.pipe(q+Vector3.UP*.74,q+Vector3.UP*.8,.39,"ffd56c00")
 		"ridge":
-			var color: String = {"cinder":"ff92469e","mire":"92f15c99","vellum":"77f6ff99"}[site]
+			if resource.id in ["ember_kale","rime_reed","glasswheat","lamp_lichen","blue_resin"]:
+				_special(m,resource.id,p,1.02,Vector3.ZERO,0)
+				return
+			var color: String = {"cinder_ore":"ff92469e","mire_peat":"92f15c99","vellum_rime":"77f6ff99",
+				"obsidian":"8864b6b2","sulfur":"ffe13899","cryosalt":"6be6ff99","aurora_quartz":"b980ff66"}[resource.id]
 			for i in 9:
 				m.oval(p+Vector3(.58*sin(i),0,.63*cos(i)),Vector3(.8,.66,.64),STONES[site][i%2])
 				m.crystal(p+Vector3(.38*sin(i),-.05,.35*cos(i)),Vector3(.35,1.02+.67*absf(sin(i)),.34),color,Vector3(.54*sin(i),i,.69*cos(i)))

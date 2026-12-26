@@ -62,7 +62,7 @@ func open(sim: SectorSim, stage) -> void:
 	search.placeholder_text = "Find by name or material"
 	search.clear_button_enabled = true
 	search.add_theme_font_override("font", ThemeKit.CONSOLE)
-	search.text_changed.connect(func(_value): _browse(3, 0, true))
+	search.text_changed.connect(func(_value): _browse(tab, 0, true))
 	ledger.add_child(scroll)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.add_child(rows)
@@ -105,7 +105,7 @@ func _layer(on: bool, index: int, button: Button, label: String) -> void:
 	else:
 		chart.show_orbits = on
 		chart.dirty = true
-	if index == 2 and not on and chart.filtering:
+	if index == 2 and not on and chart.filtering and tab == 3:
 		search.text = ""
 		_browse(3)
 	chart.queue_redraw()
@@ -221,10 +221,10 @@ func _browse(which: int, next_page := 0, keep_query := false) -> void:
 	tab = which
 	page = next_page
 	chart.unfocus()
-	var filtered := tab == 3 and not search.text.strip_edges().is_empty()
-	if filtered:
+	var filtered := tab in [0,3] and not search.text.strip_edges().is_empty()
+	if filtered and tab == 3:
 		switches[2].button_pressed = true
-	chart.filter_markers(_group() if filtered else [], filtered)
+	chart.filter_markers(_group() if filtered else [], filtered, tab)
 	_populate()
 
 
@@ -263,11 +263,15 @@ func _cluster_step(delta: int) -> void:
 func _group() -> Array:
 	var group: Array = catalog.groups[tab]
 	var query := search.text.strip_edges()
-	if tab != 3 or query.is_empty():
+	if tab not in [0,3] or query.is_empty():
 		return group
 	return group.filter(func(entry):
 		if str(entry.title).containsn(query) or catalog.category(entry).containsn(query):
 			return true
+		if entry.kind == "planet":
+			for item in Catalog.Sortie.Atlas.WORLDS.get(entry.source.id,[]):
+				if str(item.label).containsn(query) or str(item.name).containsn(query):
+					return true
 		for id in entry.source.get("loads", {}):
 			if entry.source.loads[id] > 0 and catalog.sim.resource_name(id).containsn(query):
 				return true
@@ -407,7 +411,8 @@ func _populate() -> void:
 	var entry := chart.selected
 	action = null
 	preview = null
-	search.visible = tab == 3 and entry.is_empty() and cluster.is_empty()
+	search.placeholder_text = "Find planet, biome or resource" if tab == 0 else "Find by name or material"
+	search.visible = tab in [0,3] and entry.is_empty() and cluster.is_empty()
 	var top := search.get_rect().end.y + 8. * unit if search.visible else search.position.y
 	scroll.position = Vector2(search.position.x, top)
 	scroll.size = Vector2(search.size.x, ledger.size.y - top - 12. * unit)
@@ -421,8 +426,8 @@ func _populate() -> void:
 	var title := ["Planetary encyclopedia", "Navigation", "Ship registry", "Resource index"][tab] as String
 	_text(title, 19, Color("f3f8ff"), true)
 	var count := "%d objects   /   Select to inspect" % group.size()
-	if tab == 0:
-		count = "%d charted objects   /   Select a world" % catalog.entries.size()
+	if tab == 0 and not group.is_empty():
+		count = "%d planets   /   %d objects" % [group.filter(func(item): return item.kind == "planet").size(),group.size()]
 	elif group.is_empty():
 		count = "No matches. Try another name or material."
 	_text(count, 16, Catalog.CYAN)

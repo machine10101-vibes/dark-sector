@@ -30,6 +30,7 @@ var show_names := true
 var show_orbits := true
 var matches := {}
 var filtering := false
+var filter_tab := 3
 var route := PackedVector3Array()
 var previous_view := {}
 var close_view := {}
@@ -55,7 +56,8 @@ func unfocus() -> void:
 	route.clear()
 
 
-func filter_markers(group: Array, active: bool) -> void:
+func filter_markers(group: Array, active: bool, tab := 3) -> void:
+	filter_tab = tab
 	matches.clear()
 	filtering = active
 	if filtering:
@@ -95,7 +97,7 @@ func _marked(entry: Dictionary) -> bool:
 		return true
 	if not route.is_empty():
 		return entry.tab == 0
-	if filtering and entry.tab == 3:
+	if filtering and entry.tab == filter_tab:
 		return matches.has(entry.number)
 	return show_markers[entry.tab]
 

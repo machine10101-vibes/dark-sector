@@ -169,7 +169,12 @@
     "ember_kale": 18,
     "lamp_lichen": 26,
     "glasswheat": 22,
-    "rime_reed": 24
+    "rime_reed": 24,
+    "obsidian": 11,
+    "sulfur": 9,
+    "blue_resin": 16,
+    "cryosalt": 19,
+    "aurora_quartz": 32
   },
   "synthetics": [
     {

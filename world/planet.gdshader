@@ -3,6 +3,7 @@ render_mode unshaded;
 #include "res://world/ring_density.gdshaderinc"
 #include "res://world/relief.gdshaderinc"
 
+uniform sampler2D habitats : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D surface_map : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
 uniform vec3 sunlight;
@@ -75,6 +76,19 @@ void fragment() {
 		ground = mix(vec3(.012,.082,.18), ground * vec3(.61,.74,.82), frost);
 		water = 1. - frost;
 		emission = glow * smoothstep(.06,.48,terrain.a) * (1. - sunset) * fracture;
+	}
+	if (!airless) {
+		// Same meridian as the landing grid. Wrap longitude, clamp latitude.
+		vec2 coord = vec2(.5+atan(local.x,local.z+.0000001)/TAU,
+			clamp(.5-asin(clamp(local.y,-1.,1.))/PI,.003,.997));
+		vec2 dx = dFdx(coord), dy = dFdy(coord);
+		dx.x -= round(dx.x);
+		dy.x -= round(dy.x);
+		vec3 biome = textureGrad(habitats,coord,dx,dy).rgb;
+		ground = mix(ground,biome*(.35+.64*fracture),volcanic ? .31 : .41);
+		if (volcanic) {
+			emission *= .36+.64*smoothstep(.04,.28,biome.r-biome.g);
+		}
 	}
 	// Derive slope from terrain albedo and folded continental ridges.
 	// Preserve a stable silhouette and a smooth reflection over deep water.

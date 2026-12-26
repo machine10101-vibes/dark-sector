@@ -77,28 +77,43 @@ func _map() -> void:
 	_text("PLANETFALL",Vector2(x,y+45),27,WHITE,false,true)
 	_text("PRACTICE" if trip.practice else "CAMPAIGN",Vector2(x+width-46,y+43),17,GOLD)
 	if trip.practice:
-		for i in 3:
+		var span := (width+6.)/float(Game.defs.system.planets.size())
+		for i in Game.defs.system.planets.size():
 			var item: Dictionary = Game.defs.system.planets[i]
-			_button(item.id,item.name,Rect2(x+i*(width+6)/3.,y+66,(width-12)/3.,48),trip.body.id == item.id)
+			_button(item.id,item.name,Rect2(x+i*span,y+66,span-6.,48),trip.body.id == item.id)
 	else:
 		_text(trip.body.name.to_upper()+"    /    SHUTTLE",Vector2(x,y+99),24,CYAN,false,true)
-	_text("RADIUS    %s km" % int(trip.body.radius_km),Vector2(x,y+147),19,CYAN,false)
-	_text(trip.body.resource.name.to_upper(),Vector2(x+width*.78,y+147),18,GOLD)
-	chart = Rect2(x,y+164,width,200)
+	var selected: Dictionary = trip.atlas.at_pin(trip.pin)
+	var place: String = trip.Sortie.SITES[trip.body.id] if trip.pin == Vector2.ZERO else "%.2f°   %.2f°" % [trip.pin.y,trip.pin.x]
+	_text(place,Vector2(x,y+142),18,CYAN,false)
+	_text("%d km radius" % trip.body.radius_km,Vector2(x+width-102,y+142),17,DIM,false)
+	chart = Rect2(x,y+155,width,155)
 	zones.pin = chart
-	draw_texture_rect(SectorArt.texture(trip.body.id+"_surface"),chart,false)
-	draw_rect(chart,Color("18213655"))
-	for i in 7:
-		draw_line(chart.position+Vector2(width*i/7.,0),chart.position+Vector2(width*i/7.,200),Color(WHITE,.24))
-	for i in 4:
-		draw_line(chart.position+Vector2(0,i*50),chart.position+Vector2(width,i*50),Color(WHITE,.24))
+	draw_texture_rect(trip.chart.texture,chart,false)
+	draw_rect(chart,Color("0813242b"))
+	for i in range(1,8):
+		draw_line(chart.position+Vector2(width*i/8.,0),chart.position+Vector2(width*i/8.,155),Color(WHITE,.22))
+	for i in range(1,4):
+		draw_line(chart.position+Vector2(0,i*155./4.),chart.position+Vector2(width,i*155./4.),Color(WHITE,.22))
 	var pin: Vector2 = chart.get_center()+trip.pin*chart.size/Vector2(360,-180)
 	draw_circle(pin,11,INK)
-	draw_circle(pin,9,GOLD,false,2,true)
-	draw_circle(pin,3,WHITE)
-	_text("Tap the map to choose a landing site",Vector2(center,y+393),20)
-	_text(trip.Sortie.SITES[trip.body.id] if trip.pin == Vector2.ZERO else "%.2f°   /   %.2f°" % [trip.pin.y,trip.pin.x],Vector2(center,y+425),25,CYAN)
-	_text("Protected crust  /  Taking samples raises heat" if trip.body.protected else "Explore freely   ·   Survey   ·   Collect samples",Vector2(center,y+459),19,GOLD if trip.body.protected else DIM)
+	draw_circle(pin,9,WHITE,false,2,true)
+	draw_circle(pin,3,GOLD)
+	for i in 4:
+		var zone: Dictionary = trip.Sortie.Atlas.WORLDS[trip.body.id][i]
+		var active: bool = zone.id == selected.id
+		var cell := Vector2(x+(i%2)*(width*.5+3.),y+319+58*(i/2))
+		var box := Rect2(cell,Vector2(width*.5-3.,52))
+		zones["biome_"+str(i)] = box
+		draw_rect(box,Color("163e51") if active else Color("101e30"))
+		draw_rect(box,CYAN if active else Color("31465f"),false,1.25)
+		draw_rect(Rect2(cell+Vector2(6,7),Vector2(5,38)),Color(zone.color))
+		_text(zone.label,cell+Vector2(18,21),18,WHITE,false)
+		var key: String = trip.Sortie.Atlas.stock_key(trip.body.id,zone.id)
+		var amount := "" if trip.practice else "  ×%d" % Game.sim.deposits.get(key,0)
+		_text(zone.name+amount,cell+Vector2(18,42),17,GOLD if active else DIM,false)
+	var warning: bool = trip.body.protected and not trip.practice
+	_text("Protected   /   Samples raise Compact heat" if warning else "Pick a biome or tap the map to land",Vector2(center,y+458),18,GOLD if warning else DIM)
 	_button("land","Deploy shuttle",Rect2(x,y+480,width,57),true)
 	_button("reset","Default pad",Rect2(x,y+547,width*.57,51))
 	_button("exit","Back",Rect2(x+width*.57+9,y+547,width*.43-9,51))
@@ -107,14 +122,23 @@ func _map() -> void:
 func _pause() -> void:
 	draw_rect(Rect2(0,0,w,h),Color("050916a0"))
 	var x := w*.5
-	var y := h*.5-207
+	var y := h*.5-237
 	var down: bool = trip.screen == "down"
-	draw_rect(Rect2(x-244,y,488,414),INK)
+	draw_rect(Rect2(x-244,y,488,474),INK)
 	draw_rect(Rect2(x-244,y,488,3),RED if down else CYAN)
 	_text("SIGNAL LOST" if down else "FIELD LOG",Vector2(x,y+52),27,WHITE,true,true)
 	_text("%s    /    %d m traveled    /    %d sites" % [trip.body.name,int(trip.run.traveled),trip.run.mapped.size()],Vector2(x,y+94),21,CYAN)
 	var coords: Vector2 = trip.run.coordinates()
 	_text("%.5f°     %.5f°     ·     %d samples" % [coords.y,coords.x,trip.run.samples],Vector2(x,y+127),21)
+	var entries := PackedStringArray()
+	for id in trip.run.pack:
+		entries.append("%s ×%d" % [trip.Sortie.Atlas.find_resource(id).name,trip.run.pack[id]])
+	if entries.is_empty():
+		entries.append("Approach a deposit and select Gather")
+	_text("    ·    ".join(entries.slice(0,2)),Vector2(x,y+165),19,MINT)
+	if entries.size() > 2:
+		_text("    ·    ".join(entries.slice(2)),Vector2(x,y+189),19,MINT)
+	y += 60.
 	var info := "Practice only   /   Campaign unchanged" if trip.practice else "Return to orbit to keep survey data and samples"
 	if down:
 		info = "Rescue complete   /   Field pack lost"
@@ -180,10 +204,19 @@ func _walk() -> void:
 		if dist > 25 or region.done:
 			continue
 		var p := _project(region.pos,1.8)
+		# Keep the first harvest cue clear of the controls on uphill landings.
+		if dist <= 12. and p.x > 105. and p.x < w-105. and p.y > -180.:
+			p.y = maxf(p.y,164. if tall else 120.)
 		if p.y < 115 or p.y > h-125:
 			continue
 		var col := RED if region.guarded else GOLD
-		_text("%s   %d m" % [region.kind.to_upper(),int(dist)],p,18,col)
+		var label: String = region.kind
+		if region.has("resource"):
+			label = region.resource.name
+			if run.remaining(region.resource.id) == 0:
+				label += "  ·  empty"
+				col = DIM
+		_text("%s   %d m" % [label.to_upper(),int(dist)],p,18,col)
 		draw_polyline(PackedVector2Array([p+Vector2(-6,7),p+Vector2(0,13),p+Vector2(6,7)]),col,2,true)
 	for u in run.units:
 		var p := _project(u.pos,2.26 if u.heavy else 2.)
@@ -194,7 +227,8 @@ func _walk() -> void:
 	for item in trip.hits:
 		_text(str(item[1]),_project(item[0]+run.base,2.52-item[2]),23,WHITE)
 	draw_rect(Rect2(16,9,260,93),Color(INK,.62))
-	_text("EXPLORE   /   "+trip.body.name.to_upper(),Vector2(145,32),15,WHITE,true,true)
+	var biome: Dictionary = run.atlas.biome(run.pos-run.base)
+	_text(trip.body.name.to_upper()+"   /   "+biome.label.to_upper(),Vector2(145,32),16,WHITE)
 	draw_line(Vector2(24,44),Vector2(266,44),GOLD,2)
 	for i in 3:
 		var x := 61.+i*83
@@ -245,10 +279,13 @@ func _walk() -> void:
 	if run.message_time > 0:
 		label = run.message
 	elif not run.nearby.is_empty() and not run.nearby.done:
-		var box := Rect2(w*.5-119,h-190 if mobile else h-162,238,54)
+		var box := Rect2(w*.5-142,h-190 if mobile else h-162,284,54)
 		if mobile:
 			box.position.y = h-357 if tall else h-144
-		_button("scan",("Scan   /   " if mobile else "E   /   Scan   ")+run.nearby.kind.capitalize(),box,true)
+		var prompt: String = "Scan "+run.nearby.kind.capitalize()
+		if run.nearby.has("resource") and run.remaining(run.nearby.resource.id) > 0:
+			prompt = "Gather "+run.nearby.resource.name
+		_button("scan",("" if mobile else "E   /   ")+prompt,box,true)
 	elif run.elapsed < 7.:
 		label = "Left drag to move   ·   Right drag to look" if mobile else "WASD   Move     ·     Right drag   Look     ·     Space   Fire     ·     Esc   Return"
 	if label != "":
