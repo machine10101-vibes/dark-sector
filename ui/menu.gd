@@ -17,7 +17,7 @@ var mast: Label
 var preview: HBoxContainer
 var preview_label: Label
 var preview_stats: Label
-var select_box: Control
+var select_box := preload("res://ui/mothership_picker.gd").new()
 const Departure := preload("res://ui/departure.gd")
 var dock := Departure.new()
 var login_plate: Control
@@ -47,9 +47,6 @@ var worlds_list: VBoxContainer
 var chosen_ship := ""
 var creating_ship := false
 var waiting := ""
-var select_row: GridContainer
-var select_scroll: ScrollContainer
-var select_spacer: Control
 var creating_account := false
 var sign_in_button: Button
 var create_button: Button
@@ -151,41 +148,10 @@ func _ready() -> void:
 		var key := ThemeKit.button("Zoom out" if direction<0 else "Zoom in")
 		key.pressed.connect(_survey_zoom.bind(direction))
 		survey_controls.add_child(key)
-	select_box = VBoxContainer.new()
-	select_box.add_theme_constant_override("separation", 8)
-	select_box.visible = false
+	select_box.hide()
 	root.add_child(select_box)
-	var commission_kicker := ThemeKit.label("COMMISSION", 13, Color("5ad7f0"))
-	commission_kicker.custom_minimum_size.x = 320.0
-	select_box.add_child(commission_kicker)
-	var commission_title := ThemeKit.heading("Choose a mothership", 25)
-	commission_title.custom_minimum_size.x = 320.0
-	select_box.add_child(commission_title)
-	var commission_copy := ThemeKit.label("Needle scouts, Barn hauls, Beak fights. The yard fit comes with the keel.", 14, Color("b7d7e2"))
-	commission_copy.custom_minimum_size.x = 320.0
-	select_box.add_child(commission_copy)
-	select_spacer = Control.new()
-	select_spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	select_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	select_box.add_child(select_spacer)
-	select_scroll = ScrollContainer.new()
-	select_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	select_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	select_scroll.follow_focus = true
-	select_box.add_child(select_scroll)
-	select_row = GridContainer.new()
-	select_row.columns = 3
-	select_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	select_row.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	select_row.add_theme_constant_override("h_separation", 12)
-	select_row.add_theme_constant_override("v_separation", 12)
-	select_scroll.add_child(select_row)
-	for class_id in ["vesper", "anvil", "kestrel"]:
-		select_row.add_child(_card(class_id))
-	var back := ThemeKit.button("Back")
-	back.pressed.connect(func(): _show_ships() if creating_ship else _show_root())
-	select_box.add_child(back)
-	select_box.gui_input.connect(_select_surface_input)
+	select_box.confirmed.connect(_choose)
+	select_box.cancelled.connect(func(): _show_ships() if creating_ship else _show_root())
 	_build_login()
 	_build_ships()
 	_build_worlds()
@@ -200,7 +166,7 @@ func _ready() -> void:
 	chart.hide()
 	root.add_child(chart)
 	# Wrapped labels report a one-character-wide minimum until the first layout.
-	for box in [root_box, select_box, register]:
+	for box in [root_box, register]:
 		box.minimum_size_changed.connect(_fit, CONNECT_DEFERRED)
 	_show_root()
 	get_viewport().size_changed.connect(_fit)
@@ -231,7 +197,6 @@ func _fit() -> void:
 	var touch := ScreenKit.wants_touch()
 	var portrait := screen.aspect() < 1.15
 	stage_host.stretch_shrink = 2 if touch and screen.y > 1300 else 1
-	var mark_y := 18.0
 	var compact := touch and not portrait and ScreenKit.view_per_window() > 1.25
 	var menu_w := screen.x * .86 if portrait else 374.0
 	if compact:
@@ -249,17 +214,8 @@ func _fit() -> void:
 	preview_stats.visible = (root_box.position.y > screen.y * .43 if portrait else screen.y > 550.)
 	preview.size = Vector2(minf(screen.x * .91, 434 * scale), (72 if preview_stats.visible else 48) * scale)
 	preview.position = Vector2((screen.x - preview.size.x) * .5, root_box.position.y - preview.size.y - 32) if portrait else screen - preview.size - Vector2(44, 36)
-	select_box.position = Vector2(28, 18)
-	select_box.size = screen - Vector2(56, 32)
-	if select_row != null:
-		var stacked := touch or screen.x < 980.0
-		select_row.columns = 1 if stacked else 3
-		if select_spacer != null:
-			select_spacer.visible = true
-			select_spacer.custom_minimum_size = Vector2(0, 150 if stacked else 0)
-		if select_scroll != null:
-			select_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL if stacked else Control.SIZE_SHRINK_END
-			select_scroll.custom_minimum_size = Vector2(0, 0 if stacked else select_row.get_combined_minimum_size().y)
+	if select_box.visible:
+		select_box.fit(screen,stage)
 	if dock.visible:
 		dock.fit(screen)
 	var register_scale := minf(screen.x / 750.0, ScreenKit.view_per_window()) if portrait else 1.0
@@ -282,11 +238,6 @@ func _fit() -> void:
 		survey_controls.position = Vector2(16.,screen.y-full_button.size.y-16.)
 		if ScreenKit.wants_touch():
 			full_button.add_theme_font_size_override("font_size", int(finger * 0.28))
-		if touch:
-			mark_y = full_button.position.y + full_button.size.y + 10.0
-			if portrait:
-				select_box.position.y = mark_y
-				select_box.size.y = screen.y - mark_y - 14
 	backdrop.queue_redraw()
 
 
@@ -308,7 +259,7 @@ func _touch_menu() -> void:
 				label.add_theme_font_size_override("font_size", int(label.get_meta("base_font")))
 		return
 	var finger := ScreenKit.finger()
-	for box in [root_box, preview, select_box]:
+	for box in [root_box, preview]:
 		if box == null:
 			continue
 		_touch_branch(box, finger)
@@ -444,38 +395,14 @@ func _show_root() -> void:
 
 func _show_select() -> void:
 	_hide_pages()
+	full_button.hide()
 	select_box.show()
-	# Keep the commissioning surface interactive after a mobile layout pass.
-	# The parent menu intentionally ignores input so the 3D stage can remain
-	# visible, while this page and its scroll content must explicitly capture it.
-	select_box.mouse_filter = Control.MOUSE_FILTER_STOP
-	select_scroll.mouse_filter = Control.MOUSE_FILTER_STOP
-	backdrop.wash = "bottom"
+	select_box.preview(Yard.HULLS[0])
+	backdrop.wash = "cinema"
 	backdrop.queue_redraw()
 	stage.set_mode("select")
 	_stage_live(true)
-	call_deferred("_fit")
-
-
-func _select_surface_input(event: InputEvent) -> void:
-	if not creating_ship:
-		return
-	var released := false
-	var point := Vector2.ZERO
-	if event is InputEventScreenTouch:
-		released = not event.pressed
-		point = event.position
-	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-		released = not event.pressed
-		point = event.position
-	if not released:
-		return
-	for card in select_row.get_children():
-		for candidate in card.find_children("*", "Button", true, false):
-			var button := candidate as Button
-			if button != null and button.visible and button.get_global_rect().has_point(select_box.get_global_transform() * point):
-				_choose(button.get_meta("class_id", ""))
-				return
+	_fit()
 
 
 func _enter_reach() -> void:
@@ -661,18 +588,6 @@ func _cycle_preview(step: int) -> void:
 	preview_label.text = "%s   /   %s" % [str(ship.callsign).to_upper(), str(ship.class_name).to_upper()]
 
 
-func _portrait(class_id: String, height: float) -> TextureRect:
-	var art := TextureRect.new()
-	art.texture = Silhouette.portrait(class_id)
-	art.custom_minimum_size = Vector2(0, height)
-	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	art.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	art.clip_contents = true
-	return art
-
-
 func _field(hint: String, secret: bool) -> LineEdit:
 	var node := LineEdit.new()
 	node.placeholder_text = hint
@@ -789,11 +704,14 @@ func _on_online(path: String, ok: bool, data: Dictionary) -> void:
 		_show_ships()
 		return
 	if path == "/api/motherships":
-		if data.has("mothership"):
-			if not ok:
-				ships_status.text = str(data.get("error", "Could not commission that mothership."))
+		if select_box.pending:
+			if not ok or not data.has("mothership"):
+				select_box.set_pending(false,str(data.get("error","Could not commission that mothership.")))
 				return
-			Online.list_motherships()
+			selected_id = str(data.mothership.id)
+			selected_class = select_box.selected
+			select_box.set_pending(false)
+			_show_ships()
 			return
 		if ships_box.visible:
 			_fill_ships(ok, data)
@@ -960,59 +878,17 @@ func _stage_live(live: bool) -> void:
 
 
 func _choose(class_id: String) -> void:
-	if creating_ship and Online.signed_in():
-		creating_ship = false
-		_show_ships()
-		ships_status.text = "Commissioning…"
+	if creating_ship:
+		if select_box.pending or not select_box.is_visible_in_tree():
+			return
+		if not Online.signed_in():
+			_show_login()
+			auth_status.text = "Please sign in again to commission a ship."
+			return
+		select_box.set_pending(true)
 		Online.create_mothership(class_id)
 		return
 	start_game.emit(class_id)
-
-
-func _card(class_id: String) -> PanelContainer:
-	var hull: Dictionary = Game.defs.ships[class_id]
-	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(260.0, 278.0)
-	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	card.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	card.add_theme_stylebox_override("panel", ThemeKit.card(Color(str(hull.get("accent", "#3ec8e0")))))
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 4)
-	card.add_child(box)
-	if ScreenKit.wants_touch() or get_viewport().get_visible_rect().size.x < 980.0:
-		box.add_child(_portrait(class_id, 120 * _slot_scale()))
-	box.add_child(ThemeKit.heading(str(hull.callsign), 20))
-	box.add_child(ThemeKit.label(str(hull.class_name), 13, Color("5ad7f0")))
-	var blurb := ThemeKit.label(str(hull.select_blurb), 15, Color("d9e3f2"))
-	blurb.custom_minimum_size.x = 240.0
-	blurb.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	box.add_child(blurb)
-	var stats := Fit.stats(Game.defs, {"class_id": class_id, "modules": []})
-	box.add_child(ThemeKit.label(
-		"Hull %d   Hold %d   Yaw %.0f°/s" % [int(hull.hp), stats.cargo_cap, stats.yaw_deg],
-		15,
-		Color("8ec4d4")
-	))
-	var choose := ThemeKit.primary("Take the %s" % hull.callsign)
-	choose.set_meta("class_id", class_id)
-	choose.custom_minimum_size.y = 52.0
-	choose.mouse_filter = Control.MOUSE_FILTER_STOP
-	choose.focus_mode = Control.FOCUS_ALL
-	choose.pressed.connect(_choose.bind(class_id))
-	# WebView touch input is not consistent across Android browsers. Handle a
-	# direct screen-touch release as a backup to Godot's mouse emulation while
-	# ignoring the duplicate mouse release when emulation is enabled.
-	var touch_latched := false
-	choose.gui_input.connect(func(event: InputEvent):
-		if event is InputEventScreenTouch:
-			if event.pressed:
-				touch_latched = true
-			elif touch_latched:
-				touch_latched = false
-				_choose(class_id)
-	)
-	box.add_child(choose)
-	return card
 
 
 class NavGlyph extends Control:
