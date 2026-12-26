@@ -32,6 +32,7 @@ var claim_box: VBoxContainer
 var claim_status: Label
 var claim_board: Label
 var claim_buttons: Dictionary = {}
+var dock: Control
 var foundry := preload("res://ui/foundry.gd").new()
 var sheet: MarginContainer
 var industry := preload("res://ui/industry_signal.gd").new()
@@ -339,6 +340,13 @@ const ORDER_KEYS := {
 
 
 func _process(_delta: float) -> void:
+	if dock != null:
+		if Game.mode != "sector" or Game.sim == null or not Game.sim.player.alive or Game.sim.hail_open or Game.paused or Game.sim.player.hp < dock.last_hp:
+			_close_panel()
+		else:
+			foundry.refresh()
+			dock.refresh()
+			return
 	if compass != null:
 		if Game.mode != "sector" or Game.sim == null or not Game.sim.player.alive or Game.sim.hail_open:
 			_close_compass()
@@ -416,7 +424,7 @@ func _process(_delta: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if compass != null:
+	if dock != null or compass != null:
 		return
 	if Game.mode != "sector" or not (event is InputEventMouseButton) or not event.pressed:
 		return
@@ -465,6 +473,13 @@ func _unhandled_input(event: InputEvent) -> void:
 	if Game.mode != "sector" or not (event is InputEventKey) or not event.pressed or event.echo:
 		return
 	var key: Key = (event as InputEventKey).keycode
+	if dock != null:
+		if key == KEY_ESCAPE or key == KEY_B:
+			_close_panel()
+		elif key == KEY_H:
+			_toggle("hangar")
+		get_viewport().set_input_as_handled()
+		return
 	if results.visible or finish_at >= 0:
 		get_viewport().set_input_as_handled()
 		return
@@ -613,6 +628,7 @@ func _build_panel() -> void:
 	panel.add_child(spindle)
 	spindle.hide()
 	spindle.close_requested.connect(_close_panel)
+	spindle.upgrades_requested.connect(_dock_from_city)
 	panel.add_child(ship_log)
 	ship_log.hide()
 	ship_log.close_requested.connect(_close_panel)
@@ -627,6 +643,7 @@ func _build_panel() -> void:
 	fleet_bay.plan_requested.connect(_show_plan)
 	panel.add_child(foundry)
 	foundry.hide()
+	foundry.selection_changed.connect(_sync_dock)
 	foundry.close_requested.connect(_close_panel)
 	foundry.outfit_requested.connect(_show_foundry.bind(false))
 	var box := VBoxContainer.new()
@@ -1105,7 +1122,33 @@ func _place_panel() -> void:
 	panel.position = ((Vector2(screen.x, floor_y) - frame * k) * .5).round() if touch else Vector2(screen.x - frame.x - 16., 64.)
 
 
-func _show_foundry(show_plans: bool) -> void:
+func _dock_from_city() -> void:
+	_open("bay")
+	if foundry.kind != "module":
+		foundry._page("module")
+
+
+func _sync_dock() -> void:
+	var active := panel_kind == "bay" and foundry.visible and foundry.kind == "module" and not Game.duel
+	var sector = get_parent().sector
+	if active:
+		if dock == null:
+			dock = preload("res://ui/upgrade_dock.gd").new()
+			add_child(dock)
+			touch_pad.clear_helm()
+			sector.set_outfitting(true)
+			root.hide()
+			dock.open(foundry, sector.stage)
+		dock.select_module(foundry.recipe.module)
+	elif dock != null:
+		dock.hide()
+		dock.queue_free()
+		dock = null
+		sector.set_outfitting(false)
+		root.show()
+
+
+func _show_foundry(show_plans: bool, opening := false) -> void:
 	fleet_bay.visible = panel_kind == "hangar"
 	spindle.visible = panel_kind == "city"
 	if spindle.visible:
@@ -1117,6 +1160,8 @@ func _show_foundry(show_plans: bool) -> void:
 	foundry.visible = show_plans
 	panel_scroll.scroll_vertical = 0
 	_place_panel()
+	if not show_plans or not opening:
+		_sync_dock()
 
 
 func _open(kind: String) -> void:
@@ -1131,7 +1176,7 @@ func _toggle(kind: String) -> void:
 		return
 	panel_kind = kind
 	panel.show()
-	_show_foundry(kind == "bay")
+	_show_foundry(kind == "bay", true)
 	bay_box.visible = kind == "bay"
 	flight_box.visible = kind == "flight"
 	claim_box.visible = kind == "claim"

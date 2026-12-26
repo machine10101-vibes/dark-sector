@@ -7,6 +7,7 @@ var cam := Eye.new()
 var director := preload("res://world/fire_control.gd").new()
 var effects := preload("res://world/battle_fx.gd").new()
 var mapping := false
+var outfitting := false
 var helm_zoom := 0.9
 var return_zoom := .9
 var combat_zoom := 0.9
@@ -79,8 +80,17 @@ func set_mapping(active: bool) -> void:
 	queue_redraw()
 
 
+func set_outfitting(active: bool) -> void:
+	outfitting = active
+	set_mapping(active)
+	stage.visible = not active and is_visible_in_tree()
+
+
 func _process(delta: float) -> void:
 	if mapping:
+		# Unlike the compass, the shipyard keeps fabrication and the world clock running.
+		if outfitting and Game.mode == "sector" and Game.sim != null and not Game.paused:
+			Game.sim.tick(delta, {"brake": 1.} if Game.sim.in_city() else {})
 		return
 	if Game.mode != "sector" or Game.sim == null or stage == null:
 		return

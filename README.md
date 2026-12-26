@@ -2,6 +2,14 @@
 
 Third-person 3D spaceflight in Ashen Reach. The online game opens on the landing page, then email and password, then the motherships saved on that account, then **World 1**. Open **Fleet register** from the landing page for annotated three-quarter portraits and overhead views of all eighteen vessel types. Use **Next hull** under Local Traffic to inspect both Vellum cutters and all three Red Keel skiffs.
 
+## Shipyard upgrades
+
+At the Spindle, select **Upgrades**. You can also open **Build** at the helm or press **B** and choose **Upgrades**. Drag the ship to orbit it and pinch or scroll to zoom. **Reset view** returns to the starting angle.
+
+Choose a category and a part to compare its effect on the current ship. **Restore** clears the preview. **Forge and fit** spends the listed materials and installs a permanent module. **Find ore** helps locate missing materials. In **Paint**, choose a finish and press **Apply paint** to keep it on that ship. Paint is free. **Outfit** still handles repairs and trading.
+
+**Exit** or Escape returns to flight. Fabrication and flight continue during inspection. The ship brakes when docked at the Spindle. Hull damage closes the preview.
+
 ## Universe compass
 
 In campaign flight, choose **Compass** at the helm, tap a blank part of the radar or press **M**. The opening view frames the whole playable Ashen Reach. Your ship, stations, planets, moon, star, belts, chart additions, deployed craft, traffic, wrecks and resource sites use the current sector positions. Contacts on the radar still lock targets. Local flight pauses while you browse. Other online pilots can keep playing.

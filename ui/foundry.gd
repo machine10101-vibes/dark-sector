@@ -1,5 +1,6 @@
 extends Control
 
+signal selection_changed
 signal close_requested
 signal outfit_requested
 
@@ -105,6 +106,7 @@ func choose(page: String, id: String) -> void:
 		skin.set_content_margin_all(4)
 		tabs[i].add_theme_stylebox_override("normal", skin)
 	refresh()
+	selection_changed.emit()
 
 
 func _start() -> void:
