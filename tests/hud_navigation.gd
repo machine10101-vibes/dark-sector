@@ -34,6 +34,14 @@ func tap(id: String) -> void:
 	await redraw()
 
 
+func route_tap(ribbon, x: float) -> void:
+	var event := InputEventScreenTouch.new()
+	event.position = Vector2(x,48)*ribbon.unit
+	event.pressed = true
+	ribbon._gui_input(event)
+	await redraw()
+
+
 func _run() -> void:
 	var main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
@@ -47,6 +55,33 @@ func _run() -> void:
 	trip.command("skip")
 	await redraw()
 	var run = trip.run
+	await tap("log")
+	await tap("track_venom_sac")
+	check(trip.screen=="walk" and trip.nav.pin.has("hunt"),"Find the source of a creature drop")
+	var hunter: Dictionary = run.units.filter(func(u): return u.tile==trip.nav.pin.hunt and u.has("species")).front()
+	hunter.pos.x += 1.
+	check(trip.nav.objective(run).at==hunter.pos-run.base,"Update bearing when a tracked hunter moves")
+	await tap("stop_tracking")
+	check(trip.nav.tracking=="" and trip.nav.pin.is_empty(),"Cancel guidance")
+	await tap("log")
+	await tap("track_spore_silk")
+	check(trip.nav.tracking=="spore_silk" and run.samples==0,"Track without gathering remotely")
+	var first: Dictionary = trip.nav.pin
+	run.mapped[first.tile] = true
+	run.outcrops[first.tile[0]].done = true
+	check(trip.nav.objective(run).tile!=first.tile and trip.nav.pin.material=="spore_silk","Chain next matching source")
+	run.mapped.erase(first.tile)
+	run.outcrops[first.tile[0]].done = false
+	run.room = 0
+	check(trip.nav.objective(run).kind=="home","Full cargo overrides the hunt")
+	run.room = 99
+	var stock: int = run.stocks["mire/spore_silk"]
+	run.stocks["mire/spore_silk"] = 0
+	check(trip.nav.objective(run).get("material")!="spore_silk" and trip.nav.tracking=="","Ignore depleted deposits")
+	await tap("log")
+	check(not trip.overlay.zones.has("track_spore_silk"),"Empty deposits disabled")
+	run.stocks["mire/spore_silk"] = stock
+	await tap("resume")
 	await tap("survey")
 	check(trip.screen=="survey" and trip.nav.signals.size()>5,"Open local map")
 	var clock: float = run.elapsed
@@ -96,14 +131,24 @@ func _run() -> void:
 	await redraw()
 	var sim = root.get_node("Game").sim
 	var console = main.hud.cluster
+	var ribbon = main.hud.ribbon
+	check(ribbon.visible and ribbon.displayed=="cinder","Show nearest destination on the helm")
+	var focus: Dictionary = sim.focus.duplicate()
+	await route_tap(ribbon,385.)
+	check(console.route.id!="cinder" and sim.focus==focus and sim.helm.course.is_empty(),"Preview without changing helm or focus")
+	await route_tap(ribbon,160.)
+	check(console.preview=="" and console.route.id=="cinder","Dismiss preview")
 	var planet = sim.planet("mire")
 	sim.focus = {"kind":"planet","id":planet.id,"pos":planet.pos,"radius":planet.radius,"name":planet.name}
 	console.read(sim)
 	check(console.route_mode=="plot" and console.route.id=="mire" and sim.helm.course.is_empty(),"Passive preview")
-	console.command.emit("plot","mire")
+	await redraw()
+	await route_tap(ribbon,299.)
 	check(sim.helm.course.get("id")=="mire","Plot from console")
 	console.read(sim)
 	check(console.route_mode=="cancel_course","Autopilot control")
+	console.browse(sim,1)
+	check(console.route.id=="mire" and console.preview=="","Do not browse away from an active course")
 	console.command.emit("cancel_course","mire")
 	check(sim.helm.course.is_empty(),"Cancel autopilot")
 	sim.player.pos = planet.pos+Vector2(planet.radius+40.,0)

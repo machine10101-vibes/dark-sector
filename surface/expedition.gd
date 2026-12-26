@@ -164,7 +164,7 @@ func touchdown(animate := false) -> void:
 	cam.v_offset = 0.
 	cam.near = .06
 	cam.far = 150.
-	nav.pin = {}
+	nav.select({})
 	run = Sortie.new(body,pin)
 	if not practice:
 		run.use_hold(Game.sim)
@@ -308,23 +308,35 @@ func command(action: String) -> void:
 			"survey","resume":
 				screen = "walk"
 			"clear_pin":
-				nav.pin = {}
+				nav.select({})
 				screen = "walk"
 			"more":
 				nav.page = (nav.page+1)%maxi(1,ceili(nav.signals.size()/float(nav.PAGE)))
 			_:
 				if action=="home":
-					nav.pin = nav.home(run)
+					nav.select(nav.home(run))
 				elif action.begins_with("pin_"):
 					var index := action.trim_prefix("pin_").to_int()
 					if index<0 or index>=nav.signals.size():
 						return
-					nav.pin = nav.signals[index]
+					nav.select(nav.signals[index])
 				else:
 					return
 				_face(nav.pin)
 				screen = "walk"
 				audio.play("scan_done",0.,-9.)
+		return
+	if screen=="pause" and not gear_log and action.begins_with("track_"):
+		var id := action.trim_prefix("track_")
+		if nav.tracking==id:
+			nav.select({})
+		elif nav.track(run,id):
+			_face(nav.objective(run))
+			audio.play("scan_done",0.,-9.)
+			screen = "walk"
+		return
+	if screen=="walk" and action=="stop_tracking":
+		nav.select({})
 		return
 	if screen in ["pause","down"] and action in ["gear_log","cargo_log"]:
 		gear_log = action=="gear_log"
@@ -367,7 +379,7 @@ func command(action: String) -> void:
 			yard.bay_range = 0.
 			_release()
 		else:
-			nav.pin = nav.home(run)
+			nav.select(nav.home(run))
 			_face(nav.pin)
 			run.notify("Facing jumper   /   Walk to the cyan diamond")
 		return

@@ -264,6 +264,12 @@ selected planet or active planetary course. With no target selected, the
 console suggests the nearest landable planet. Distance is measured from
 the surface. Choose **Plot course** to start autopilot, **Cancel course**
 to take the helm or **Landing map** to choose a landing site when in range.
+Before setting a course, use the arrows on the planet panel to compare
+destinations. Tap **Preview** to return to the current selection. The amber
+pointer around the globe shows the turn relative to the bow. The estimate
+uses current closing speed and ends at jumper range. It will change as you
+turn or accelerate. Alerts and industry controls take priority over this panel.
+
 The ship preview opens flight details. Empty module slots open the outfitter.
 Use the page counter in the hold for more than eight cargo stacks.
 
@@ -276,6 +282,13 @@ Collecting a tracked deposit advances the guide. A full pack directs the
 automatic guide back to the jumper.
 
 Tap the location panel for cargo or the suit panel for your loadout.
+Each cargo row shows a habitat or source. Tap a distance to follow a
+nearby deposit or hunter. The guide tracks a moving creature and switches
+to another matching source after collection when one is nearby. **No signal**
+means no source is currently loaded nearby. **Empty** means the planetary
+stock is exhausted. Tap **Stop** under the heading to end tracking. Choosing
+a different pin on the scanner also replaces this route.
+
 Selecting the active weapon reloads it. A red arc points toward an
 attacking creature, and the countdown shows its remaining windup.
 
@@ -393,7 +406,7 @@ landing point. Test with `godot --headless --script tests/planetfall.gd`.
 Run `godot --headless --script tests/jumper.gd` for deployment, equipment,
 ammunition transfers, research and campaign settlement.
 Run `godot --headless --script tests/hud_navigation.gd` to exercise scanner
-controls, persistent bearings, weapon controls and the flight console.
+controls, persistent bearings, material tracking, weapon controls and flight previews.
 Run `godot --headless --script tests/field_environment.gd` to test canopy
 placement, tracks, harvest state and tile unloading. To capture the 12
 habitats, set `SHOT` to an absolute output prefix and run

@@ -26,6 +26,14 @@ func _run() -> void:
 	await capture("Surface")
 	t.command("pause")
 	await capture("Cargo")
+	t.command("track_spore_silk")
+	t.yard.update(t.run,t.cam,0.,t.overlay.size.aspect())
+	await capture("Tracking")
+	t.command("pause")
+	t.command("track_venom_sac")
+	t.yard.update(t.run,t.cam,0.,t.overlay.size.aspect())
+	await capture("Hunt")
+	t.command("pause")
 	t.command("gear_log")
 	await capture("Loadout")
 	t.command("survey")
@@ -54,8 +62,12 @@ func _run() -> void:
 	await capture("Flight")
 	var sim = root.get_node("Game").sim
 	var body = sim.planet("mire")
+	main.hud.cluster.browse(sim,1)
+	await capture("Preview")
+	main.hud.cluster.preview = ""
 	sim.focus = {"kind":"planet","name":body.name,"id":body.id,"pos":body.pos,"radius":body.radius}
 	HelmAssist.set_course(sim)
+	sim.player.vel = sim.player.pos.direction_to(body.pos)*72.
 	await capture("Course")
 	main.queue_free()
 	await process_frame

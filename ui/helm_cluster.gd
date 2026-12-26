@@ -37,6 +37,8 @@ var facing := 0.0
 var slots: Array = []
 var font: Font
 var route := {}
+var preview := ""
+var preview_focus := ""
 var route_mode := ""
 var offset_angle := 0.
 var surface_range := 0.
@@ -129,10 +131,28 @@ func read(sim) -> void:
 	queue_redraw()
 
 
+func browse(sim, step: int) -> void:
+	if not sim.helm.course.is_empty() or route.is_empty():
+		return
+	var worlds := []
+	for body in sim.planets:
+		if body.has("radius_km"):
+			worlds.append(body.id)
+	if worlds.size()<2:
+		return
+	preview_focus = sim.focus.get("id","")
+	preview = worlds[posmod(worlds.find(route.id)+step,worlds.size())]
+	read(sim)
+
+
 func _route(sim) -> void:
 	route = {}
 	var course: Dictionary = sim.helm.course
 	var mark: Dictionary = course if not course.is_empty() else sim.focus
+	if not course.is_empty() or preview_focus!=sim.focus.get("id","") or Game.combat:
+		preview = ""
+	if preview!="":
+		mark = {"kind":"planet","id":preview}
 	if mark.get("kind","")=="planet":
 		var world = sim.planet(mark.id)
 		if world!=null and world.has("radius_km"):

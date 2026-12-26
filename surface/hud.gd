@@ -39,10 +39,15 @@ func pick(p: Vector2) -> String:
 
 func _text(s: String, p: Vector2, px := 18, col := WHITE, center := true, title := false) -> void:
 	var f := ThemeKit.DISPLAY if title else ThemeKit.CONSOLE
+	# Rasterize at canvas resolution, particularly on portrait displays.
+	draw_set_transform(Vector2.ZERO)
+	p *= k
+	px = roundi(px*k)
 	if center:
 		p.x -= f.get_string_size(s,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x*.5
-	draw_string_outline(f,p,s,HORIZONTAL_ALIGNMENT_LEFT,-1,px,4,Color("040817dd"))
-	draw_string(f,p,s,HORIZONTAL_ALIGNMENT_LEFT,-1,px,col)
+	draw_string_outline(f,p.round(),s,HORIZONTAL_ALIGNMENT_LEFT,-1,px,roundi(4*k),Color("040817dd"))
+	draw_string(f,p.round(),s,HORIZONTAL_ALIGNMENT_LEFT,-1,px,col)
+	draw_set_transform(Vector2.ZERO,0,Vector2.ONE*k)
 
 
 func _button(id: String, label: String, r: Rect2, active := false) -> void:
@@ -188,19 +193,38 @@ func _pause() -> void:
 			_text(gear_rows[j][1],row+Vector2(326,28),19,WHITE)
 		_text("Service gear at the jumper    /    %d m" % ceili(run.bay.distance(run)),mid+Vector2(0,439),17,MINT)
 	else:
-		_text("LOCAL STOCK",a+Vector2(9,168),15,DIM,false)
-		for j in 3:
-			_text(["PACK","LOCKER","HOLD"][j],a+Vector2(271+j*88,168),15,DIM)
+		_text("MATERIAL   /   SOURCE",a+Vector2(9,164),14,DIM,false)
+		for j in 4:
+			_text(["PACK","BAY","HOLD","TRACK"][j],a+Vector2([228,285,343,433][j],164),14,DIM)
 		var list: Array = run.bay.items(run.site)
 		for i in list.size():
-			var row := a+Vector2(0,178+i*39)
+			var row := a+Vector2(0,171+i*41)
 			var item: Dictionary = list[i]
-			draw_rect(Rect2(row,Vector2(490,37)),Color("102238"))
-			draw_texture_rect(SectorArt.texture(item.id),Rect2(row+Vector2(6,2),Vector2(33,33)),false)
-			_text(item.name,row+Vector2(50,25),18,WHITE,false)
+			var selected: bool = trip.nav.tracking==item.id
+			var target: Dictionary = {} if down else trip.nav.source(run,item.id)
+			var enabled: bool = not down and (selected or not target.is_empty())
+			var ink := RED if i==5 else MINT
+			var rect := Rect2(row,Vector2(490,39))
+			var hover: bool = enabled and not trip.touch and rect.has_point(trip.pointer/k)
+			draw_rect(rect,Color("17415a") if hover or selected else Color("102238"))
+			draw_texture_rect(SectorArt.texture(item.id),Rect2(row+Vector2(5,1),Vector2(37,37)),false)
+			_text(item.name,row+Vector2(48,17),17,WHITE,false)
+			var origin: String = item.get("label","Outcrops" if i==4 else run.Fauna.SPECIES[run.site].hunter)
+			_text(origin,row+Vector2(48,33),14,ink if enabled else DIM,false)
 			for j in 3:
 				var count := int([run.pack,run.bay.locker,run.bay.cargo][j].get(item.id,0))
-				_text(str(count),row+Vector2(271+j*88,25),19,MINT if count else DIM)
+				_text(str(count),row+Vector2(228+j*57,26),18,MINT if count else DIM)
+			var cue := "Empty" if run.remaining(item.id)==0 else "No signal"
+			if down:
+				cue = "—"
+			elif enabled:
+				zones["track_"+item.id] = rect
+				cue = "Stop" if selected else "%d m" % ceili(trip.nav.delta(run,target).length())
+				draw_rect(Rect2(row+Vector2(379,3),Vector2(108,33)),Color(ink,.13))
+				draw_rect(Rect2(row+Vector2(379,3),Vector2(108,33)),Color(ink,.68),false,1.)
+				if not selected:
+					_diamond(row+Vector2(395,20),5.,ink)
+			_text(cue,row+Vector2(441 if enabled and not selected else 433,25),16,ink if enabled else DIM)
 		_text("Pack   %d / %d      ·      Cargo space   %d" % [run.bay.pack_size(run),run.bay.capacity(),run.room-run.samples],mid+Vector2(0,439),18,CYAN)
 	var info := "Practice only   /   Campaign unchanged" if trip.practice else "Return to orbit to keep survey data and samples"
 	if down:
@@ -214,7 +238,9 @@ func _pause() -> void:
 		_button("exit","Abort and discard field pack",Rect2(a+Vector2(0,565),Vector2(490,53)))
 	else:
 		_button("exit","Back to title" if trip.practice else "Back to ship",Rect2(a+Vector2(239,495),Vector2(251,56)))
-		_text("Select an equipped weapon to reload",mid+Vector2(0,599),18,DIM)
+		if not down:
+			var tip := "Select an equipped weapon to reload" if gear else "Tap a distance to track the nearest source"
+			_text(tip,mid+Vector2(0,599),18,DIM)
 
 
 func _circle(p: Vector2, r: float, id: String, glyph: String, key: String, col: Color, wait := 0.) -> void:
@@ -262,6 +288,7 @@ func _walk() -> void:
 	var run = trip.run
 	if run.hurt > 2.51:
 		draw_rect(Rect2(0,0,w,h),Color(RED,(run.hurt-2.51)*.5))
+	var goal: Dictionary = trip.nav.objective(run)
 	for region in run.regions.values()+run.outcrops.values():
 		var dist: float = run.pos.distance_to(region.pos)
 		if dist > 25 or region.done:
@@ -285,7 +312,19 @@ func _walk() -> void:
 				col = DIM
 		var caption := "%s   %d m" % [label.to_upper(),ceili(dist)]
 		var margin := ThemeKit.CONSOLE.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x*.5+8.
-		_text(caption,Vector2(clampf(p.x,margin,w-margin),p.y),18,col)
+		var selected: bool = typeof(goal.get("tile"))==typeof(region.tile) and goal.tile==region.tile
+		var icon: bool = selected and region.has("resource")
+		margin += 17. if icon else 0.
+		var left := 222. if not tall and p.y<204 else 0.
+		var right := w-185. if p.y<301 else w
+		p.x = clampf(p.x,left+margin+5,right-margin-5)
+		var tag := Rect2(p-Vector2(margin,22),Vector2(margin*2,28))
+		draw_rect(tag,Color("04111ee0") if selected else Color("04111e80"))
+		if selected:
+			_brackets(tag,col)
+		if icon:
+			draw_texture_rect(SectorArt.texture(region.resource.id),Rect2(tag.position+Vector2(3,-1),Vector2(30,30)),false)
+		_text(caption,p+Vector2(15 if icon else 0,0),18,col)
 		draw_polyline(PackedVector2Array([p+Vector2(-6,7),p+Vector2(0,13),p+Vector2(6,7)]),col,2,true)
 	var threat := ""
 	var urgency := INF
@@ -311,6 +350,8 @@ func _walk() -> void:
 					threat = "%s    /    %s    /    %s" % [u.species.attack.to_upper(),side,alert]
 			if p.y>=70. and p.y<h-85. and p.x>64. and p.x<w-64.:
 				var cue: String = u.species.hunter+("   %d / %d" % [ceili(u.hp),u.max] if u.alert>0. else "")
+				if goal.get("hunt")==u.tile:
+					_brackets(Rect2(p-Vector2(77,28),Vector2(154,36)),RED)
 				_text(cue.to_upper(),p-Vector2(0,7),16,RED if u.wind>0. else WHITE)
 		elif u.wind > 0:
 			_text("!",p+Vector2(0,-10),25,RED)
@@ -319,7 +360,7 @@ func _walk() -> void:
 	for item in trip.hits:
 		_text(str(item[1]),_project(item[0]+run.base,2.52-item[2]),23,WHITE)
 	_location(run)
-	_heading(run,trip.nav.objective(run))
+	_heading(run,goal)
 	_circle(Vector2(w-52,50),28,"pause","II","ESC",WHITE)
 	_circle(Vector2(w-127,50),28,"zoom","Z","VIEW",CYAN)
 	_radar(Vector2(w-99,183),70.)
@@ -355,6 +396,18 @@ func _walk() -> void:
 	elif run.magazine[run.weapon]==0 and run.reserve[run.weapon]==0:
 		label = "Empty   /   Switch weapon or resupply"
 		ink = GOLD
+	elif trip.nav.tracking!="":
+		var id: String = trip.nav.tracking
+		var strip := Rect2(w*.5-170,274. if tall else 96.,340,38)
+		_plate(strip,MINT)
+		zones["stop_tracking"] = Rect2(strip.position+Vector2(245,0),Vector2(95,38))
+		draw_rect(zones["stop_tracking"],Color(MINT,.11))
+		draw_texture_rect(SectorArt.texture(id),Rect2(strip.position+Vector2(5,1),Vector2(36,36)),false)
+		var status := "Pack  %d    /    Stock  %d" % [run.pack.get(id,0),run.remaining(id)]
+		if goal.kind=="home":
+			status = "Hold full" if run.samples>=run.room else "Pack full"
+		_text(status,strip.position+Vector2(136,25),17,WHITE)
+		_text("STOP   ×",strip.position+Vector2(292,25),16,MINT)
 	elif run.elapsed<6. and run.nearby.is_empty():
 		label = "Drag left to move   ·   Drag right to look" if mobile else "WASD   Move     /     Right drag   Look     /     Space   Fire"
 	if label!="":
@@ -362,6 +415,14 @@ func _walk() -> void:
 		var width := minf(w-26.,ThemeKit.CONSOLE.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x+32)
 		draw_rect(Rect2(w*.5-width*.5,y-19,width,29),Color("04101dcd"))
 		_text(label,Vector2(w*.5,y+1),17,ink)
+
+
+func _brackets(rect: Rect2, ink: Color) -> void:
+	var pulse := 2.+1.5*cos(trip.run.elapsed*4.)
+	for x in [-1.,1.]:
+		for y in [-1.,1.]:
+			var p := rect.get_center()+Vector2(x,y)*(rect.size*.5+Vector2.ONE*pulse)
+			draw_polyline([p-Vector2(x*11,0),p,p-Vector2(0,y*7)],ink,2.,true)
 
 
 func _plate(r: Rect2, edge: Color, id := "", solid := false) -> void:
@@ -440,7 +501,7 @@ func _heading(run, goal: Dictionary) -> void:
 	for i in range(-7,8):
 		var angle := floori(degrees/10.)*10+i*10
 		var offset := (angle-degrees)*2.34
-		if absf(offset)>151. or absf(offset)<39.:
+		if absf(offset)>151. or absf(offset)<49.:
 			continue
 		var p := origin+Vector2(offset,32)
 		draw_line(p,p-Vector2(0,10 if angle%30==0 else 5),CYAN if angle%30==0 else DIM,1.5,true)
@@ -589,8 +650,11 @@ func _survey() -> void:
 		var row := b+Vector2(0,44+j*53)
 		var ink := _tint(item.kind)
 		_plate(Rect2(row,Vector2(width,47)),ink,"home" if j==0 else "pin_"+str(i))
-		_diamond(row+Vector2(23,23),7.,ink)
-		_text(item.name,row+Vector2(46,30),20,WHITE,false)
+		if not item.has("material"):
+			_diamond(row+Vector2(23,23),7.,ink)
+		else:
+			draw_texture_rect(SectorArt.texture(item.material),Rect2(row+Vector2(7,5),Vector2(36,36)),false)
+		_text(item.name,row+Vector2(49,30),18 if item.name.length()>17 else 20,WHITE,false)
 		var dir: Vector2 = nav.delta(run,item)
 		_text("%03d°" % posmod(roundi(rad_to_deg(dir.angle())+90),360),row+Vector2(width-124,30),17,DIM)
 		_text("%d m" % ceili(dir.length()),row+Vector2(width-48,30),19,ink)

@@ -56,12 +56,18 @@ func _run() -> void:
 			check(run.atlas.biome(Vector2.ZERO).id == id,"Pin agrees with globe "+id)
 			var region: Dictionary = run.regions[Vector2i.ZERO]
 			check(region.resource.id == id,"First deposit "+id)
+			var guide := preload("res://surface/field_nav.gd").new()
+			var extras: Array = Atlas.EXTRAS[body.id]
+			check(guide.source(run,extras[0].id).get("kind")=="outcrop","Field sample "+extras[0].id)
+			check(guide.source(run,extras[1].id).has("hunt"),"Hunter drop "+extras[1].id)
+			check(guide.track(run,id) and guide.objective(run).tile==region.tile,"Nearest resource "+id)
 			var left := int(sim.deposits[key])
 			var start := int(sim.player.cargo.get(id,0))
 			run.pos = region.pos
 			run.tick(.01,Vector2.ZERO,Vector2.ZERO,false)
 			run.scan()
 			run.scan()
+			check(guide.objective(run).get("at")!=region.pos-run.base,"Retire harvested pin "+id)
 			check(run.pack == {id:1} and run.samples == 1,"One sample per site "+id)
 			check(run.settle(sim) == "" and sim.deposits[key] == left,"No early transfer "+id)
 			run.result = "orbit"
