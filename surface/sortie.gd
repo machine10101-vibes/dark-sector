@@ -308,12 +308,16 @@ func swap(slot: int) -> void:
 		cooldown = maxf(.18, cooldown)
 
 
+func reload_duration() -> float:
+	return (1.12 if weapon == 0 else 1.55)*(.7 if bay.plans.has("cinder") else 1.)
+
+
 func reload_clip() -> void:
 	if reserve[weapon]<=0:
 		if message_time<=0:
 			notify("Reserve empty   /   Resupply at the jumper")
 	elif loading <= 0 and magazine[weapon] < CLIPS[weapon]:
-		loading = (1.12 if weapon == 0 else 1.55)*(.7 if bay.plans.has("cinder") else 1.)
+		loading = reload_duration()
 
 
 func evade(move: Vector2) -> void:

@@ -31,6 +31,8 @@ var stick := Vector2.ZERO
 var pointer := Vector2.ZERO
 var touch := false
 var hits := []
+var gear_log := false
+var nav := preload("res://surface/field_nav.gd").new()
 
 
 func open(id: String, tones: Node) -> void:
@@ -162,6 +164,7 @@ func touchdown(animate := false) -> void:
 	cam.v_offset = 0.
 	cam.near = .06
 	cam.far = 150.
+	nav.pin = {}
 	run = Sortie.new(body,pin)
 	if not practice:
 		run.use_hold(Game.sim)
@@ -291,8 +294,48 @@ func _extract() -> void:
 	finished.emit()
 
 
+func _face(item: Dictionary) -> void:
+	var direction := nav.delta(run,item)
+	if direction.length()>.1:
+		yard.yaw = -direction.angle()-PI*.5
+
+
 func command(action: String) -> void:
 	if screen=="closed":
+		return
+	if screen=="survey":
+		match action:
+			"survey","resume":
+				screen = "walk"
+			"clear_pin":
+				nav.pin = {}
+				screen = "walk"
+			"more":
+				nav.page = (nav.page+1)%maxi(1,ceili(nav.signals.size()/float(nav.PAGE)))
+			_:
+				if action=="home":
+					nav.pin = nav.home(run)
+				elif action.begins_with("pin_"):
+					var index := action.trim_prefix("pin_").to_int()
+					if index<0 or index>=nav.signals.size():
+						return
+					nav.pin = nav.signals[index]
+				else:
+					return
+				_face(nav.pin)
+				screen = "walk"
+				audio.play("scan_done",0.,-9.)
+		return
+	if screen in ["pause","down"] and action in ["gear_log","cargo_log"]:
+		gear_log = action=="gear_log"
+		return
+	if screen in ["walk","pause"] and action=="survey":
+		_release()
+		nav.open(run)
+		screen = "survey"
+		return
+	if screen=="walk" and action=="orient":
+		_face(nav.objective(run))
 		return
 	if screen=="ascent":
 		if action=="skip":
@@ -324,8 +367,8 @@ func command(action: String) -> void:
 			yard.bay_range = 0.
 			_release()
 		else:
-			var to_ramp: Vector2 = run.base+run.bay.RAMP-run.pos
-			yard.yaw = to_ramp.angle()+PI*.5
+			nav.pin = nav.home(run)
+			_face(nav.pin)
 			run.notify("Facing jumper   /   Walk to the cyan diamond")
 		return
 	if screen == "map" and action.begins_with("biome_"):
@@ -345,7 +388,8 @@ func command(action: String) -> void:
 				touchdown()
 		"retry": touchdown(true)
 		"reset": pin = Vector2.ZERO
-		"pause":
+		"pause","suit_log":
+			gear_log = action=="suit_log"
 			_release()
 			screen = "pause"
 		"resume": screen = "walk"
@@ -363,6 +407,10 @@ func command(action: String) -> void:
 
 
 func _key(code: Key) -> void:
+	if screen=="survey":
+		if code in [KEY_M,KEY_ESCAPE,KEY_TAB]:
+			command("resume")
+		return
 	if screen == "jumper":
 		if code>=KEY_1 and code<=KEY_5:
 			command(run.bay.TABS[code-KEY_1])
@@ -377,7 +425,7 @@ func _key(code: Key) -> void:
 	elif code == KEY_ENTER and screen in ["map","descent","landing","ascent"]:
 		command("land" if screen == "map" else "skip")
 	elif screen == "walk":
-		var actions := {KEY_J:"jumper",KEY_E:"scan",KEY_SHIFT:"dash",KEY_G:"grenade",KEY_Q:"med",
+		var actions := {KEY_M:"survey",KEY_J:"jumper",KEY_E:"scan",KEY_SHIFT:"dash",KEY_G:"grenade",KEY_Q:"med",
 			KEY_R:"load",KEY_1:"one",KEY_2:"two",KEY_Z:"zoom",KEY_TAB:"pause"}
 		if actions.has(code):
 			command(actions[code])

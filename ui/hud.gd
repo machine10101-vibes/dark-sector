@@ -799,6 +799,20 @@ func _close_compass() -> void:
 
 func _on_cluster(action: String, id: String) -> void:
 	match action:
+		"land","plot","cancel_course":
+			var sim = Game.sim
+			if sim==null or Game.paused or Game.combat or Game.duel or panel.visible or options_box.visible or sim.hail_open:
+				return
+			if action=="cancel_course":
+				if sim.helm.course.get("id","")==id:
+					HelmAssist.clear_course(sim,"Course cleared. The helm is yours.")
+				return
+			var body = sim.planet(id)
+			if body==null or not body.has("radius_km"):
+				return
+			# Never turn a late tap on a moving range boundary into a different action.
+			if (action=="land")==preload("res://surface/sortie.gd").in_range(sim,body):
+				get_parent().approach_planet(id)
 		"compass":
 			_open_compass()
 		"options":

@@ -36,6 +36,12 @@ var sensor := 980.0
 var facing := 0.0
 var slots: Array = []
 var font: Font
+var route := {}
+var route_mode := ""
+var offset_angle := 0.
+var surface_range := 0.
+var closing_speed := 0.
+var cargo_page := 0
 
 
 func _ready() -> void:
@@ -117,8 +123,61 @@ func read(sim) -> void:
 			"team": "craft",
 			"locked": false,
 		})
+	cargo_page = mini(cargo_page,maxi(0,ceili(cargo.size()/8.)-1))
 	solution = sim.solution()
+	_route(sim)
 	queue_redraw()
+
+
+func _route(sim) -> void:
+	route = {}
+	var course: Dictionary = sim.helm.course
+	var mark: Dictionary = course if not course.is_empty() else sim.focus
+	if mark.get("kind","")=="planet":
+		var world = sim.planet(mark.id)
+		if world!=null and world.has("radius_km"):
+			route = world
+	elif mark.is_empty():
+		var nearest := INF
+		for body in sim.planets:
+			if not body.has("radius_km"):
+				continue
+			var distance: float = body.pos.distance_to(sim.player.pos)-body.radius
+			if distance<nearest:
+				route = body
+				nearest = distance
+	if route.is_empty():
+		return
+	var relative: Vector2 = route.pos-sim.player.pos
+	offset_angle = wrapf(relative.angle()-facing,-PI,PI)
+	surface_range = maxf(0.,relative.length()-float(route.radius))
+	var in_range := preload("res://surface/sortie.gd").in_range(sim,route)
+	route_mode = "land" if in_range else ("cancel_course" if not course.is_empty() else "plot")
+	closing_speed = sim.player.vel.dot(relative.normalized())
+
+
+func _route_button(rect: Rect2) -> void:
+	var hot := not touch and rect.has_point(get_local_mouse_position())
+	var ink := CYAN if route_mode=="land" else AMBER
+	draw_rect(rect,Color(ink,.26 if hot else .11))
+	draw_rect(rect,Color(ink,1. if hot else .58),false,1.)
+	var title: String = {"plot":"Plot course","cancel_course":"Cancel course","land":"Landing map"}[route_mode]
+	if compact:
+		_text(rect.position.x,rect.position.y+28,route.name.to_upper(),ink,20,rect.size.x,HORIZONTAL_ALIGNMENT_CENTER)
+		_text(rect.position.x,rect.position.y+58,title,PALE,19,rect.size.x,HORIZONTAL_ALIGNMENT_CENTER)
+	else:
+		_text(rect.position.x,rect.position.y+20,title,ink,14,rect.size.x,HORIZONTAL_ALIGNMENT_CENTER)
+	slots.append({"rect":rect,"action":route_mode,"id":route.id})
+
+
+func _bearing(center: Vector2, radius: float) -> void:
+	if route.is_empty():
+		return
+	var axis := Vector2.from_angle(facing+offset_angle)
+	var edge := center+axis*(radius-7.)
+	draw_dashed_line(center+axis*10.,edge,Color(AMBER,.67),1.4,4.)
+	var side := axis.orthogonal()*5.
+	draw_colored_polygon([edge+axis*8.,edge+side-axis*4.,edge-axis*1.,edge-side-axis*4.],AMBER)
 
 
 func _art(id: String) -> Texture2D:
@@ -150,7 +209,11 @@ func _gui_input(event: InputEvent) -> void:
 	for slot in slots:
 		var rect: Rect2 = slot.rect
 		if rect.has_point(event.position):
-			command.emit(str(slot.action), str(slot.id))
+			if slot.action=="next_stack":
+				cargo_page = (cargo_page+1)%maxi(1,ceili(cargo.size()/8.))
+				queue_redraw()
+			else:
+				command.emit(str(slot.action),str(slot.id))
 			accept_event()
 			return
 
@@ -238,6 +301,9 @@ func _flight(x: float, width: float) -> void:
 	Silhouette.light(self, plate, Color("195476b0"))
 	Silhouette.corners(self, plate, RULE, 7)
 	Silhouette.preview(self, hull_id, shapes, hull_frac, Vector2.ZERO, plate)
+	slots.append({"rect":plate,"action":"flight","id":""})
+	if not touch and plate.has_point(get_local_mouse_position()):
+		Silhouette.corners(self,plate,CYAN,10.)
 	_reading(x, 119, width, "Hull", hull_frac, CYAN if hull_frac > 0.35 else WARN)
 	_reading(x, 157, width, "Spare power", power_frac, AMBER)
 
@@ -337,8 +403,11 @@ func _touch_deck(x: float, width: float) -> void:
 		_chip(rect, key[0], key[1], 26)
 	var right := x + width - 338
 	_chip(Rect2(right, 5, 150, 79), "Compass", "compass", 24)
-	_text(right, 120, "%d m" % int(sensor) if solution.is_empty() else "%d m" % solution.distance, PALE, 28)
-	_text(right, 160, "No lock" if solution.is_empty() else "Locked", MUTED if solution.is_empty() else AMBER, 24)
+	if not route.is_empty() and not solution.get("has_hull",false):
+		_route_button(Rect2(right,92,150,79))
+	else:
+		_text(right, 120, "%d m" % int(sensor) if solution.is_empty() else "%d m" % solution.distance, PALE, 28)
+		_text(right, 160, "No lock" if solution.is_empty() else "Locked", MUTED if solution.is_empty() else AMBER, 24)
 	_radar(Vector2(x + width - 91, 94), 74)
 
 
@@ -366,7 +435,7 @@ func _module_icon(center: Vector2, shape: String, image: Texture2D) -> void:
 func _modules(x: float, width: float) -> void:
 	var count := modules.size() + free_slots.size()
 	_section(x, width, "MODULES", "%d / %d" % [modules.size(), count])
-	var caption := "No modules fitted" if modules.is_empty() else str(modules[0].name)
+	var caption := "Select a slot to fit" if modules.is_empty() else str(modules[0].name)
 	var sheared := false
 	var step := (width + 5) / 4
 	for i in mini(count, 8):
@@ -384,6 +453,10 @@ func _modules(x: float, width: float) -> void:
 			draw_arc(at, radius - 2, angle - 0.50, angle + 0.50, 10, rim, 1.6, true)
 		if not fitted:
 			var kind := str(free_slots[i - modules.size()])
+			slots.append({"rect":rect,"action":"bay","id":""})
+			if not touch and rect.has_point(get_local_mouse_position()):
+				caption = "Fit "+kind.replace("_"," ")+"  +"
+				draw_circle(at,radius,CYAN,false,1.5,true)
 			_text(rect.position.x, at.y + 4, kind.left(3).to_upper(), MUTED, 12, rect.size.x, HORIZONTAL_ALIGNMENT_CENTER)
 			continue
 		var spec: Dictionary = modules[i]
@@ -407,16 +480,21 @@ func _inventory(x: float, width: float) -> void:
 	var ink := AMBER if fill >= 0.9 else CYAN
 	_section(x, width, "HOLD", "%d / %d" % [cargo_used, cargo_cap], ink)
 	var step := (width + 5) / 4
+	var caption := ""
 	for i in 8:
 		var rect := Rect2(x + (i % 4) * step, 38 + floori(i / 4.0) * 56, step - 5, 51)
 		var at := rect.get_center()
 		draw_rect(rect, Color("0b1c2b"))
 		draw_rect(rect, RULE, false, 1)
-		if i >= cargo.size():
+		var index := cargo_page*8+i
+		if index >= cargo.size():
 			draw_line(at - Vector2(4, 0), at + Vector2(4, 0), RULE)
 			draw_line(at - Vector2(0, 4), at + Vector2(0, 4), RULE)
 			continue
-		var stack: Dictionary = cargo[i]
+		var stack: Dictionary = cargo[index]
+		if not touch and rect.has_point(get_local_mouse_position()):
+			caption = stack.name
+			draw_rect(rect,Color(CYAN,.14))
 		Silhouette.corners(self, rect, CYAN, 5)
 		if stack.texture:
 			draw_texture_rect(stack.texture, Rect2(at - Vector2(16, 24), Vector2(32, 32)), false)
@@ -424,11 +502,21 @@ func _inventory(x: float, width: float) -> void:
 			_text(rect.position.x, at.y, stack.name.left(3), MUTED, 12, rect.size.x, HORIZONTAL_ALIGNMENT_CENTER)
 		_text(rect.position.x, at.y + 20, str(stack.count), PALE, 13, rect.size.x, HORIZONTAL_ALIGNMENT_CENTER)
 		slots.append({"rect": rect, "action": "bay", "id": str(stack.id)})
-	meter(self, Rect2(x, 164, width, 6), fill, ink)
+	if cargo.size()>8:
+		var rect := Rect2(x+width-71,148,71,31)
+		draw_rect(rect,Color("153347"))
+		_text(rect.position.x,169,"%d / %d  >" % [cargo_page+1,ceili(cargo.size()/8.)],CYAN,14,71,HORIZONTAL_ALIGNMENT_CENTER)
+		slots.append({"rect":rect,"action":"next_stack","id":""})
+		width -= 78
+	if caption!="":
+		_text(x,170,caption,PALE,14,width)
+	else:
+		meter(self,Rect2(x,164,width,6),fill,ink)
 
 
 func _radar(center: Vector2, radius: float) -> void:
 	scope(self, center, radius, facing, sweep)
+	_bearing(center,radius)
 	for contact in contacts:
 		var rel: Vector2 = contact.rel
 		var at := center + (rel * radius / sensor).limit_length(radius - 4)
@@ -451,7 +539,18 @@ func _tracking(x: float, width: float) -> void:
 	_text(x + width - 144, 24, "%d m" % int(sensor), MUTED, 13, 144, HORIZONTAL_ALIGNMENT_CENTER)
 	_radar(Vector2(x + width - 72, 106), 64)
 	width -= 154
-	if solution.is_empty():
+	if not route.is_empty() and not solution.get("has_hull",false):
+		_text(x,54,route.name.to_upper(),PALE,17,width)
+		var bearing := posmod(roundi(rad_to_deg(facing+offset_angle)+90),360)
+		_text(x,75,"%d m   /   %03d°" % [ceili(surface_range),bearing],CYAN,14,width)
+		var detail := "Contacts   %02d" % contacts.size()
+		if route_mode=="cancel_course":
+			detail = "Closing   %d m/s" % roundi(closing_speed)
+		elif route_mode=="land":
+			detail = "Jumper in range"
+		_text(x,95,detail,MUTED,13,width)
+		_route_button(Rect2(x,104,width,30))
+	elif solution.is_empty():
 		_text(x, 56, "No lock", PALE, 17)
 		_text(x, 82, "Contacts   %02d" % contacts.size(), MUTED, 14)
 		_text(x, 105, "Heading    %03d°" % posmod(roundi(rad_to_deg(facing) + 90), 360), MUTED, 14)

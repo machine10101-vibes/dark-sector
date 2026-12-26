@@ -257,6 +257,28 @@ spherical coordinates. Nearby ground streams in as the pilot moves.
 | Mire | Peat marsh · Mire peat, Flooded delta · Blue resin, Spore forest · Lamp lichen, Reed terraces · Glasswheat |
 | Vellum | Rime shelf · Vellum rime, Brine fissures · Cryosalt, Frost meadows · Rime reed, Polar spires · Aurora quartz |
 
+### Flight and surface instruments
+
+On the flight console, the orange radar pointer shows the bearing to a
+selected planet or active planetary course. With no target selected, the
+console suggests the nearest landable planet. Distance is measured from
+the surface. Choose **Plot course** to start autopilot, **Cancel course**
+to take the helm or **Landing map** to choose a landing site when in range.
+The ship preview opens flight details. Empty module slots open the outfitter.
+Use the page counter in the hold for more than eight cargo stacks.
+
+On the ground, the heading strip shows the camera bearing. The small
+arrow points toward the suggested signal or your pin. Tap the heading
+strip to face it. Tap the radar or press **M** to pause and open the field
+scanner. Select a diamond or a row to track a site. The list can include
+sites beyond the 64 m scope. **Clear pin** restores automatic guidance.
+Collecting a tracked deposit advances the guide. A full pack directs the
+automatic guide back to the jumper.
+
+Tap the location panel for cargo or the suit panel for your loadout.
+Selecting the active weapon reloads it. A red arc points toward an
+attacking creature, and the countdown shows its remaining windup.
+
 ### Exploring the landscape
 
 The default third-person camera looks across the horizon. Pull back with
@@ -336,9 +358,11 @@ threshold gates travel or extraction.
 | --- | --- | --- |
 | Walk and look | WASD, drag with right mouse or use arrow keys | Drag left half to move, right half to look |
 | Survey or collect within 3 m | E | Tap Gather or Scan |
+| Local scanner | M | Tap radar |
+| Face the tracked signal | Click heading strip | Tap heading strip |
 | Camera distance | Wheel or Z | Tap Z |
 | Fire | Left mouse to aim or hold Space for assisted aim | Hold crosshair |
-| Switch guns | 1 or 2, R to reload | Tap weapon, automatic reload |
+| Switch guns | 1 or 2, R to reload | Tap other weapon to swap, active weapon to reload |
 | Dash, grenade, medkit | Shift, G, Q | Chevron, cluster, cross |
 | Field log and extraction | Escape or Tab | Pause icon |
 
@@ -368,6 +392,8 @@ multiplayer replication or mid-walk save. Relaunching starts at the
 landing point. Test with `godot --headless --script tests/planetfall.gd`.
 Run `godot --headless --script tests/jumper.gd` for deployment, equipment,
 ammunition transfers, research and campaign settlement.
+Run `godot --headless --script tests/hud_navigation.gd` to exercise scanner
+controls, persistent bearings, weapon controls and the flight console.
 Run `godot --headless --script tests/field_environment.gd` to test canopy
 placement, tracks, harvest state and tile unloading. To capture the 12
 habitats, set `SHOT` to an absolute output prefix and run
