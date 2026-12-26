@@ -4,7 +4,9 @@
 from __future__ import annotations
 
 import base64
+import html
 import json
+import re
 from io import BytesIO
 from pathlib import Path
 
@@ -326,6 +328,34 @@ def build_weapons():
     rows.append(item("weapon", "jumper_grenade", "Jumper grenade", "Jumper weapon", "Surface grenade used on planetfall.", "surface/sortie.gd", None, [
         ("Damage", 110), ("Blast radius m", 3.75), ("Cooldown s", 7),
     ], ["jumper"]))
+    return rows
+
+
+def build_planets():
+    rows = []
+    for planet in SYSTEM["planets"]:
+        rows.append(item("planets", planet["id"], planet["name"], "Planet", planet["layers"]["surface"], "data/system.json", first_image(f"world/renders/{planet['id']}.webp", f"world/renders/{planet['id']}_surface.webp"), [
+            ("Id", planet["id"]),
+            ("Angle", planet["angle"]),
+            ("Distance", planet["distance"]),
+            ("Radius", planet["radius"]),
+            ("Radius km", planet["radius_km"]),
+            ("Spin", planet["spin"]),
+            ("Ring", planet["ring"]),
+            ("Moon", planet["moon"]),
+            ("Junk", planet["junk"]),
+            ("Colors", planet["colors"]),
+            ("Legal", planet["legal"]),
+            ("Protected", planet["protected"]),
+            ("Resource", planet["resource"]),
+            ("Orbit", planet["layers"]["orbit"]),
+            ("Atmosphere", planet["layers"]["atmosphere"]),
+            ("Surface", planet["layers"]["surface"]),
+            ("Crust", planet["layers"]["crust"]),
+            ("Biosign", planet["layers"]["biosign"]),
+            ("Ruins", planet["layers"]["ruins"]),
+            ("Legal note", planet["layers"]["legal"]),
+        ], ["planet", planet["id"]]))
     return rows
 
 
@@ -699,15 +729,32 @@ h1 { margin: 0; font-family: Orbitron, sans-serif; font-size: 26px; letter-spaci
   border: 1px solid var(--line); background: #0b1822; color: var(--text);
   padding: 8px 12px; cursor: pointer; font: inherit; font-size: 16px;
 }
+.tab-radio { position: absolute; opacity: 0; pointer-events: none; }
 .tab[aria-selected="true"], .chip.on { border-color: var(--gold); color: #17120b; background: var(--gold); }
+#tab-armor:checked ~ .toolbar label[for="tab-armor"],
+#tab-weapon:checked ~ .toolbar label[for="tab-weapon"],
+#tab-terrain:checked ~ .toolbar label[for="tab-terrain"],
+#tab-planets:checked ~ .toolbar label[for="tab-planets"],
+#tab-environment:checked ~ .toolbar label[for="tab-environment"],
+#tab-ship:checked ~ .toolbar label[for="tab-ship"],
+#tab-upgrade:checked ~ .toolbar label[for="tab-upgrade"] { border-color: var(--gold); color: #17120b; background: var(--gold); }
 input[type="search"] {
   flex: 1; min-width: 220px; background: #08141d; color: var(--text);
   border: 1px solid var(--line); padding: 9px 12px; font: inherit; font-size: 16px;
 }
 .meta { padding: 0 22px 10px; color: var(--muted); }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; padding: 8px 22px 28px; }
+.panel { display: none; }
+#tab-armor:checked ~ main #panel-armor,
+#tab-weapon:checked ~ main #panel-weapon,
+#tab-terrain:checked ~ main #panel-terrain,
+#tab-planets:checked ~ main #panel-planets,
+#tab-environment:checked ~ main #panel-environment,
+#tab-ship:checked ~ main #panel-ship,
+#tab-upgrade:checked ~ main #panel-upgrade { display: grid; }
 .card { background: var(--card); border: 1px solid var(--line); display: flex; flex-direction: column; min-height: 100%; }
-.card img { width: 100%; height: 150px; object-fit: contain; background: #07131c; }
+.card img, .thumb { width: 100%; height: 150px; object-fit: contain; background: #07131c center / contain no-repeat; }
+.card[hidden] { display: none; }
 .card .body { padding: 12px 12px 14px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
 .kind { color: var(--gold); font-size: 13px; letter-spacing: .08em; text-transform: uppercase; }
 .card h2 { margin: 0; font-size: 22px; font-family: Orbitron, sans-serif; font-weight: 500; }
@@ -729,56 +776,53 @@ input[type="search"] {
 .empty { padding: 40px 22px; color: var(--muted); }
 footer { padding: 16px 22px 28px; color: var(--muted); border-top: 1px solid var(--line); }
 @media (max-width: 720px) {
-  h1 { font-size: 20px; }
+  header { padding: 10px 12px 8px; }
+  h1 { font-size: 18px; }
+  .toolbar, .meta, .grid, footer { padding-left: 12px; padding-right: 12px; }
+  .toolbar { padding-top: 10px; padding-bottom: 8px; }
+  .tab { padding: 6px 8px; font-size: 14px; }
+  .thumb, .card img { height: 96px; }
+  .card h2 { font-size: 18px; }
   .stats { grid-template-columns: 1fr; }
+  input[type="search"] { min-width: 0; width: 100%; }
 }
+__IMAGE_CSS__
 </style>
 </head>
 <body>
+__TAB_RADIOS__
 <header>
   <h1>DARK SECTOR UPGRADE CATALOG</h1>
-  <p class="sub">Ashen Reach inventory drawn from this repository’s data and assets. Stats are the values the game files actually store. Mark each item Not started, In progress, or Complete. Those choices stay in this browser.</p>
 </header>
 <div class="toolbar">
-  <div class="tabs" id="tabs"></div>
+  <div class="tabs" id="tabs">__TAB_LABELS__</div>
   <input id="q" type="search" placeholder="Search name, id, slot, material, or stat">
 </div>
-<p class="meta" id="meta"></p>
-<main class="grid" id="grid"></main>
-<p class="empty" id="empty" hidden>No items in this category.</p>
+<p class="meta" id="meta">__META__</p>
+<main id="grid">
+__PANELS__
+</main>
+<p class="empty" id="empty" hidden>No items match this search.</p>
 <footer>
   Sources: data/ships.json, data/modules.json, data/craft.json, data/harvest.json, data/system.json, data/claim.json, data/factions.json, surface/atlas.gd, surface/fauna.gd, surface/sortie.gd, surface/jumper.gd, world/penetration.gd, world/salvo.gd, world/raiders.gd, craft/wing.gd, ships/renders, world/renders.
 </footer>
 <script>
-const IMAGES = __IMAGES__;
-const CATALOG = __CATALOG__;
 const TABS = [
   ["armor", "Armor"],
   ["weapon", "Weapon"],
   ["terrain", "Terrain"],
+  ["planets", "Planets"],
   ["environment", "Environment asset"],
   ["ship", "Ship"],
   ["upgrade", "Ship upgrade"]
 ];
-let tab = "armor";
-const initialTab = location.hash.replace("#", "");
-if (TABS.some(([id]) => id === initialTab)) tab = initialTab;
-const tabsEl = document.getElementById("tabs");
-const grid = document.getElementById("grid");
+const STATUS_KEY = "dark-sector-upgrade-catalog-status";
+const STATUSES = ["todo", "progress", "done"];
 const meta = document.getElementById("meta");
 const empty = document.getElementById("empty");
 const q = document.getElementById("q");
-const STATUS_KEY = "dark-sector-upgrade-catalog-status";
-const STATUSES = [
-  ["todo", "Not started"],
-  ["progress", "In progress"],
-  ["done", "Complete"]
-];
 let statusMap = loadStatus();
 
-function itemKey(item) {
-  return item.tab + ":" + item.id;
-}
 function loadStatus() {
   try {
     const raw = localStorage.getItem(STATUS_KEY);
@@ -789,86 +833,152 @@ function loadStatus() {
   }
 }
 function saveStatus() {
-  localStorage.setItem(STATUS_KEY, JSON.stringify(statusMap));
+  try { localStorage.setItem(STATUS_KEY, JSON.stringify(statusMap)); } catch (err) {}
 }
-function statusOf(item) {
-  const value = statusMap[itemKey(item)];
-  return STATUSES.some(([id]) => id === value) ? value : "todo";
+function statusOf(key) {
+  const value = statusMap[key];
+  return STATUSES.includes(value) ? value : "todo";
 }
-function statusButtons(item) {
-  const current = statusOf(item);
-  return `<div class="status" role="group" aria-label="Upgrade status for ${item.name}">` +
-    STATUSES.map(([id, label]) =>
-      `<button type="button" data-status="${id}" aria-pressed="${id===current}">${label}</button>`
-    ).join("") +
-    `</div>`;
+function activeTab() {
+  const checked = document.querySelector('input[name="catalog-tab"]:checked');
+  return checked ? checked.id.replace("tab-", "") : "armor";
 }
-
-function counts() {
-  const out = {};
-  for (const [id] of TABS) out[id] = CATALOG.filter(x => x.tab === id).length;
-  return out;
+function applyCardStatus(card) {
+  const status = statusOf(card.dataset.key);
+  card.dataset.status = status;
+  card.querySelectorAll(".status [data-status]").forEach(btn => {
+    btn.setAttribute("aria-pressed", btn.dataset.status === status ? "true" : "false");
+  });
 }
-function renderTabs() {
-  const c = counts();
-  tabsEl.innerHTML = TABS.map(([id, label]) =>
-    `<button class="tab" data-tab="${id}" aria-selected="${id===tab}">${label} (${c[id]})</button>`
-  ).join("");
+function applyAllStatus() {
+  document.querySelectorAll(".card").forEach(applyCardStatus);
 }
-function matches(item, query) {
-  if (!query) return true;
-  const blob = [item.name, item.id, item.kind, item.blurb, item.source, ...(item.tags||[]), ...item.fields.map(f => f.label + " " + f.value)].join(" ").toLowerCase();
-  return blob.includes(query);
-}
-function render() {
+function refresh() {
+  const tab = activeTab();
   const query = q.value.trim().toLowerCase();
-  const rows = CATALOG.filter(x => x.tab === tab && matches(x, query));
-  const c = counts();
-  const tabRows = CATALOG.filter(x => x.tab === tab);
-  const progressCount = tabRows.filter(x => statusOf(x) === "progress").length;
-  const doneCount = tabRows.filter(x => statusOf(x) === "done").length;
-  meta.textContent = `${TABS.find(t => t[0]===tab)[1]} · ${rows.length} shown · ${c[tab]} in category · ${progressCount} in progress · ${doneCount} complete · ${CATALOG.length} catalogued`;
-  empty.hidden = rows.length !== 0;
-  empty.textContent = c[tab] === 0 ? "No data for this category in the repo." : "No items match this search.";
-  grid.innerHTML = rows.map(item => `
-    <article class="card" data-key="${itemKey(item)}" data-status="${statusOf(item)}">
-      ${item.image && IMAGES[item.image] ? `<img src="${IMAGES[item.image]}" alt="${item.name}">` : ""}
-      <div class="body">
-        <div class="kind">${item.kind}</div>
-        <h2>${item.name}</h2>
-        <p class="blurb">${item.blurb}</p>
-        <dl class="stats">${item.fields.map(f => `<div><dt>${f.label}</dt><dd>${f.value}</dd></div>`).join("")}</dl>
-        ${statusButtons(item)}
-        <div class="source">${item.source}</div>
-      </div>
-    </article>`).join("");
-  document.documentElement.dataset.catalogCounts = JSON.stringify(c);
-  document.documentElement.dataset.shown = String(rows.length);
+  const panel = document.getElementById("panel-" + tab);
+  const cards = [...panel.querySelectorAll(".card")];
+  let shown = 0;
+  let progressCount = 0;
+  let doneCount = 0;
+  cards.forEach(card => {
+    const match = !query || (card.dataset.search || "").includes(query);
+    card.hidden = !match;
+    if (match) shown += 1;
+    if (card.dataset.status === "progress") progressCount += 1;
+    if (card.dataset.status === "done") doneCount += 1;
+  });
+  const label = TABS.find(entry => entry[0] === tab)[1];
+  const total = document.querySelectorAll(".card").length;
+  meta.textContent = `${label} · ${shown} shown · ${cards.length} in category · ${progressCount} in progress · ${doneCount} complete · ${total} catalogued`;
+  empty.hidden = shown !== 0;
+  document.documentElement.dataset.shown = String(shown);
 }
-tabsEl.addEventListener("click", (e) => {
-  const btn = e.target.closest("[data-tab]");
-  if (!btn) return;
-  tab = btn.dataset.tab;
-  history.replaceState(null, "", "#" + tab);
-  renderTabs();
-  render();
+document.querySelectorAll('input[name="catalog-tab"]').forEach(input => {
+  input.addEventListener("change", refresh);
 });
-q.addEventListener("input", render);
-grid.addEventListener("click", (e) => {
+q.addEventListener("input", refresh);
+document.getElementById("grid").addEventListener("click", (e) => {
   const btn = e.target.closest(".status [data-status]");
   if (!btn) return;
   const card = btn.closest(".card");
   if (!card) return;
   statusMap[card.dataset.key] = btn.dataset.status;
   saveStatus();
-  render();
+  applyCardStatus(card);
+  refresh();
 });
-renderTabs();
-render();
+const initialTab = location.hash.replace("#", "");
+const initialInput = document.getElementById("tab-" + initialTab);
+if (initialInput) initialInput.checked = true;
+applyAllStatus();
+refresh();
 </script>
 </body>
 </html>
 """
+
+
+TABS = [
+    ("armor", "Armor"),
+    ("weapon", "Weapon"),
+    ("terrain", "Terrain"),
+    ("planets", "Planets"),
+    ("environment", "Environment asset"),
+    ("ship", "Ship"),
+    ("upgrade", "Ship upgrade"),
+]
+STATUSES = [("todo", "Not started"), ("progress", "In progress"), ("done", "Complete")]
+
+
+def esc(value) -> str:
+    return html.escape(str(value), quote=True)
+
+
+def image_class(rel: str) -> str:
+    return "img-" + re.sub(r"[^a-z0-9]+", "-", rel.lower()).strip("-")
+
+
+def search_blob(item: dict) -> str:
+    parts = [item["name"], item["id"], item["kind"], item["blurb"], item["source"], *item.get("tags", [])]
+    parts.extend(f"{field['label']} {field['value']}" for field in item["fields"])
+    return " ".join(parts).lower()
+
+
+def render_card(item: dict) -> str:
+    thumb = ""
+    if item.get("image"):
+        thumb = f'<div class="thumb {image_class(item["image"])}" role="img" aria-label="{esc(item["name"])}"></div>'
+    fields = "".join(
+        f"<div><dt>{esc(field['label'])}</dt><dd>{esc(field['value'])}</dd></div>"
+        for field in item["fields"]
+    )
+    buttons = "".join(
+        f'<button type="button" data-status="{status}" aria-pressed="{"true" if status == "todo" else "false"}">{label}</button>'
+        for status, label in STATUSES
+    )
+    key = f"{item['tab']}:{item['id']}"
+    return (
+        f'<article class="card" data-key="{esc(key)}" data-status="todo" data-search="{esc(search_blob(item))}">'
+        f"{thumb}<div class=\"body\">"
+        f"<div class=\"kind\">{esc(item['kind'])}</div>"
+        f"<h2>{esc(item['name'])}</h2>"
+        f"<div class=\"status\" role=\"group\" aria-label=\"Upgrade status for {esc(item['name'])}\">{buttons}</div>"
+        f"<p class=\"blurb\">{esc(item['blurb'])}</p>"
+        f"<dl class=\"stats\">{fields}</dl>"
+        f"<div class=\"source\">{esc(item['source'])}</div>"
+        f"</div></article>"
+    )
+
+
+def render_image_css() -> str:
+    rules = []
+    for rel, uri in IMAGE_BANK.items():
+        rules.append(f".{image_class(rel)}{{background-image:url(\"{uri}\")}}")
+    return "\n".join(rules)
+
+
+def render_shell(catalog: list[dict]) -> dict[str, str]:
+    counts = {tab: 0 for tab, _ in TABS}
+    for item in catalog:
+        counts[item["tab"]] = counts.get(item["tab"], 0) + 1
+    radios = []
+    labels = []
+    panels = []
+    for index, (tab, label) in enumerate(TABS):
+        checked = " checked" if index == 0 else ""
+        radios.append(f'<input class="tab-radio" type="radio" name="catalog-tab" id="tab-{tab}"{checked}>')
+        labels.append(f'<label class="tab" for="tab-{tab}">{esc(label)} ({counts[tab]})</label>')
+        cards = "".join(render_card(item) for item in catalog if item["tab"] == tab)
+        panels.append(f'<section class="grid panel" id="panel-{tab}" data-tab="{tab}">{cards}</section>')
+    armor_count = counts["armor"]
+    return {
+        "radios": "\n".join(radios),
+        "labels": "".join(labels),
+        "panels": "\n".join(panels),
+        "meta": f"Armor · {armor_count} shown · {armor_count} in category · 0 in progress · 0 complete · {len(catalog)} catalogued",
+        "image_css": render_image_css(),
+    }
 
 
 def main() -> None:
@@ -876,16 +986,21 @@ def main() -> None:
     catalog = (
         build_armor()
         + build_weapons()
-        + build_terrain()
+        +         build_terrain()
+        + build_planets()
         + build_environment()
         + build_ships()
         + build_upgrades()
     )
+    shell = render_shell(catalog)
     html = (
         HTML.replace("__ORBITRON__", data_uri("ui/fonts/orbitron.ttf") or "")
         .replace("__RAJDHANI__", data_uri("ui/fonts/rajdhani.ttf") or "")
-        .replace("__IMAGES__", json.dumps(IMAGE_BANK, ensure_ascii=False))
-        .replace("__CATALOG__", json.dumps(catalog, ensure_ascii=False))
+        .replace("__IMAGE_CSS__", shell["image_css"])
+        .replace("__TAB_RADIOS__", shell["radios"])
+        .replace("__TAB_LABELS__", shell["labels"])
+        .replace("__PANELS__", shell["panels"])
+        .replace("__META__", shell["meta"])
     )
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(html)
