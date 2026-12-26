@@ -92,6 +92,38 @@ func _run() -> void:
 		check(map.eye.unproject_position(entry.point).distance_to(map.get_global_rect().get_center()) < 2., "Off-centre detail")
 		if entry.kind == "planet":
 			check(sector.stage.planets[entry.source.id].visible, "Hidden globe")
+			var viewer = map.planet
+			check(map.inspecting() and viewer.atlas.site == entry.source.id, "Wrong planet viewer")
+			var middle: Vector2 = map.size*.5
+			var r: float = viewer.atlas.radius/viewer.metres_per_pixel()
+			var at := middle + Vector2(.45,-.32)*r
+			var expected := Vector3(.45,.32,sqrt(1.-.45*.45-.32*.32))
+			click(map.global_position+at,ScreenKit.wants_touch())
+			check(viewer.normal().distance_to(expected)<.001,"Off-center surface pick")
+			map._pointer(0,middle,true)
+			map._drag(0,middle+Vector2(.25*r,0))
+			map._pointer(0,middle+Vector2(.25*r,0),false)
+			check(viewer.normal().distance_to(expected)>.15,"Surface drag did not rotate")
+			var pin: Vector2 = viewer.pin()
+			atlas.tools[2].pressed.emit()
+			await process_frame
+			await process_frame
+			check(viewer.relief.visible and viewer.relief.ground.mesh != null,"Missing 3D terrain")
+			check(viewer.pin().distance_to(pin)<.001,"Terrain jump moved the cursor")
+			check(viewer.relief.cover.size()==9,"Habitat meshes missing")
+			map.zoom(.01)
+			check(viewer.span==12.,"Fine zoom limit")
+			map._pointer(1,middle,true)
+			map._drag(1,middle+Vector2(90,45))
+			map._pointer(1,middle+Vector2(90,45),false)
+			var moved_pin: Vector2 = viewer.pin()
+			check(moved_pin!=pin,"Ground drag did not move")
+			atlas.preview.pressed.emit()
+			check(not map.inspecting(),"Route covered by viewer")
+			atlas.preview.pressed.emit()
+			check(map.inspecting() and viewer.pin()==moved_pin and viewer.span==12.,"Route lost pin")
+			atlas.tools[2].pressed.emit()
+			check(viewer.pin().distance_to(moved_pin)<.001,"Zooming out lost pin")
 		atlas._overview()
 		await process_frame
 		await process_frame
@@ -195,9 +227,12 @@ func _run() -> void:
 		hud._open_compass()
 		atlas = hud.compass
 		atlas._inspect(atlas.catalog.groups[0].front())
+		atlas.chart.planet.select_point(atlas.chart.size*Vector2(.59,.52))
+		var selected_pin: Vector2 = atlas.chart.planet.pin()
 		atlas.action.pressed.emit()
 		check(game.mode == "surface" and main.expedition != null and hud.compass == null, "Landing map handoff")
 		if main.expedition != null:
+			check(selected_pin!=Vector2.ZERO and main.expedition.pin==selected_pin,"Landing pin handoff")
 			main._leave_surface()
 		await process_frame
 		await process_frame

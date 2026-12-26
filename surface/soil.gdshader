@@ -6,6 +6,7 @@ uniform vec3 dust : source_color;
 uniform vec3 mineral : source_color;
 uniform bool hot;
 uniform bool wet;
+uniform bool survey = false;
 uniform vec4 tracks[8];
 uniform vec2 walker;
 uniform float clock;
@@ -128,6 +129,17 @@ void fragment() {
 		EMISSION = mineral*(1.-snow)*(.09+.15*split);
 		EMISSION += mix(vec3(.032,.26,.39),vec3(.32,.12,.55),zone.a)*vein;
 		EMISSION += vec3(.25,.45,.38)*flake*zone.b;
+	}
+	if (survey) {
+		// At survey altitude, bring out hills instead of sub-pixel grit.
+		float broad = smoothstep(.045,.55,length(fwidth(q)));
+		float slope = clamp(.5+p.y*.068,.12,.92);
+		ALBEDO *= mix(1.,.54+.94*slope,broad);
+		height *= .58*(1.-broad);
+		if (hot) {
+			ALBEDO *= 1.-zone.b*.46;
+			EMISSION *= .62;
+		}
 	}
 	ALBEDO *= 1.-print_depth*.39;
 	height -= .028*print_depth;
