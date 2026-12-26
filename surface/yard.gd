@@ -34,6 +34,36 @@ var stride := 0.
 var shake := 0.
 var env := Environment.new()
 var drift := ShaderMaterial.new()
+var skyline := ShaderMaterial.new()
+
+
+func _horizon(run) -> void:
+	var colors: Array = {
+		"cinder":["db9468","482331","4c2024","ffb666"],
+		"mire":["a3ccc0","294f72","15413e","ffebae"],
+		"vellum":["becfea","212552","243965","fbdad4"]
+	}[run.site]
+	skyline.shader = preload("res://surface/horizon.gdshader")
+	skyline.set_shader_parameter("grain",SectorArt.vapor())
+	skyline.set_shader_parameter("world",["cinder","mire","vellum"].find(run.site))
+	for i in 4:
+		skyline.set_shader_parameter(["haze","zenith","rock","sunlight"][i],Color(colors[i]))
+	var sphere := SphereMesh.new()
+	sphere.radius = 130.
+	sphere.height = 260.
+	var shell := MeshInstance3D.new()
+	shell.mesh = sphere
+	shell.material_override = skyline
+	shell.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(shell)
+	env.fog_enabled = true
+	env.fog_mode = Environment.FOG_MODE_DEPTH
+	env.fog_light_color = Color(colors[0])
+	env.fog_depth_begin = 3.
+	env.fog_depth_end = 54.
+	env.fog_depth_curve = 1.62
+	env.fog_density = 1.
+
 
 
 func _lamp(p: Vector3, ink: String, power: float, radius: float) -> void:
@@ -101,9 +131,7 @@ func build(run) -> void:
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("9fb4d2")
 	env.ambient_light_energy = .53
-	env.fog_enabled = true
-	env.fog_light_color = Color({"cinder":"9f6753","mire":"78a59b","vellum":"b8daee"}[run.site])
-	env.fog_density = .008
+	_horizon(run)
 	space.environment = env
 	add_child(space)
 	var sun := DirectionalLight3D.new()
@@ -248,6 +276,8 @@ func _effect(e: Array, terrain_height: float) -> void:
 
 
 func update(run, cam: Camera3D, dt: float, aspect: float) -> void:
+	var climate: Color = run.Atlas.weights(run.atlas.field(run.atlas.point(run.pos-run.base)))
+	skyline.set_shader_parameter("habitat",Vector4(climate.r,climate.g,climate.b,climate.a))
 	if terrain.last != run.origin:
 		var landing: Vector2 = run.base+run.bay.PAD
 		jumper.position = Vector3(landing.x,run.height(landing),landing.y)
@@ -256,6 +286,7 @@ func update(run, cam: Camera3D, dt: float, aspect: float) -> void:
 		terrain.sync(run)
 		for item in effects:
 			item[1] = 0.
+	terrain.update(run)
 	for item in effects.duplicate():
 		item[1] -= dt
 		if item[1] <= 0:
@@ -308,18 +339,30 @@ func update(run, cam: Camera3D, dt: float, aspect: float) -> void:
 		flash.position = anchor+Vector3(.6,2.13,1.12) if flash.light_energy < 1.4 else flash.position
 		flash.light_energy = maxf(1.32,flash.light_energy)
 	var zoom := minf(1.66,clampf(.92/aspect,1.,1.32)*distance)
-	var arm := Vector3(0,7.25,5.5).rotated(Vector3.UP,yaw)
+	# Pulling back raises the camera into the original tactical overview.
+	var high := smoothstep(1.,1.55,distance)
+	var arm := Vector3(0,lerpf(3.22,7.25,high),5.64).rotated(Vector3.UP,yaw)
+	var aim := Vector3(0,1.08*(1.-high),-lerpf(2.35,3.66,high)).rotated(Vector3.UP,yaw)
+	# Keep the lens above the slope behind the player, including steep caldera rims.
+	for i in range(1,5):
+		var t := i*.25
+		var floor_y: float = run.height(run.pos+Vector2(arm.x,arm.z)*t*zoom)
+		arm.y = maxf(arm.y,(floor_y+.49-anchor.y)/(zoom*t))
 	cam.position = anchor + arm*zoom + Vector3(sin(run.elapsed*97.),cos(run.elapsed*81.),0)*shake
 	var toward := Vector2(arm.x,arm.z).normalized()
+	var clearance := lerpf(5.86*zoom,1.61,high)
 	for i in crates.size():
-		var blocked = run._hit(run.blocks[i+3].grow(.22),run.pos,run.pos+toward*1.61)
+		var blocked = run._hit(run.blocks[i+3].grow(.22),run.pos,run.pos+toward*clearance)
 		crates[i].visible = blocked == null
 	jumper.visible = run.pos.distance_to(run.base+run.bay.PAD)<62.
 	for i in 3:
-		if run._hit(run.blocks[i].grow(.28),run.pos,run.pos+toward*3.1)!=null:
+		if run._hit(run.blocks[i].grow(.28),run.pos,run.pos+toward*maxf(3.1,clearance))!=null:
 			jumper.visible = false
 			break
-	cam.look_at(anchor+Vector3(0,0,-3.66).rotated(Vector3.UP,yaw)*zoom)
+	cam.look_at(anchor+aim*zoom)
+	for material in [terrain.grove.material,terrain.grove.organic]:
+		material.set_shader_parameter("pilot",anchor+Vector3.UP)
+		material.set_shader_parameter("protect_view",true)
 
 
 func _weather(site: String) -> void:
@@ -347,6 +390,8 @@ func _weather(site: String) -> void:
 	add_child(flakes)
 
 func approach(run, cam: Camera3D, t: float, aspect: float, services := false, dt := 0., returning := false) -> void:
+	for material in [terrain.grove.material,terrain.grove.organic]:
+		material.set_shader_parameter("protect_view",false)
 	var p: Vector2 = run.base+run.bay.PAD
 	var floor_pos := Vector3(p.x,run.height(p),p.y)
 	var lift := 1.-smoothstep(0.,.52,t)

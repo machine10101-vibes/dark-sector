@@ -118,8 +118,8 @@ func leaf(p: Vector3, width: float, length: float, ink: String, rot: Vector3) ->
 	_piece("leaf",p,Vector3(width,length,length),ink,Basis.from_euler(rot))
 
 
-func reed(p: Vector3, length: float, rot: Vector3) -> void:
-	_piece("reed",p,Vector3(.18*length,length,length),"84a74c",Basis.from_euler(rot))
+func reed(p: Vector3, length: float, rot: Vector3, ink := "84a74c") -> void:
+	_piece("reed",p,Vector3(.18*length,length,length),ink,Basis.from_euler(rot))
 
 
 func crystal(p: Vector3, size: Vector3, ink: String, rot: Vector3) -> void:

@@ -225,6 +225,8 @@ func _walk() -> void:
 		# Keep the first harvest cue clear of the controls on uphill landings.
 		if dist <= 12. and p.x > 105. and p.x < w-105. and p.y > -180.:
 			p.y = maxf(p.y,164. if tall else 120.)
+		if absf(p.x-w*.5)<103. and p.y>h*.42 and p.y<h*.69:
+			p.y = h*.42
 		if p.y < 115 or p.y > h-125 or p.x < 0 or p.x > w:
 			continue
 		var col := RED if region.guarded else (MINT if region.kind=="outcrop" else GOLD)

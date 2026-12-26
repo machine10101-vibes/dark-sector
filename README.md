@@ -257,6 +257,24 @@ spherical coordinates. Nearby ground streams in as the pilot moves.
 | Mire | Peat marsh · Mire peat, Flooded delta · Blue resin, Spore forest · Lamp lichen, Reed terraces · Glasswheat |
 | Vellum | Rime shelf · Vellum rime, Brine fissures · Cryosalt, Frost meadows · Rime reed, Polar spires · Aurora quartz |
 
+### Exploring the landscape
+
+The default third-person camera looks across the horizon. Pull back with
+the wheel or tap **Z** for an overhead view during a fight. The lens rises
+over steep ground and nearby vegetation clears the line of sight to the pilot.
+
+- **Cinder** has banded basalt, glass dune crests, sulfur chimneys and
+  patches of ember rosettes.
+- **Mire** has raised marsh roots, trees with hanging blue pods, glowing
+  mushroom canopies and banks of glasswheat.
+- **Vellum** has tilted ice shelves, brine channels, frost reed beds and
+  violet spires under auroras.
+
+Boot prints fade on land. In shallow water, each step sends out ripples.
+Follow the gold and green markers to harvestable deposits. Collecting a
+sample removes its growth or crystals and leaves a spent bed. Leaving the
+area and returning during the same outing does not refill it.
+
 ### Jumper service bay
 
 The jumper leaves its cradle, lands at your pin, spreads its engines and lowers
@@ -350,3 +368,7 @@ multiplayer replication or mid-walk save. Relaunching starts at the
 landing point. Test with `godot --headless --script tests/planetfall.gd`.
 Run `godot --headless --script tests/jumper.gd` for deployment, equipment,
 ammunition transfers, research and campaign settlement.
+Run `godot --headless --script tests/field_environment.gd` to test canopy
+placement, tracks, harvest state and tile unloading. To capture the 12
+habitats, set `SHOT` to an absolute output prefix and run
+`godot --fixed-fps 60 --resolution 1920x1080 -s tests/landscapes.gd`.

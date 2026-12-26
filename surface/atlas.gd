@@ -107,17 +107,23 @@ func elevation(n: Vector3, w: Color) -> float:
 	var channel := 1.-smoothstep(.02,.22,cut)
 	var rim := 1.-smoothstep(.01,.13,absf(cut-.28))
 	var terrace := floorf(broad*4.)+smoothstep(.2,.8,fposmod(broad*4.,1.))
+	# Shorter wavelengths shape the banks and ledges underneath the vegetation.
+	# Both foot placement and the rendered triangles use this same field.
+	var detail := rock.get_noise_3dv(p*2.2+Vector3(71,0,41))
+	var bank := smoothstep(.07,.19,cut)-smoothstep(.19,.31,cut)
 	match site:
 		"cinder":
-			var dune := sin(fmod(p.dot(axis),32.)*TAU/32.+broad*2.6)
-			return (.59*rim-1.48*channel)*(w.r+w.b+.25*w.a)+w.r*(11.*ridge+fine*2.)+w.g*(2.25*dune+3.*broad+.45*fine) \
-				+w.b*(terrace*1.47+fine*2.9)+w.a*(broad*6.+fine*.76)
+			var phase := fmod(p.dot(axis),32.)*TAU/32.+broad*2.6
+			var dune := sin(phase)+.17*sin(2.*phase+.43)
+			var shelf := smoothstep(.31,.55,fine+.54*broad+.12*detail)
+			return (.59*rim-1.48*channel)*(w.r+w.b+.25*w.a)+w.r*(11.*ridge+fine*2.+.89*shelf+.24*detail)+w.g*(2.25*dune+3.*broad+.45*fine) \
+				+w.b*(terrace*1.47+fine*2.9+.51*bank)+w.a*(broad*6.+fine*.76+.32*detail)
 		"mire":
-			return -.96*channel*(w.r+w.g+.48*w.b)+w.r*(3.*broad+fine*1.45)+w.g*(broad*1.6+fine*.56) \
-				+w.b*(broad*8.+fine*2.4)+w.a*(terrace*1.09+fine*.77)
+			return (.29*bank-.96*channel)*(w.r+w.g+.48*w.b)+w.r*(3.*broad+fine*1.45)+w.g*(broad*1.6+fine*.56) \
+				+w.b*(broad*8.+fine*2.4+.52*detail)+w.a*(terrace*1.09+fine*.77+.21*bank)
 		_:
-			return (rim*.64-channel*1.25)*(w.r+w.g+.6*w.a)+w.r*(broad*5.6+fine*1.34)+w.g*(broad*2.3+ridge*4.) \
-				+w.b*(broad*4.3+fine*1.17)+w.a*(ridge*13.+fine*2.15)
+			return (rim*.64-channel*1.25)*(w.r+w.g+.6*w.a)+w.r*(broad*5.6+fine*1.34)+w.g*(broad*2.3+ridge*4.-.55*channel+.36*bank) \
+				+w.b*(broad*4.3+fine*1.17)+w.a*(ridge*13.+fine*2.15+.65*detail)
 
 
 # Build just one small, reusable overview per planet. Actual landings use
