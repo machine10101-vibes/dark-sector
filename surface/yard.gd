@@ -14,6 +14,10 @@ const PALETTE := {
 }
 var rng := RandomNumberGenerator.new()
 var pilot := Suit.new()
+var dust := MeshInstance3D.new()
+var dust_material := ShaderMaterial.new()
+var bay_focus := Vector3.ZERO
+var bay_range := 0.
 var jumper := preload("res://surface/lander.gd").new()
 var actors := {}
 var palette: Array
@@ -114,6 +118,15 @@ func build(run) -> void:
 	add_child(terrain)
 	terrain.setup(run,palette)
 	add_child(jumper)
+	dust_material.shader = preload("res://surface/downwash.gdshader")
+	dust_material.set_shader_parameter("grain",SectorArt.vapor())
+	dust_material.set_shader_parameter("tint",Color({"cinder":"dfa069","mire":"94c8ba","vellum":"d4efff"}[run.site]))
+	var sheet := PlaneMesh.new()
+	sheet.size = Vector2(15,15)
+	dust.mesh = sheet
+	dust.material_override = dust_material
+	dust.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(dust)
 	add_child(pad)
 	if run.pad:
 		_platform(run)
@@ -140,7 +153,7 @@ func _platform(run) -> void:
 	floor_mesh.mesh = plane
 	pad.add_child(floor_mesh)
 	var m := Parts.new()
-	for i in range(1,run.blocks.size()):
+	for i in range(3,run.blocks.size()):
 		var shell := Parts.new()
 		_container(shell,run.blocks[i],palette[4] if i%2 == 0 else "4d5261")
 		crates.append(shell.build(pad))
@@ -253,8 +266,11 @@ func update(run, cam: Camera3D, dt: float, aspect: float) -> void:
 	flash.light_energy = maxf(0,flash.light_energy-86*dt)
 	blast.light_energy = maxf(0,blast.light_energy-78*dt)
 	stride += run.velocity.length()*dt*3.6
+	dust.visible = false
+	jumper.workshop.refresh(run.bay,dt)
 	pilot.pose(run.pos,run.face,stride,run.velocity.length()>.1,maxf(0.,flash.light_energy-1.32)*.12,0.)
 	pilot.position.y = run.height(run.pos)
+	pilot.loadout(run.bay.plans.get("rig",0)==1,run.weapon==1)
 	var alive := {}
 	for u in run.units+run.herd:
 		if u.pos.distance_squared_to(run.pos) > 24.*24.:
@@ -296,9 +312,13 @@ func update(run, cam: Camera3D, dt: float, aspect: float) -> void:
 	cam.position = anchor + arm*zoom + Vector3(sin(run.elapsed*97.),cos(run.elapsed*81.),0)*shake
 	var toward := Vector2(arm.x,arm.z).normalized()
 	for i in crates.size():
-		var blocked = run._hit(run.blocks[i+1].grow(.22),run.pos,run.pos+toward*1.61)
+		var blocked = run._hit(run.blocks[i+3].grow(.22),run.pos,run.pos+toward*1.61)
 		crates[i].visible = blocked == null
-	jumper.visible = run.pos.distance_to(run.base+run.bay.PAD)<62. and run._hit(run.blocks[0].grow(.28),run.pos,run.pos+toward*3.1)==null
+	jumper.visible = run.pos.distance_to(run.base+run.bay.PAD)<62.
+	for i in 3:
+		if run._hit(run.blocks[i].grow(.28),run.pos,run.pos+toward*3.1)!=null:
+			jumper.visible = false
+			break
 	cam.look_at(anchor+Vector3(0,0,-3.66).rotated(Vector3.UP,yaw)*zoom)
 
 
@@ -326,21 +346,65 @@ func _weather(site: String) -> void:
 	flakes.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(flakes)
 
-func approach(run, cam: Camera3D, t: float, aspect: float, services := false) -> void:
+func approach(run, cam: Camera3D, t: float, aspect: float, services := false, dt := 0., returning := false) -> void:
 	var p: Vector2 = run.base+run.bay.PAD
 	var floor_pos := Vector3(p.x,run.height(p),p.y)
 	var lift := 1.-smoothstep(0.,.52,t)
 	for unit in actors.values():
 		unit.visible = false
+	# The cinematic camera crosses the pad's container row.
+	for crate in crates:
+		crate.visible = false
+	dust.visible = t>.18 and t<.84
+	if dust.visible:
+		dust.position = floor_pos+Vector3.UP*.13
+		dust_material.set_shader_parameter("phase",t)
 	jumper.visible = true
 	jumper.position = floor_pos+Vector3(0,lift*11.,lift*4.)
 	jumper.rotation.z = .08*lift*sin(t*12.)
 	jumper.deploy(t)
-	pilot.visible = t>.92 and not services
+	jumper.workshop.refresh(run.bay,dt)
+	var dressing: bool = services and run.bay.page==1
+	pilot.visible = dressing or (t>.81 and not services)
+	if dressing:
+		var stand := p+Vector2(-1.93,-4.94)
+		pilot.pose(stand,Vector2(.61,-.79),0.,false,0.,0.)
+		pilot.position.y = run.height(stand)
+		pilot.loadout(run.bay.plans.get("rig",0)==1,run.weapon==1)
+	elif pilot.visible:
+		var progress := smoothstep(.81,1.,t)
+		var pilot_pos := Vector2(p.x,lerpf(p.y-2.49,run.base.y+5.,progress))
+		pilot.pose(pilot_pos,Vector2.DOWN if returning else Vector2.UP,progress*9.,true,0.,0.)
+		pilot.position.y = maxf(run.height(pilot_pos),floor_pos.y+.76-.25*(p.y-pilot_pos.y-2.36))
+		pilot.loadout(run.bay.plans.get("rig",0)==1,run.weapon==1)
 	var zoom := maxf(1.,.97/aspect)
-	var angle := -.71+.4*smoothstep(.04,.91,t)
 	var focus := jumper.position+Vector3.UP*1.26
-	cam.position = focus+Vector3(0,3.21,-(13. if services else 10.8)).rotated(Vector3.UP,angle)*zoom
+	var angle := -.72+.56*smoothstep(.04,.91,t)
+	cam.h_offset = 0.
+	cam.v_offset = 0.
+	if not services:
+		bay_range = 0.
+		cam.position = focus+Vector3(0,3.38,-11.56).rotated(Vector3.UP,angle)*zoom
+		cam.look_at(focus)
+		return
+	# Centre each workstation in the available area beside the service panel.
+	var wide := aspect>1.24
+	var aims := [Vector3(0,1.36,-1.7),Vector3(-2.02,1.,-4.94),
+		Vector3(2.37,1.32,-3.63),Vector3(0,1.72,-2.1),Vector3(-2.22,1.47,-3.66)]
+	var target: Vector3 = aims[run.bay.page]
+	var range_m: float = [12.7,3.29,4.6,3.5,4.3][run.bay.page]
+	var weight := 1. if bay_range==0. or dt==0. else 1.-exp(-dt*9.)
+	bay_focus = bay_focus.lerp(target,weight)
+	bay_range = lerpf(bay_range,range_m,weight)
+	focus = floor_pos+bay_focus
+	var space := maxf(.3,aspect-.84) if wide else maxf(.23,1.-655./maxf(870.,568./aspect))
+	var reach := bay_range*(maxf(1.,1.02/space) if wide else maxf(.54/space,1.05/aspect))
+	var arm := Vector3(-bay_focus.x*.073,.165,-1.).normalized()
+	cam.position = focus+arm*reach
 	cam.look_at(focus)
-	cam.h_offset = -3.42 if services and aspect>1.24 else 0.
-	cam.v_offset = -4.1 if services and aspect<=1.24 else 0.
+	var half_height := reach*tan(deg_to_rad(cam.fov*.5))
+	if wide:
+		# Pivot in the aisle so the raised cabinet lids never cross the lens.
+		cam.rotate_object_local(Vector3.UP,atan(.81*half_height/reach))
+	else:
+		cam.v_offset = -(1.-space)*half_height

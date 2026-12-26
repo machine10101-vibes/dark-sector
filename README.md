@@ -260,21 +260,33 @@ spherical coordinates. Nearby ground streams in as the pilot moves.
 ### Jumper service bay
 
 The jumper leaves its cradle, lands at your pin, spreads its engines and lowers
-its ramp. Press **J** or tap **Open jumper** within 3.6 metres of the ramp.
+its ramp. As the two service cabinets slide out, their covers rise and the
+pilot walks down the ramp. Press **J** or tap **Open jumper** within 3.6
+metres of the ramp. Tap a tab or use **1–5** to focus on a station.
 Away from the ramp the same control turns the camera toward the cyan radar
 diamond. Walk forward to return. Surface combat pauses inside the bay.
 
 | Station | Functions |
 | --- | --- |
-| Storage | Select a local material, store or take one, or store the entire eight-slot field pack. Pack and locker share the available cargo capacity. Hold shows previously banked local stock. |
+| Storage | Select a local material, store or take one, or store the entire field pack. Pack and locker share the available cargo capacity. Hold shows previously banked local stock. |
 | Gear | Choose the faster Scout suit or 25 extra shield with Heavy. Treat wounds, recharge shields and refill from the four stored medkits. |
-| Armory | Equip either weapon. Resupply transfers ammunition from the finite locker to both magazines and reserves. |
+| Armory | Equip a weapon or store it with its ammunition. Carrying just one weapon adds 0.4 m/s. Transfer one clip of the active weapon or resupply all carried weapons from the finite locker. |
 | Forge | Select a local material and use one unit to fabricate ammunition, three kits or a permanent barrel upgrade. |
 | R&D | Spend one local material to unlock faster reloads on Cinder, stronger medkits on Mire or 20 extra shield on Vellum. Each unlock works on every planet. |
 
+After the first project, develop a second upgrade using one local outcrop
+sample and one predator drop. Bring both ingredients to the jumper.
+
+| Planet | Second project | Effect |
+| --- | --- | --- |
+| Cinder | Ammo harness | Carry 180 carbine and 48 scattergun rounds in reserve |
+| Mire | Field panniers | Increase field pack capacity from 8 to 12 |
+| Vellum | Dash regulator | Shorten dash cooldown from 2.7 to 1.8 seconds |
+
 Crafting uses the selected material from the locker, field pack or ship hold,
 in that order. Stored samples and carried samples go into ship cargo on
-**Return to orbit**. Suit choice, barrel upgrades, research and their costs
+**Return to orbit**. The jumper seals its cabinets and lifts off. Press
+**Enter** to skip the flight. Suit choice, barrel upgrades, research and their costs
 are committed at that point. Ammo and medical supplies reset on each launch.
 Abort, rescue and practice leave campaign inventory and upgrades unchanged.
 
@@ -336,3 +348,5 @@ This version is solo. Each pin generates a local region. Adjacent pins
 do not share a continuous spherical mesh. There is no planet-wide
 multiplayer replication or mid-walk save. Relaunching starts at the
 landing point. Test with `godot --headless --script tests/planetfall.gd`.
+Run `godot --headless --script tests/jumper.gd` for deployment, equipment,
+ammunition transfers, research and campaign settlement.

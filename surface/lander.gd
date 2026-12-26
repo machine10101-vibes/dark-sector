@@ -12,6 +12,7 @@ var ramp: MeshInstance3D
 var doors := []
 var pods := []
 var flames := []
+var workshop := preload("res://surface/workshop.gd").new()
 var lamp := OmniLight3D.new()
 
 
@@ -102,6 +103,7 @@ func _init() -> void:
 		for j in 5:
 			door.box(Vector3(s*.947,.102,-.247-j*.49),Vector3(.066,.022,.204),ICE)
 	ramp = door.build(self,Vector3(0,.65,-2.36))
+	add_child(workshop)
 	add_child(lamp)
 	lamp.light_color = Color("83ddff")
 	lamp.omni_range = 5.
@@ -110,12 +112,13 @@ func _init() -> void:
 
 
 func deploy(t: float) -> void:
-	var open := smoothstep(.52,.97,t)
+	workshop.deploy(t)
+	var open := smoothstep(.52,.86,t)
 	ramp.rotation.x = lerpf(PI*.5,-.238,open)
 	lamp.light_energy = open*2.8
 	for i in 2:
 		var s := -1. if i==0 else 1.
-		doors[i].position = Vector3(s*(.599+1.24*smoothstep(.59,.92,t)),1.65,-2.185)
-		pods[i].position.x = s*(2.44+.78*open)
+		doors[i].position = Vector3(s*(.599+1.24*smoothstep(.54,.81,t)),1.65,-2.185)
+		pods[i].position.x = s*(2.44+1.29*open)
 		flames[i].visible = t<.525
 		flames[i].scale.y = maxf(.02,1.-smoothstep(.35,.53,t))

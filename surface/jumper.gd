@@ -10,6 +10,13 @@ const TECH := {
 	"mire":["Biocatalyst","Medkits heal 90 instead of 60"],
 	"vellum":["Cryocells","Increase maximum shield by 20"]
 }
+const PROJECTS := {
+	"cinder":["Ammo harness","+50% ammunition reserve"],
+	"mire":["Field panniers","+4 field pack slots"],
+	"vellum":["Dash regulator","Dash cooldown drops to 1.8 s"]
+}
+const TABS := ["storage","gear","armory","forge","lab"]
+var stowed := [false,false]
 var locker := {}
 var used := {}
 var cargo := {}
@@ -29,6 +36,84 @@ func load_ship(sim) -> void:
 
 func items(site: String) -> Array:
 	return Atlas.WORLDS[site]+Atlas.EXTRAS[site]
+
+
+func capacity() -> int:
+	return BAG + (4 if plans.has("mire_2") else 0)
+
+
+func reserve_cap(i: int) -> int:
+	return RESERVE[i]+(int(RESERVE[i]/2.) if plans.has("cinder_2") else 0)
+
+
+func speed(rig: int = -1) -> float:
+	if rig<0:
+		rig = plans.get("rig",0)
+	return (4.6 if rig==1 else 5.2)+(.4 if true in stowed else 0.)
+
+
+func available(run, id: String) -> int:
+	return int(run.pack.get(id,0))+int(locker.get(id,0))+int(cargo.get(id,0))
+
+
+func select_stock(run) -> void:
+	var list := items(run.site)
+	if available(run,list[selection].id)>0:
+		return
+	for i in list.size():
+		if available(run,list[i].id)>0:
+			selection = i
+			return
+
+
+func _supply(run, i: int, maximum: int) -> int:
+	if stowed[i]:
+		return 0
+	var missing: int = run.CLIPS[i]-run.magazine[i]
+	var count := mini(maximum,mini(ammo[i],missing+reserve_cap(i)-run.reserve[i]))
+	var fill := mini(count,missing)
+	ammo[i] -= count
+	run.magazine[i] += fill
+	run.reserve[i] += count-fill
+	if run.weapon==i:
+		run.loading = 0.
+	return count
+
+
+func _rack(run, i: int) -> void:
+	if stowed[i]:
+		stowed[i] = false
+		_supply(run,i,ammo[i])
+		run.swap(i)
+		note = "Weapon retrieved and equipped."
+	elif stowed[1-i]:
+		note = "Keep one weapon for the field."
+	else:
+		run.swap(1-i)
+		stowed[i] = true
+		ammo[i] += run.reserve[i]+run.magazine[i]
+		run.reserve[i] = 0
+		run.magazine[i] = 0
+		note = "Weapon stored. Movement speed +0.4 m/s."
+
+
+func _advanced(run) -> void:
+	var key: String = run.site+"_2"
+	if not plans.has(run.site):
+		note = "Complete the first research project."
+		return
+	if plans.has(key):
+		note = "Already installed."
+		return
+	# Validate both distinct ingredients before debiting either one.
+	for item in Atlas.EXTRAS[run.site]:
+		if available(run,item.id)<1:
+			note = "Missing "+item.name+"."
+			return
+	for item in Atlas.EXTRAS[run.site]:
+		_pay(run,item.id)
+	plans[key] = true
+	note = "Installed. Return to orbit to save."
 
 
 func shield_cap() -> float:
@@ -82,7 +167,7 @@ func operate(run, action: String) -> void:
 			else:
 				note = "No selected material in the field pack."
 		"withdraw":
-			if pack_size(run)>=BAG:
+			if pack_size(run)>=capacity():
 				note = "Field pack full."
 			elif locker.get(id,0)>0:
 				_shift(locker,run.pack,id)
@@ -106,17 +191,30 @@ func operate(run, action: String) -> void:
 			run.meds += take
 			note = "Suit repaired and vitals restored."
 		"carbine","scatter":
-			run.swap(0 if action=="carbine" else 1)
-			note = "Weapon equipped."
+			var index := 0 if action=="carbine" else 1
+			if stowed[index]:
+				_rack(run,index)
+			else:
+				run.swap(index)
+				note = "Weapon equipped."
+		"rack0","rack1":
+			_rack(run,0 if action=="rack0" else 1)
+		"top_up":
+			var n := _supply(run,run.weapon,run.CLIPS[run.weapon])
+			note = "%d rounds issued." % n if n else "Reserve full or locker empty."
+		"unload":
+			var i: int = run.weapon
+			var n := mini(run.reserve[i],run.CLIPS[i])
+			ammo[i] += n
+			run.reserve[i] -= n
+			note = "%d rounds returned to locker." % n if n else "Reserve empty."
 		"supply":
+			var total := 0
 			for i in 2:
-				var rounds := mini(ammo[i],RESERVE[i]-run.reserve[i]+run.CLIPS[i]-run.magazine[i])
-				ammo[i] -= rounds
-				var clip := mini(rounds,run.CLIPS[i]-run.magazine[i])
-				run.magazine[i] += clip
-				run.reserve[i] += rounds-clip
-			run.loading = 0.
-			note = "Transferred available ammunition."
+				total += _supply(run,i,ammo[i])
+			note = "%d rounds issued." % total if total else "Reserves full or locker empty."
+		"advanced":
+			_advanced(run)
 		"rounds","meds","barrel","study":
 			var plan: String = run.site if action=="study" else "barrel"
 			if action in ["barrel","study"] and plans.has(plan):
@@ -136,8 +234,9 @@ func operate(run, action: String) -> void:
 					plans[plan] = true
 					note = "Upgrade installed. Return to orbit to save."
 		_:
-			if action in ["storage","gear","armory","forge","lab"]:
-				page = ["storage","gear","armory","forge","lab"].find(action)
+			if action in TABS:
+				page = TABS.find(action)
+				select_stock(run)
 			elif action.begins_with("item_"):
 				selection = clampi(action.trim_prefix("item_").to_int(),0,list.size()-1)
 

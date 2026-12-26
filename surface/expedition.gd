@@ -214,17 +214,26 @@ func _process(delta: float) -> void:
 		if descent >= 1.:
 			touchdown(true)
 		return
+	if screen == "ascent":
+		var last := deployment
+		deployment = maxf(0.,deployment-dt/3.)
+		if last>.52 and deployment<=.52:
+			audio.play("boost")
+		yard.approach(run,cam,deployment,overlay.size.aspect(),false,dt,true)
+		if deployment<=0.:
+			_extract()
+		return
 	if screen == "landing":
 		var previous := deployment
 		deployment = minf(1.,deployment+dt/3.5)
 		if previous<.52 and deployment>=.52:
 			audio.play("scan_done")
-		yard.approach(run,cam,deployment,overlay.size.aspect())
+		yard.approach(run,cam,deployment,overlay.size.aspect(),false,dt)
 		if deployment>=1.:
 			_on_foot()
 		return
 	if screen == "jumper":
-		yard.approach(run,cam,1.,overlay.size.aspect(),true)
+		yard.approach(run,cam,1.,overlay.size.aspect(),true,dt)
 		return
 	if screen != "walk":
 		return
@@ -274,18 +283,45 @@ func _on_foot() -> void:
 	_release()
 
 
+func _extract() -> void:
+	if screen=="closed":
+		return
+	run.result = "orbit"
+	screen = "closed"
+	finished.emit()
+
+
 func command(action: String) -> void:
+	if screen=="closed":
+		return
+	if screen=="ascent":
+		if action=="skip":
+			_extract()
+		return
 	if screen == "jumper":
 		if action == "leave":
 			_on_foot()
 			return
-		if action != "return":
-			run.bay.operate(run,action)
+		if action=="return":
+			screen = "ascent"
+			deployment = 1.
+			audio.play("aegis",0.,-7.)
 			return
+		var before: int = run.bay.used.hash()
+		var prior: int = run.bay.paid.hash()
+		run.bay.operate(run,action)
+		if before!=run.bay.used.hash() or prior!=run.bay.paid.hash():
+			yard.jumper.workshop.cycle = 1.
+			audio.play("scan_done")
+		elif action in ["supply","top_up","unload","rack0","rack1","treat"]:
+			audio.play("aegis",.13,-10.)
+		return
 	if screen == "walk" and action == "jumper":
 		if run.bay.accessible(run):
 			screen = "jumper"
 			run.bay.note = ""
+			run.bay.select_stock(run)
+			yard.bay_range = 0.
 			_release()
 		else:
 			var to_ramp: Vector2 = run.base+run.bay.RAMP-run.pos
@@ -300,9 +336,7 @@ func command(action: String) -> void:
 			screen = "closed"
 			finished.emit()
 		"return":
-			run.result = "orbit"
-			screen = "closed"
-			finished.emit()
+			_extract()
 		"land": descend()
 		"skip":
 			if screen == "landing":
@@ -330,7 +364,9 @@ func command(action: String) -> void:
 
 func _key(code: Key) -> void:
 	if screen == "jumper":
-		if code in [KEY_ESCAPE,KEY_J]:
+		if code>=KEY_1 and code<=KEY_5:
+			command(run.bay.TABS[code-KEY_1])
+		elif code in [KEY_ESCAPE,KEY_J]:
 			command("leave")
 		return
 	if code == KEY_ESCAPE:
@@ -338,7 +374,7 @@ func _key(code: Key) -> void:
 			command("exit")
 		elif screen == "walk" or screen == "pause":
 			command("pause" if screen == "walk" else "resume")
-	elif code == KEY_ENTER and screen in ["map","descent","landing"]:
+	elif code == KEY_ENTER and screen in ["map","descent","landing","ascent"]:
 		command("land" if screen == "map" else "skip")
 	elif screen == "walk":
 		var actions := {KEY_J:"jumper",KEY_E:"scan",KEY_SHIFT:"dash",KEY_G:"grenade",KEY_Q:"med",

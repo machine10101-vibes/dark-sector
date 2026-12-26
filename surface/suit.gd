@@ -10,6 +10,8 @@ var body: MeshInstance3D
 var thighs := []
 var shins := []
 var rifle: MeshInstance3D
+var armor: MeshInstance3D
+var shotgun: MeshInstance3D
 var soldier := false
 var step := 0.
 
@@ -135,3 +137,27 @@ func pose(at: Vector2, face: Vector2, stride: float, running: bool, recoil: floa
 		thighs[i].rotation.x = .18+angle*.59
 		thighs[i].position.y = .91-rise
 		shins[i].rotation.x = -.32-maxf(0,-angle)*.63
+
+
+func loadout(heavy: bool, scatter: bool) -> void:
+	if armor==null:
+		var m := Parts.new()
+		for side in [-1,1]:
+			m.box(Vector3(.37*side,.51,-.052),Vector3(.315,.216,.49),"354358",Vector3(0,0,-side*.33))
+			m.box(Vector3(.381*side,.59,-.057),Vector3(.275,.094,.413),"d9832e",Vector3(0,0,-side*.33))
+			m.box(Vector3(.194*side,.338,.32),Vector3(.104,.424,.15),STEEL)
+			m.box(Vector3(.194*side,.413,.404),Vector3(.055,.17,.026),BLUE)
+		m.box(Vector3(0,.23,.351),Vector3(.412,.191,.176),RUBBER)
+		armor = m.build(body)
+		m = Parts.new()
+		m.box(Vector3(0,.086,-.172),Vector3(.186,.206,.932),RUBBER)
+		m.box(Vector3(0,.156,-.297),Vector3(.194,.096,.543),"e08732")
+		for s in [-1,1]:
+			m.pipe(Vector3(s*.063,.1,-.53),Vector3(s*.063,.1,-.87),.118,STEEL)
+			m.pipe(Vector3(s*.063,.1,-.791),Vector3(s*.063,.1,-.915),.126,RUBBER)
+		m.pipe(Vector3(-.14,-.041,-.187),Vector3(.14,-.041,-.187),.245,STEEL)
+		shotgun = m.build(body)
+	armor.visible = heavy
+	rifle.visible = not scatter
+	shotgun.visible = scatter
+	shotgun.transform = rifle.transform

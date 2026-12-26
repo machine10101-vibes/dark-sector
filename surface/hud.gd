@@ -60,11 +60,15 @@ func _draw() -> void:
 			draw_rect(Rect2(w*.5-168,h-64,336,3),INK)
 			draw_rect(Rect2(w*.5-168,h-64,336*trip.descent,3),GOLD)
 			_button("skip","Skip",Rect2(w-112,22,90,47))
-		"landing":
+		"landing","ascent":
+			var returning: bool = trip.screen=="ascent"
 			var stage := "Landing" if trip.deployment < .52 else "Opening service bay"
+			if returning:
+				stage = "Liftoff" if trip.deployment<.52 else "Securing cargo"
+			var progress: float = 1.-trip.deployment if returning else trip.deployment
 			draw_rect(Rect2(w*.5-199,h-108,398,67),INK)
 			_text(stage.to_upper(),Vector2(w*.5,h-66),21,CYAN,true,true)
-			draw_rect(Rect2(w*.5-199,h-43,398*trip.deployment,3),GOLD)
+			draw_rect(Rect2(w*.5-199,h-43,398*progress,3),GOLD)
 			_button("skip","Skip",Rect2(w-112,22,90,47))
 		"jumper": _jumper()
 		"walk","pause","down":
@@ -257,7 +261,7 @@ func _walk() -> void:
 	draw_line(Vector2(24,44),Vector2(266,44),GOLD,2)
 	for i in 3:
 		var x := 61.+i*83
-		_text([str(run.mapped.size()),"%dm" % int(run.traveled),str(run.bay.pack_size(run))+"/8"][i],Vector2(x,76),28,GOLD if i == 1 else WHITE)
+		_text([str(run.mapped.size()),"%dm" % int(run.traveled),str(run.bay.pack_size(run))+"/"+str(run.bay.capacity())][i],Vector2(x,76),28,GOLD if i == 1 else WHITE)
 		_text(["SITES","TREK","PACK"][i],Vector2(x,94),14)
 	_circle(Vector2(w-53,52),28,"pause","II","ESC",WHITE)
 	_circle(Vector2(w-124,52),27,"zoom","Z","VIEW",CYAN)
@@ -283,6 +287,9 @@ func _walk() -> void:
 		zones["one" if i == 0 else "two"] = r
 		draw_rect(r,Color("090e20bc"))
 		draw_line(r.position,r.position+Vector2(142,0),GOLD if active else DIM,2.)
+		if run.bay.stowed[i]:
+			_text("STORED",r.get_center()+Vector2(0,6),18,DIM)
+			continue
 		_text(str(run.magazine[i]),r.position+Vector2(26,32),29,col)
 		_text(("C " if i==0 else "S ")+str(run.reserve[i])+" RES",r.position+Vector2(91,48),14,col)
 		var a := r.position+Vector2(55,18)
@@ -377,14 +384,14 @@ func _jumper() -> void:
 	var list: Array = bay.items(run.site)
 	var item: Dictionary = list[bay.selection]
 	var id: String = item.id
-	var stock := int(run.pack.get(id,0))+int(bay.locker.get(id,0))+int(bay.cargo.get(id,0))
+	var stock: int = bay.available(run,id)
 	draw_rect(Rect2(x-14,y-8,552,638),Color("071121f5"))
 	draw_rect(Rect2(x-14,y-8,552,3),CYAN)
 	_text("JUMPER",Vector2(x,y+33),29,WHITE,false,true)
 	_text(trip.body.name.to_upper()+"   /   "+("PRACTICE" if trip.practice else "CAMPAIGN"),Vector2(x+382,y+30),17,GOLD)
 	for i in 5:
 		var tab := Rect2(x+i*106,y+52,99,51)
-		var key: String = ["storage","gear","armory","forge","lab"][i]
+		var key: String = bay.TABS[i]
 		zones[key] = tab
 		draw_rect(tab,Color("194562") if bay.page==i else Color("101f34"))
 		if bay.page==i:
@@ -407,37 +414,52 @@ func _jumper() -> void:
 			_button("store","Store 1",Rect2(x,y+420,164,52))
 			_button("withdraw","Take 1",Rect2(x+176,y+420,164,52))
 			_button("store_all","Store all",Rect2(x+352,y+420,172,52),true)
-			_text("Pack %d / 8    ·    Free cargo space %d" % [bay.pack_size(run),run.room-run.samples],Vector2(mid,y+500),18,CYAN)
+			_text("Pack %d / %d    ·    Free cargo space %d" % [bay.pack_size(run),bay.capacity(),run.room-run.samples],Vector2(mid,y+500),18,CYAN)
 		1:
-			_text("SUIT CONFIGURATION",Vector2(mid,y+146),19,CYAN)
-			_button("scout","Scout    /    5.2 m/s",Rect2(x,y+169,524,57),bay.plans.get("rig",0)==0)
-			_button("guard","Heavy    /    +25 shield    ·    4.6 m/s",Rect2(x,y+238,524,57),bay.plans.get("rig",0)==1)
+			_text("SUIT    /    %.1f m/s" % bay.speed(),Vector2(mid,y+146),19,CYAN)
+			_button("scout","Scout    /    %.1f m/s" % bay.speed(0),Rect2(x,y+169,524,57),bay.plans.get("rig",0)==0)
+			_button("guard","Heavy    /    +25 shield    ·    %.1f m/s" % bay.speed(1),Rect2(x,y+238,524,57),bay.plans.get("rig",0)==1)
 			_text("Health %d    ·    Shield %d / %d" % [run.hp,run.shield,bay.shield_cap()],Vector2(mid,y+351),20,WHITE)
 			_text("Medkits   %d carried   /   %d stored" % [run.meds,bay.kits],Vector2(mid,y+392),19,MINT)
 			_button("treat","Treat wounds, recharge and restock",Rect2(x,y+422,524,57),true)
 		2:
-			_text("SELECT WEAPON",Vector2(mid,y+145),19,CYAN)
+			_text("Single weapon    /    +0.4 m/s" if true in bay.stowed else "Store a weapon to move 0.4 m/s faster",Vector2(mid,y+140),18,CYAN)
 			for i in 2:
-				var yy := y+165.+i*127.
-				_button("carbine" if i==0 else "scatter",["Carbine","Scattergun"][i]+("    /    Equipped" if run.weapon==i else ""),Rect2(x,yy,524,54),run.weapon==i)
-				_text("Clip %d    ·    Reserve %d    ·    Locker %d" % [run.magazine[i],run.reserve[i],bay.ammo[i]],Vector2(mid,yy+88),19,WHITE)
-			_button("supply","Resupply both weapons",Rect2(x,y+423,524,57),true)
+				var yy := y+158.+i*116.
+				var gun: String = ["Carbine","Scattergun"][i]
+				var tag := "   /   Active" if run.weapon==i else ("   /   Rack" if bay.stowed[i] else "")
+				_button("carbine" if i==0 else "scatter",gun+tag,Rect2(x,yy,337,52),run.weapon==i)
+				_button("rack"+str(i),"Retrieve" if bay.stowed[i] else "Store",Rect2(x+349,yy,175,52))
+				_text("Clip %d   ·   Reserve %d/%d   ·   Locker %d" % [run.magazine[i],run.reserve[i],bay.reserve_cap(i),bay.ammo[i]],Vector2(mid,yy+85),18,WHITE)
+			_button("unload","Store 1 clip",Rect2(x,y+390,256,51))
+			_button("top_up","Take 1 clip",Rect2(x+268,y+390,256,51))
+			_button("supply","Resupply carried weapons",Rect2(x,y+453,524,52),true)
 		3,4:
-			_text("CHOOSE ONE MATERIAL",Vector2(mid,y+144),18,CYAN)
+			_text("SELECT MATERIAL" if bay.page==3 else "PROJECT 01    /    SELECT MATERIAL",Vector2(mid,y+144),18,CYAN)
 			_button("previous","‹",Rect2(x,y+166,63,53))
 			_button("next","›",Rect2(x+461,y+166,63,53))
 			_text("%s   ×%d" % [item.name,stock],Vector2(mid,y+201),22,MINT if stock else GOLD)
 			var source := "locker" if bay.locker.get(id,0)>0 else ("pack" if run.pack.get(id,0)>0 else "hold")
-			_text("Cost   1 from "+source if stock else "Gather a sample or select another material",Vector2(mid,y+254),18,DIM)
+			var need := "Cost   1 from "+source if stock else "Gather a sample or select another material"
+			_text("Research complete" if bay.page==4 and bay.plans.has(run.site) else need,Vector2(mid,y+254),18,DIM)
 			if bay.page==3:
 				_button("rounds","Forge 60 carbine and 16 scatter rounds",Rect2(x,y+283,524,56))
 				_button("meds","Make 3 medkits",Rect2(x,y+352,524,56))
 				_button("barrel","Barrel kit installed" if bay.plans.has("barrel") else "Forge barrel kit    /    +26% damage",Rect2(x,y+421,524,56),bay.plans.has("barrel"))
 			else:
 				var tech: Array = bay.TECH[run.site]
-				_text(tech[0].to_upper(),Vector2(mid,y+324),23,WHITE,true,true)
-				_text(tech[1],Vector2(mid,y+366),19,MINT)
-				_button("study","Researched" if bay.plans.has(run.site) else "Research and install",Rect2(x,y+411,524,57),true)
+				var second: Array = bay.PROJECTS[run.site]
+				var costs := PackedStringArray()
+				for part in trip.Sortie.Atlas.EXTRAS[run.site]:
+					costs.append("%s ×%d" % [part.name,bay.available(run,part.id)])
+				_text(tech[1],Vector2(mid,y+286),18,MINT)
+				var known: bool = bay.plans.has(run.site)
+				_button("study",tech[0]+("   /   Installed" if known else "   /   Research"),Rect2(x,y+301,524,50),known)
+				draw_line(Vector2(x,y+369),Vector2(x+524,y+369),Color(DIM,.37))
+				_text(second[1],Vector2(mid,y+398),18,MINT)
+				_text("1 each    "+"   ·   ".join(costs),Vector2(mid,y+427),17,DIM)
+				var installed: bool = bay.plans.has(run.site+"_2")
+				_button("advanced",second[0]+("   /   Installed" if installed else ("   /   Develop" if known else "   /   Locked")),Rect2(x,y+444,524,54),installed)
 	var hint: String = "Practice only   /   No campaign changes" if trip.practice else "Return to orbit to save upgrades and cargo."
 	_text(bay.note if bay.note!="" else hint,Vector2(mid,y+538),18,GOLD)
 	_button("leave","Back outside",Rect2(x,y+559,252,55),true)
