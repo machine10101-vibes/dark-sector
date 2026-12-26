@@ -185,6 +185,7 @@ func _ready() -> void:
 	var back := ThemeKit.button("Back")
 	back.pressed.connect(func(): _show_ships() if creating_ship else _show_root())
 	select_box.add_child(back)
+	select_box.gui_input.connect(_select_surface_input)
 	_build_login()
 	_build_ships()
 	_build_worlds()
@@ -433,11 +434,37 @@ func _show_root() -> void:
 func _show_select() -> void:
 	_hide_pages()
 	select_box.show()
+	# Keep the commissioning surface interactive after a mobile layout pass.
+	# The parent menu intentionally ignores input so the 3D stage can remain
+	# visible, while this page and its scroll content must explicitly capture it.
+	select_box.mouse_filter = Control.MOUSE_FILTER_STOP
+	select_scroll.mouse_filter = Control.MOUSE_FILTER_STOP
 	backdrop.wash = "bottom"
 	backdrop.queue_redraw()
 	stage.set_mode("select")
 	_stage_live(true)
 	call_deferred("_fit")
+
+
+func _select_surface_input(event: InputEvent) -> void:
+	if not creating_ship:
+		return
+	var released := false
+	var point := Vector2.ZERO
+	if event is InputEventScreenTouch:
+		released = not event.pressed
+		point = event.position
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		released = not event.pressed
+		point = event.position
+	if not released:
+		return
+	for card in select_row.get_children():
+		for candidate in card.find_children("*", "Button", true, false):
+			var button := candidate as Button
+			if button != null and button.visible and button.get_global_rect().has_point(select_box.get_global_transform() * point):
+				_choose(button.get_meta("class_id", ""))
+				return
 
 
 func _enter_reach() -> void:
@@ -954,8 +981,23 @@ func _card(class_id: String) -> PanelContainer:
 		Color("8ec4d4")
 	))
 	var choose := ThemeKit.primary("Take the %s" % hull.callsign)
+	choose.set_meta("class_id", class_id)
 	choose.custom_minimum_size.y = 52.0
+	choose.mouse_filter = Control.MOUSE_FILTER_STOP
+	choose.focus_mode = Control.FOCUS_ALL
 	choose.pressed.connect(_choose.bind(class_id))
+	# WebView touch input is not consistent across Android browsers. Handle a
+	# direct screen-touch release as a backup to Godot's mouse emulation while
+	# ignoring the duplicate mouse release when emulation is enabled.
+	var touch_latched := false
+	choose.gui_input.connect(func(event: InputEvent):
+		if event is InputEventScreenTouch:
+			if event.pressed:
+				touch_latched = true
+			elif touch_latched:
+				touch_latched = false
+				_choose(class_id)
+	)
 	box.add_child(choose)
 	return card
 
