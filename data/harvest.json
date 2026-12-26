@@ -174,7 +174,13 @@
     "sulfur": 9,
     "blue_resin": 16,
     "cryosalt": 19,
-    "aurora_quartz": 32
+    "aurora_quartz": 32,
+    "pumice": 8,
+    "scoria_plate": 34,
+    "spore_silk": 17,
+    "venom_sac": 31,
+    "glacier_opal": 28,
+    "frost_pelt": 39
   },
   "synthetics": [
     {

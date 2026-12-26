@@ -269,8 +269,11 @@ func _group() -> Array:
 		if str(entry.title).containsn(query) or catalog.category(entry).containsn(query):
 			return true
 		if entry.kind == "planet":
-			for item in Catalog.Sortie.Atlas.WORLDS.get(entry.source.id,[]):
-				if str(item.label).containsn(query) or str(item.name).containsn(query):
+			var life: Dictionary = Catalog.Sortie.Fauna.SPECIES.get(entry.source.id,{})
+			if str(life.get("hunter","")).containsn(query) or str(life.get("grazer","")).containsn(query):
+				return true
+			for item in Catalog.Sortie.Atlas.WORLDS.get(entry.source.id,[])+Catalog.Sortie.Atlas.EXTRAS.get(entry.source.id,[]):
+				if str(item.get("label","")).containsn(query) or str(item.name).containsn(query):
 					return true
 		for id in entry.source.get("loads", {}):
 			if entry.source.loads[id] > 0 and catalog.sim.resource_name(id).containsn(query):
@@ -411,7 +414,7 @@ func _populate() -> void:
 	var entry := chart.selected
 	action = null
 	preview = null
-	search.placeholder_text = "Find planet, biome or resource" if tab == 0 else "Find by name or material"
+	search.placeholder_text = "Find worlds, wildlife or materials" if tab == 0 else "Find by name or material"
 	search.visible = tab in [0,3] and entry.is_empty() and cluster.is_empty()
 	var top := search.get_rect().end.y + 8. * unit if search.visible else search.position.y
 	scroll.position = Vector2(search.position.x, top)

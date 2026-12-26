@@ -99,6 +99,15 @@ func _scatter(run, node: Node3D, local: Vector2, region: Dictionary) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = region.seed
 	var m := Parts.new()
+	var outcrop: Dictionary = run.outcrops.get(region.tile,{})
+	var den := Vector2.INF
+	for unit in run.units:
+		if unit.tile == region.tile and unit.has("species"):
+			den = unit.home
+			break
+	if not outcrop.is_empty():
+		var q: Vector2 = outcrop.pos-local
+		_deposit(m,Vector3(q.x,run.height(outcrop.pos),q.y),run.site)
 	for i in 139:
 		var point: Vector2 = Vector2(rng.randf()-.5,rng.randf()-.5)*run.TILE
 		var p := point+local
@@ -106,12 +115,16 @@ func _scatter(run, node: Node3D, local: Vector2, region: Dictionary) -> void:
 			continue
 		if p.distance_to(region.pos)<2. or p.distance_to(run.base+Vector2(0,5))<1.3:
 			continue
+		if p.distance_squared_to(den)<3.25 or (not outcrop.is_empty() and p.distance_to(outcrop.pos)<1.47):
+			continue
 		var at := Vector3(point.x,run.height(p)-.08,point.y)
 		var size := rng.randf_range(.14,.62)
 		if i%6 == 0:
 			size *= 2.45
 		var rot := Vector3(rng.randf_range(-.4,.4),rng.randf()*TAU,rng.randf_range(-.46,.46))
 		var zone: Dictionary = run.atlas.biome(p-run.base)
+		if i%29 == 0 and p.distance_to(run.base+Vector2(0,5))>2. and p.distance_to(region.pos)>3.:
+			_habitat(m,at,run.site,zone.id,rot.y,.71+size*.42)
 		var ink_stone: String = STONES[run.site][i%2] if i%3 else zone.color
 		if zone.id in ["obsidian","blue_resin","cryosalt"]:
 			size *= .62
@@ -125,7 +138,7 @@ func _scatter(run, node: Node3D, local: Vector2, region: Dictionary) -> void:
 					var tilt := Vector3(.26+.23*j,angle+j*2.39,.24)
 					var length := size*(.62+.18*sin(point.x+j))
 					m.reed(clump,length,tilt)
-		if i%4 != 0 and not (zone.id == "lamp_lichen" and i%5 == 1):
+		if i%4 != 0 and not (zone.id == "lamp_lichen" and i%9 == 1):
 			continue
 		if _special(m,zone.id,at,size,rot,i):
 			continue
@@ -247,3 +260,63 @@ func _landmark(m, p: Vector3, kind: String, site: String, resource: Dictionary) 
 			for i in 9:
 				m.oval(p+Vector3(.58*sin(i),0,.63*cos(i)),Vector3(.8,.66,.64),STONES[site][i%2])
 				m.crystal(p+Vector3(.38*sin(i),-.05,.35*cos(i)),Vector3(.35,1.02+.67*absf(sin(i)),.34),color,Vector3(.54*sin(i),i,.69*cos(i)))
+
+
+# Silhouettes are deliberately different from the central survey seam.
+func _deposit(m, p: Vector3, site: String) -> void:
+	for j in 7:
+		var arm := Vector3(cos(j*2.4),0,sin(j*2.4))
+		var foot := p+arm*(.38+.09*sin(j))
+		var h := .57+.38*cos(j*7.1)
+		match site:
+			"cinder":
+				m.rock(foot+Vector3.UP*h*.34,Vector3(.51,h+.36,.55),"978270",Vector3(.25,j,.3))
+				for k in 3:
+					var pore := foot+arm*.23+Vector3.UP*(.11+.15*k)
+					m.oval(pore,Vector3(.105,.073,.12),"402b2a")
+			"mire":
+				var tip := foot+Vector3.UP*(h+.45)
+				m.pipe(foot,tip,.075,"457f67")
+				m.oval(tip,Vector3(.31,.56,.32),"87efbd99",Vector3(.1,j,.34))
+				m.pipe(tip,p+Vector3.UP*.84,.023,"e4ffb698")
+				m.leaf(foot,.32,.83,"449955",Vector3(.69,j,0))
+			"vellum":
+				m.crystal(foot,Vector3(.47,h+.37,.52),"2e829e",Vector3(.37,j,.13))
+				m.oval(foot+Vector3.UP*(h*.6+.21),Vector3(.32,.43,.35),"a6fbff65")
+
+
+func _habitat(m, p: Vector3, site: String, id: String, angle: float, size: float) -> void:
+	match site:
+		"cinder":
+			# Fractured basalt pipes with cooling bands at the rim.
+			for j in 5:
+				var q := p+Vector3(sin(angle+j*2.4),-.3,cos(angle+j*2.4))*size*.42
+				var h := size*(1.1+.83*cos(j*1.7+angle))*(.47 if id=="obsidian" else 1.)
+				var tip := q+Vector3.UP*h
+				m.pipe(q,tip,.48*size,"4b3031" if j%2 else "3d303a")
+				m.pipe(tip,tip+Vector3.UP*.042,.44*size,"fac95789" if id=="sulfur" else "d957347f")
+				m.pipe(tip+Vector3.UP*.042,tip+Vector3.UP*.113,.49*size,"342532")
+		"mire":
+			# Buttress roots spread above the waterline. Stagger the canopy.
+			var crown := p+Vector3(.21*sin(angle),1.68+.36*cos(angle),.21*cos(angle))*size
+			m.pipe(p,crown,.24*size,"514736")
+			for j in 7:
+				var a := angle+2.398*j
+				var dir := Vector3(sin(a),0,cos(a))
+				var arch := p+(dir*.52+Vector3.UP*.56)*size
+				m.pipe(p+Vector3.UP*.86*size,arch,.13*size,"655436")
+				m.pipe(arch,p+(dir*.89-Vector3.UP*.27)*size,.098*size,"3e3b33")
+				var bud := crown+(dir*.57+Vector3.UP*.17*cos(j))*size
+				m.pipe(crown-Vector3.UP*.39*size,bud,.088*size,"614634")
+				m.leaf(bud,.51*size,1.1*size,"357851" if j%2 else "729337",Vector3(1.45,a,0))
+				m.leaf(bud,.48*size,.89*size,"44956d",Vector3(.95,a+.42,0))
+				m.pipe(bud,bud-Vector3.UP*.52*size,.03,"8eb455")
+		"vellum":
+			# Tilted bands of glacial ice with suspended mineral inclusions.
+			for j in 5:
+				var axis := Vector3(sin(angle),0,cos(angle))
+				var q := p+axis*(j-2)*.37*size
+				var h := (.79+.74*cos((j-2)*.84))*size
+				var rot := Vector3(.16,angle,-.31)
+				m.crystal(q,Vector3(.59,h*1.54,.48),"5686be",rot)
+				m.crystal(q+axis*.065,Vector3(.51,h*1.61,.42),"c5e7ff",rot)

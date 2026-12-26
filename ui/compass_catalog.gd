@@ -119,11 +119,15 @@ func facts(entry: Dictionary) -> Array:
 					features.append({"moon": "Moon", "ring": "Rings", "junk": "Orbital debris"}[key])
 			if data.has("radius_km") and data.id in Sortie.SITES:
 				rows.push_front(["World profile", DESCRIPTIONS.get(data.id, data.name)])
-				for item in Sortie.Atlas.WORLDS[data.id]:
+				var life: Dictionary = Sortie.Fauna.SPECIES[data.id]
+				rows.append(["Native life","%s   /   %s" % [life.grazer,life.hunter]])
+				rows.append(["Threat",life.attack+"   ·   Dodge the red marker"])
+				for item in Sortie.Atlas.EXTRAS[data.id]+Sortie.Atlas.WORLDS[data.id]:
 					var key := Sortie.Atlas.stock_key(data.id,item.id)
 					var left := int(sim.deposits.get(key,0))
 					var note := "   /   %d remaining" % left if left else "   /   depleted"
-					rows.append([item.label,item.name+note])
+					var source: String = item.get("label","Green marker" if item.has("color") else life.hunter)
+					rows.append([source,item.name+note])
 				rows.append(["Planet radius   /   landing site", "%d km    /    %s" % [data.radius_km, Sortie.SITES[data.id]]])
 			else:
 				rows.append(["Chart radius", "%d m" % entry.radius])

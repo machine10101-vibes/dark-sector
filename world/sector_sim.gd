@@ -709,7 +709,7 @@ func try_extract(planet_id: String, limit := 2, item_id := "") -> String:
 	var key := planet_id
 	if item_id != "" and item_id != res.id:
 		res = Atlas.find_resource(item_id)
-		if res.is_empty() or res not in Atlas.WORLDS.get(planet_id,[]):
+		if res.is_empty() or res not in Atlas.WORLDS.get(planet_id,[])+Atlas.EXTRAS.get(planet_id,[]):
 			return "missing"
 		key = Atlas.stock_key(planet_id,item_id)
 	if int(deposits.get(key, 0)) <= 0:

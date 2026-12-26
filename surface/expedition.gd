@@ -191,6 +191,7 @@ func _process(delta: float) -> void:
 			"heal","scan": audio.play("scan_done")
 			"kill": audio.play("destroyed",0.,-8.)
 			"hurt": audio.play("hit")
+			"strike": audio.play("broadside",0.,-12.)
 			"blast": audio.play("broadside")
 			_: audio.play(e[0],0.,-4.)
 	run.events.clear()

@@ -21,6 +21,15 @@ const WORLDS := {
 		{"label":"Polar spires","id":"aurora_quartz","name":"Aurora quartz","color":"927cca","amount":8,"art":"shard"}
 	]
 }
+# Separate stock from the orbital seam and each biome's primary harvest.
+const EXTRAS := {
+	"cinder":[{"id":"pumice","name":"Pumice","amount":16,"art":"iron","color":"ff994b"},
+		{"id":"scoria_plate","name":"Scoria plate","amount":8,"art":"cinder_ore"}],
+	"mire":[{"id":"spore_silk","name":"Spore silk","amount":14,"art":"lamp_lichen","color":"73ef9b"},
+		{"id":"venom_sac","name":"Venom sac","amount":9,"art":"hull_resin"}],
+	"vellum":[{"id":"glacier_opal","name":"Glacier opal","amount":12,"art":"vellum_rime","color":"70e6ff"},
+		{"id":"frost_pelt","name":"Frost pelt","amount":8,"art":"rime_hare"}]
+}
 const AXIS := {"cinder":Vector3(.48,.88,0),"mire":Vector3(-.81,.59,0),"vellum":Vector3(.08,1,0)}
 const SIZE := Vector2i(384,192)
 static var charts := {}
@@ -93,17 +102,21 @@ func elevation(n: Vector3, w: Color) -> float:
 	var broad := rock.get_noise_3dv(p*.21)
 	var fine := rock.get_noise_3dv(p)
 	var ridge := .39-absf(broad+.14*fine)
+	# Eroded channels follow one continuous drainage field across the globe.
+	var cut := absf(rock.get_noise_3dv(p*.48+Vector3(31,59,17))+.13*broad)
+	var channel := 1.-smoothstep(.02,.22,cut)
+	var rim := 1.-smoothstep(.01,.13,absf(cut-.28))
 	var terrace := floorf(broad*4.)+smoothstep(.2,.8,fposmod(broad*4.,1.))
 	match site:
 		"cinder":
 			var dune := sin(fmod(p.dot(axis),32.)*TAU/32.+broad*2.6)
-			return w.r*(11.*ridge+fine*2.)+w.g*(2.25*dune+3.*broad+.45*fine) \
+			return (.59*rim-1.48*channel)*(w.r+w.b+.25*w.a)+w.r*(11.*ridge+fine*2.)+w.g*(2.25*dune+3.*broad+.45*fine) \
 				+w.b*(terrace*1.47+fine*2.9)+w.a*(broad*6.+fine*.76)
 		"mire":
-			return w.r*(3.*broad+fine*1.45)+w.g*(broad*1.6+fine*.56) \
+			return -.96*channel*(w.r+w.g+.48*w.b)+w.r*(3.*broad+fine*1.45)+w.g*(broad*1.6+fine*.56) \
 				+w.b*(broad*8.+fine*2.4)+w.a*(terrace*1.09+fine*.77)
 		_:
-			return w.r*(broad*5.6+fine*1.34)+w.g*(broad*2.3+ridge*4.) \
+			return (rim*.64-channel*1.25)*(w.r+w.g+.6*w.a)+w.r*(broad*5.6+fine*1.34)+w.g*(broad*2.3+ridge*4.) \
 				+w.b*(broad*4.3+fine*1.17)+w.a*(ridge*13.+fine*2.15)
 
 
@@ -139,14 +152,14 @@ static func stock_key(world: String, resource: String) -> String:
 
 
 static func seed_stocks(body: Dictionary, deposits: Dictionary) -> void:
-	for item in WORLDS.get(body.id,[]):
+	for item in WORLDS.get(body.id,[])+EXTRAS.get(body.id,[]):
 		var key := stock_key(body.id,item.id)
 		if not deposits.has(key):
 			deposits[key] = int(item.get("amount",body.resource.amount))
 
 
 static func find_resource(id: String) -> Dictionary:
-	for group in WORLDS.values():
+	for group in WORLDS.values()+EXTRAS.values():
 		for item in group:
 			if item.id == id:
 				return item

@@ -16,7 +16,7 @@ In campaign flight, choose **Compass** at the helm, tap a blank part of the rada
 
 * Drag to orbit through 360°. Right-drag or choose **Pan** to move. Pinch, scroll or use **− / +** to zoom. Two fingers also pan. Tap the dial for a north-up view. The scale shows distance at the center of the chart.
 * **Map only** hides the index. **Layers** controls place, fleet and salvage markers, names and orbital paths. **Overview** or Home restores all layers and the opening view. **My ship** centers the flagship.
-* Select a globe, label or index row to inspect it. Search **Worlds** by planet, biome or resource. The planet profile lists each habitat and remaining supply alongside the physical radius, landing site and survey progress. Flight distances use the game's compressed scale. Probe and surface discoveries fill in the log as you play.
+* Select a globe, label or index row to inspect it. Search **Worlds** by planet, biome, resource or native species. The planet profile lists each habitat and remaining supply alongside the physical radius, landing site and survey progress. Flight distances use the game's compressed scale. Probe and surface discoveries fill in the log as you play.
 * Tap overlapping markers to choose a nearby object. Search **Salvage** by name or material to highlight matches. Use **Prev** and **Next** or the arrow keys to cycle through entries. **Back** or Backspace returns to your previous view and list.
 * **Route** previews the initial heading and the first turn the helm would take around a planet or star. **Close-up** returns to the object. Distances are straight-line estimates. The helm adjusts the course during flight.
 * Use **Set course** to approach a supported planet, city, station, resource site, wreck or beacon. When a planet is within shuttle range, choose **Landing map**. Browsing and previewing leave your course and survey progress intact. **Return to ship**, M or Escape closes the compass.
@@ -247,6 +247,25 @@ spherical coordinates. Nearby ground streams in as the pilot moves.
 | Cinder | Basalt calderas · Cinder-ore, Glass dunes · Obsidian, Sulfur vents · Sulfur, Ember steppe · Ember kale |
 | Mire | Peat marsh · Mire peat, Flooded delta · Blue resin, Spore forest · Lamp lichen, Reed terraces · Glasswheat |
 | Vellum | Rime shelf · Vellum rime, Brine fissures · Cryosalt, Frost meadows · Rime reed, Polar spires · Aurora quartz |
+
+### Wildlife and field materials
+
+Each wilderness landing has a nearby predator, foraging animals and a green
+collection marker. The industrial landing pad has no den. Animals are tied
+to terrain tiles and flee when a pilot or hunter gets close. The cyan pips
+on the surface radar are harmless wildlife. Red pips mark hostile units.
+
+| Planet | Wildlife | Threat and response | Gather at green marker | Recover on kill |
+| --- | --- | --- | --- | --- |
+| Cinder | Ash newt | Step sideways out of the Scoria ram's charge lane. | Pumice | Scoria plate |
+| Mire | Lantern moth | Leave the Bog mantis's spore circle before impact. | Spore silk | Venom sac |
+| Vellum | Rime hare | Evade the Shard wolf's marked landing point. | Glacier opal | Frost pelt |
+
+A kill automatically adds one material to the field pack if stock and
+cargo space remain. The compass shows the remaining stock on each planet.
+These supplies are separate from the four biome deposits. As with other
+samples, return to orbit to keep them. New stock is initialized on first
+load of an older campaign. Existing stock is preserved.
 
 The pilot can travel in any direction. Follow gold pips on the local radar
 for mineral ridges, vents, gardens and survey relays. Red marks warn of

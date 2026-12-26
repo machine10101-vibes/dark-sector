@@ -2,6 +2,7 @@ extends RefCounted
 ## Surface coordinates are metres in the XZ plane. The renderer and navigation
 ## share the same container footprints. A sortie never owns campaign state.
 
+const Fauna := preload("res://surface/fauna.gd")
 const Atlas := preload("res://surface/atlas.gd")
 const TILE := 32
 const LAYERS := {"ridge":"crust","relay":"orbit","garden":"biosign","ruin":"ruins","vent":"atmosphere"}
@@ -47,6 +48,8 @@ var message_time := 0.
 var last_tile := Vector2i(99999,99999)
 var pad := true
 var units := []
+var herd := []
+var outcrops := {}
 var events := []
 var result := ""
 var settled := false
@@ -150,10 +153,12 @@ func _stream() -> void:
 		base -= offset
 		for rect in blocks.size():
 			blocks[rect].position -= offset
-		for u in units:
+		for u in units+herd:
+			if u.has("target"):
+				u.target -= offset
 			u.pos -= offset
 			u.home -= offset
-		for entry in regions.values():
+		for entry in regions.values()+outcrops.values():
 			entry.pos -= offset
 	if last_tile == origin:
 		return
@@ -161,6 +166,10 @@ func _stream() -> void:
 	for key in regions.keys():
 		if (key-origin).length_squared() > 2:
 			regions.erase(key)
+			outcrops.erase(key)
+	for animal in herd.duplicate():
+		if not regions.has(animal.tile):
+			herd.erase(animal)
 	for u in units.duplicate():
 		if not regions.has(u.tile):
 			units.erase(u)
@@ -183,6 +192,12 @@ func _stream() -> void:
 			regions[key] = {"kind":kind,"pos":center,"seed":rng.seed,"done":mapped.has(key),"tile":key,"guarded":guarded}
 			if kind in ["ridge","garden","vent"]:
 				regions[key].resource = atlas.biome(center-base)
+			Fauna.populate(self,regions[key])
+			if not guarded and (key != Vector2i.ZERO or not pad):
+				var extra := center+Vector2(-5.7,3.8)
+				var token := [key,"outcrop"]
+				outcrops[key] = {"kind":"outcrop","pos":extra,"tile":token,"guarded":false,
+					"done":mapped.has(token),"resource":Atlas.EXTRAS[site][0]}
 			if guarded:
 				for i in 2:
 					if cleared.has([key,i]):
@@ -208,13 +223,22 @@ func scan() -> void:
 		return
 	nearby.done = true
 	mapped[nearby.tile] = true
-	var layer: String = LAYERS[nearby.kind]
+	var layer: String = LAYERS.get(nearby.kind,"biosign" if site=="mire" else "crust")
 	surveyed[layer] = true
 	events.append(["scan",nearby.pos])
 	if item.is_empty():
 		notify("%s mapped   /   %s" % [nearby.kind.capitalize(),layer.capitalize()])
 	elif remaining(item.id) == 0:
 		notify("%s depleted   /   Site mapped" % item.name)
+	else:
+		_pack(item)
+
+
+func _pack(item: Dictionary) -> void:
+	if remaining(item.id) <= 0:
+		notify(item.name+" depleted")
+	elif samples >= room:
+		notify("Cargo full   /   "+item.name+" left behind")
 	else:
 		pack[item.id] = int(pack.get(item.id,0))+1
 		samples += 1
@@ -295,6 +319,9 @@ func _damage(u: Dictionary, amount: int) -> void:
 		units.erase(u)
 		cleared[[u.tile,u.slot]] = true
 		events.append(["kill",u.pos])
+		if u.has("species"):
+			surveyed["biosign"] = true
+			_pack(Atlas.EXTRAS[site][1])
 
 
 func grenade() -> void:
@@ -367,7 +394,17 @@ func _pursue(p: Vector2) -> Vector2:
 	return dir
 
 
+func hurt_player(damage: float) -> void:
+	hp = maxf(0,hp-maxf(0,damage-shield))
+	shield = maxf(0,shield-damage)
+	hurt = 2.8
+	events.append(["hurt",pos])
+
+
 func _enemy(u: Dictionary, dt: float) -> void:
+	if u.has("species"):
+		Fauna.hunt(self,u,dt)
+		return
 	u.flash = maxf(0,u.flash-dt)
 	u.wait -= dt
 	var dist := pos.distance_to(u.pos)
@@ -382,11 +419,7 @@ func _enemy(u: Dictionary, dt: float) -> void:
 		u.wind -= dt
 		if u.wind <= 0:
 			if dist < reach and dash <= 0 and _distance(pos,pos.direction_to(u.pos),dist) >= dist-.01:
-				var damage := 36. if u.heavy else 14.
-				hp = maxf(0,hp-maxf(0,damage-shield))
-				shield = maxf(0,shield-damage)
-				hurt = 2.8
-				events.append(["hurt",pos])
+				hurt_player(36. if u.heavy else 14.)
 			u.wait = 1.1
 		return
 	u.face = u.pos.direction_to(pos)
@@ -425,7 +458,7 @@ func tick(dt: float, move: Vector2, aim: Vector2, fire: bool) -> void:
 	pos = next
 	_stream()
 	nearby = {}
-	for entry in regions.values():
+	for entry in regions.values()+outcrops.values():
 		if pos.distance_to(entry.pos) < 3.:
 			nearby = entry
 			break
@@ -437,6 +470,8 @@ func tick(dt: float, move: Vector2, aim: Vector2, fire: bool) -> void:
 		face = move.normalized()
 	if fire and cooldown <= 0 and loading <= 0:
 		_shoot()
+	for animal in herd:
+		Fauna.graze(self,animal,dt)
 	for unit in units:
 		_enemy(unit,dt)
 	if hp <= 0:

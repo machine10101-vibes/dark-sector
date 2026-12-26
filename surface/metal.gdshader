@@ -5,6 +5,9 @@ uniform sampler2D grain : repeat_enable, filter_linear_mipmap;
 varying vec3 local;
 void vertex() {
 	local = VERTEX;
+	if (UV2.x > 1.5 && UV2.x < 2.5) {
+		VERTEX.xz += vec2(.039,.022)*sin(TIME*1.64+VERTEX.x*.79+VERTEX.z)*UV.y*UV.y;
+	}
 }
 void fragment() {
 	vec2 p = local.xz + local.y * vec2(.44,.93);

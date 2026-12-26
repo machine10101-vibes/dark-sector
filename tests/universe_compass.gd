@@ -68,7 +68,7 @@ func _run() -> void:
 	check(map.eye.current and map.selected.is_empty(), "Compass must start on the full system")
 	check(map.points.size() == catalog.entries.size(), "Overview omitted an object")
 	check(catalog.groups[3].size() == sim.nodes.size() + sim.wrecks.size() + sim.asteroids.size(), "Salvage coverage")
-	for query in ["Glass dunes","Blue resin","Aurora quartz"]:
+	for query in ["Glass dunes","Blue resin","Aurora quartz","Bog mantis","Ash newt","Frost pelt"]:
 		atlas.search.text = query
 		atlas.search.text_changed.emit(query)
 		var worlds: Array = atlas._group()

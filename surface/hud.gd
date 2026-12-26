@@ -113,7 +113,11 @@ func _map() -> void:
 		var amount := "" if trip.practice else "  ×%d" % Game.sim.deposits.get(key,0)
 		_text(zone.name+amount,cell+Vector2(18,42),17,GOLD if active else DIM,false)
 	var warning: bool = trip.body.protected and not trip.practice
-	_text("Protected   /   Samples raise Compact heat" if warning else "Pick a biome or tap the map to land",Vector2(center,y+458),18,GOLD if warning else DIM)
+	var species: Dictionary = trip.Sortie.Fauna.SPECIES[trip.body.id]
+	var extras: Array = trip.Sortie.Atlas.EXTRAS[trip.body.id]
+	_text("Green marker   /   "+extras[0].name,Vector2(center,y+448),16,MINT)
+	var hint: String = "Protected   /   Samples raise Compact heat" if warning else species.hunter+"   ·   "+extras[1].name
+	_text(hint,Vector2(center,y+469),16,GOLD if warning else DIM)
 	_button("land","Deploy shuttle",Rect2(x,y+480,width,57),true)
 	_button("reset","Default pad",Rect2(x,y+547,width*.57,51))
 	_button("exit","Back",Rect2(x+width*.57+9,y+547,width*.43-9,51))
@@ -135,9 +139,8 @@ func _pause() -> void:
 		entries.append("%s ×%d" % [trip.Sortie.Atlas.find_resource(id).name,trip.run.pack[id]])
 	if entries.is_empty():
 		entries.append("Approach a deposit and select Gather")
-	_text("    ·    ".join(entries.slice(0,2)),Vector2(x,y+165),19,MINT)
-	if entries.size() > 2:
-		_text("    ·    ".join(entries.slice(2)),Vector2(x,y+189),19,MINT)
+	for i in ceili(entries.size()/2.):
+		_text("    ·    ".join(entries.slice(i*2,i*2+2)),Vector2(x,y+154+i*22),18,MINT)
 	y += 60.
 	var info := "Practice only   /   Campaign unchanged" if trip.practice else "Return to orbit to keep survey data and samples"
 	if down:
@@ -199,7 +202,7 @@ func _walk() -> void:
 	var run = trip.run
 	if run.hurt > 2.51:
 		draw_rect(Rect2(0,0,w,h),Color(RED,(run.hurt-2.51)*.5))
-	for region in run.regions.values():
+	for region in run.regions.values()+run.outcrops.values():
 		var dist: float = run.pos.distance_to(region.pos)
 		if dist > 25 or region.done:
 			continue
@@ -207,20 +210,31 @@ func _walk() -> void:
 		# Keep the first harvest cue clear of the controls on uphill landings.
 		if dist <= 12. and p.x > 105. and p.x < w-105. and p.y > -180.:
 			p.y = maxf(p.y,164. if tall else 120.)
-		if p.y < 115 or p.y > h-125:
+		if p.y < 115 or p.y > h-125 or p.x < 0 or p.x > w:
 			continue
-		var col := RED if region.guarded else GOLD
+		var col := RED if region.guarded else (MINT if region.kind=="outcrop" else GOLD)
 		var label: String = region.kind
 		if region.has("resource"):
 			label = region.resource.name
 			if run.remaining(region.resource.id) == 0:
 				label += "  ·  empty"
 				col = DIM
-		_text("%s   %d m" % [label.to_upper(),int(dist)],p,18,col)
+		var caption := "%s   %d m" % [label.to_upper(),int(dist)]
+		var margin := ThemeKit.CONSOLE.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x*.5+8.
+		_text(caption,Vector2(clampf(p.x,margin,w-margin),p.y),18,col)
 		draw_polyline(PackedVector2Array([p+Vector2(-6,7),p+Vector2(0,13),p+Vector2(6,7)]),col,2,true)
 	for u in run.units:
-		var p := _project(u.pos,2.26 if u.heavy else 2.)
-		if u.wind > 0:
+		var height := 2.26 if u.heavy else 2.
+		if u.has("species"):
+			height = (3.17 if run.site=="mire" else 2.38)+u.leap
+		var p := _project(u.pos,height)
+		if u.has("species"):
+			if u.wind>0. or u.travel>0.:
+				_warning(u)
+			if p.y>=70. and p.y<h-85. and p.x>64. and p.x<w-64.:
+				var cue: String = u.species.attack if u.wind>0. else u.species.hunter
+				_text(cue.to_upper(),p-Vector2(0,7),16,RED if u.wind>0. else WHITE)
+		elif u.wind > 0:
 			_text("!",p+Vector2(0,-10),25,RED)
 		draw_rect(Rect2(p.x-20,p.y,40,4),INK)
 		draw_rect(Rect2(p.x-20,p.y,40.*u.hp/u.max,3),RED)
@@ -299,14 +313,39 @@ func _radar(p: Vector2) -> void:
 	draw_circle(p,30,Color(WHITE,.23),false,1.,true)
 	var north := Vector2.UP.rotated(trip.yard.yaw)
 	_text("N",p+north*67+Vector2(0,5),15)
-	for region in run.regions.values():
+	for region in run.regions.values()+run.outcrops.values():
 		var offset: Vector2 = (region.pos-run.pos).rotated(trip.yard.yaw)
 		if offset.length() > 54:
 			continue
-		draw_circle(p+offset,3.7,DIM if region.done else (RED if region.guarded else GOLD))
+		draw_circle(p+offset,3.7,DIM if region.done else (RED if region.guarded else (MINT if region.kind=="outcrop" else GOLD)))
 	for u in run.units:
 		var offset: Vector2 = (u.pos-run.pos).rotated(trip.yard.yaw)
 		if offset.length() < 54:
 			draw_circle(p+offset,2.4,RED)
+	for animal in run.herd:
+		var offset: Vector2 = (animal.pos-run.pos).rotated(trip.yard.yaw)
+		if offset.length()<54:
+			draw_circle(p+offset,1.65,CYAN)
 	var dir: Vector2 = run.face.rotated(trip.yard.yaw)
 	draw_colored_polygon(PackedVector2Array([p+dir*9,p-dir*5+dir.orthogonal()*5,p-dir*5-dir.orthogonal()*5]),CYAN)
+
+
+func _warning(u: Dictionary) -> void:
+	var run = trip.run
+	var ring := PackedVector2Array()
+	for j in 25:
+		var point := _project(u.target+Vector2.from_angle(j*TAU/24.)*u.species.area,.09)
+		if point.x < -900:
+			return
+		ring.append(point)
+	var opacity: float = .47+.48*(1.-float(u.wind)/u.species.wind)
+	draw_polyline(ring,Color(RED,opacity),3.,true)
+	if run.site=="cinder":
+		for side in [-1.,1.]:
+			var edge: Vector2 = u.face.orthogonal()*u.species.area*side
+			draw_line(_project(u.pos+edge,.09),_project(u.target+edge,.09),Color(RED,opacity),2.5,true)
+	elif run.site=="mire" and u.travel>0:
+		var t: float = 1.-u.travel/.49
+		var orb := _project(u.pos.lerp(u.target,t),1.28*(1.-t)+1.85*sin(t*PI))
+		draw_circle(orb,17,Color(MINT,.25))
+		draw_circle(orb,8,MINT)

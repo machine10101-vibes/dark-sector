@@ -48,6 +48,15 @@ func _run() -> void:
 				expedition.pin = Vector2.ZERO if site == "cinder" else Vector2(13.,26.)
 			expedition.touchdown()
 			await capture(label)
+			if all_biomes and i == 1:
+				var run = expedition.run
+				var hunter = run.units.filter(func(u): return u.tile == Vector2i.ZERO).front()
+				run.pos = hunter.pos+Vector2(-1.9,3.2)
+				hunter.wait = 0.
+				for step in 15:
+					run.tick(.025,Vector2.ZERO,Vector2.ZERO,false)
+				expedition.yard.update(run,expedition.cam,0.,expedition.overlay.size.aspect())
+				await capture(site+"-Attack")
 			expedition.screen = "map"
 			expedition.view.remove_child(expedition.yard)
 			expedition.yard.queue_free()

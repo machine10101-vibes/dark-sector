@@ -1,5 +1,6 @@
 extends Node3D
 const Parts := preload("res://surface/parts.gd")
+const Creature := preload("res://surface/creature.gd")
 const Suit := preload("res://surface/suit.gd")
 const IRON := "383748"
 const DARK := "17172a"
@@ -27,6 +28,7 @@ var distance := 1.
 var stride := 0.
 var shake := 0.
 var env := Environment.new()
+var drift := ShaderMaterial.new()
 
 
 func _lamp(p: Vector3, ink: String, power: float, radius: float) -> void:
@@ -107,6 +109,7 @@ func build(run) -> void:
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 37.
 	sun.shadow_blur = 1.25
+	_weather(run.site)
 	add_child(terrain)
 	terrain.setup(run,palette)
 	add_child(pad)
@@ -200,6 +203,13 @@ func _effect(e: Array, terrain_height: float) -> void:
 			m.oval(flash.position,Vector3(.2,.18,.22),"fffbd800")
 			for i in 6:
 				m.pipe(flash.position,flash.position+Vector3(rng.randf_range(-.24,.24),rng.randf_range(-.23,.23),-.33),.03,AMBER)
+		"strike":
+			duration = .23
+			shake = .11
+			for j in 16:
+				var dir := Vector3(sin(j*2.4),0,cos(j*2.4))
+				var root := p+dir*.72-Vector3.UP*.98
+				m.crystal(root,Vector3(.11,.28+.45*absf(sin(j)),.11),palette[1]+"77",Vector3(.85,j*2.4,0))
 		"blast","kill","hit":
 			duration = .21 if e[0] != "hit" else .11
 			if e[0] == "blast":
@@ -242,16 +252,27 @@ func update(run, cam: Camera3D, dt: float, aspect: float) -> void:
 	pilot.pose(run.pos,run.face,stride,run.velocity.length()>.1,maxf(0.,flash.light_energy-1.32)*.12,0.)
 	pilot.position.y = run.height(run.pos)
 	var alive := {}
-	for u in run.units:
+	for u in run.units+run.herd:
+		if u.pos.distance_squared_to(run.pos) > 24.*24.:
+			continue
 		if not actors.has(u.id):
-			var model := Suit.new()
-			add_child(model)
-			model.assemble("guard" if u.heavy else "scout")
-			actors[u.id] = model
+			if u.has("species") or u.has("alarm"):
+				var animal := Creature.new()
+				add_child(animal)
+				animal.assemble(run.site,u.has("species"))
+				actors[u.id] = animal
+			else:
+				var model := Suit.new()
+				add_child(model)
+				model.assemble("guard" if u.heavy else "scout")
+				actors[u.id] = model
 		alive[u.id] = true
 		var unit = actors[u.id]
-		unit.pose(u.pos,u.face,u.stride,u.wind <= 0,u.flash*4.,u.wind)
-		unit.position.y = run.height(u.pos)
+		if unit is Creature:
+			unit.animate(u,run)
+		else:
+			unit.pose(u.pos,u.face,u.stride,u.wind <= 0,u.flash*4.,u.wind)
+			unit.position.y = run.height(u.pos)
 	for key in actors.keys():
 		if not alive.has(key):
 			actors[key].queue_free()
@@ -260,6 +281,8 @@ func update(run, cam: Camera3D, dt: float, aspect: float) -> void:
 		_effect(e,run.height(e[1]))
 	shake = move_toward(shake,0.,dt*.55)
 	var anchor := pilot.position
+	drift.set_shader_parameter("focus",anchor+Vector3.UP*1.4)
+	drift.set_shader_parameter("clock",run.elapsed)
 	if not run.pad or run.base.length() > 17.:
 		flash.position = anchor+Vector3(.6,2.13,1.12) if flash.light_energy < 1.4 else flash.position
 		flash.light_energy = maxf(1.32,flash.light_energy)
@@ -271,3 +294,28 @@ func update(run, cam: Camera3D, dt: float, aspect: float) -> void:
 		var blocked = run._hit(run.blocks[i].grow(.22),run.pos,run.pos+toward*1.61)
 		crates[i].visible = blocked == null
 	cam.look_at(anchor+Vector3(0,0,-3.66).rotated(Vector3.UP,yaw)*zoom)
+
+
+func _weather(site: String) -> void:
+	var wind := {"mire":Vector3(.34,.21,-.14),"cinder":Vector3(.88,.96,.18),"vellum":Vector3(-.92,-1.61,.12)}
+	var colors := {"mire":"b7f893","cinder":"ff8328","vellum":"e4f7ff"}
+	drift.shader = preload("res://surface/drift.gdshader")
+	drift.set_shader_parameter("flow",wind[site])
+	drift.set_shader_parameter("tint",Color(colors[site]))
+	var quad := QuadMesh.new()
+	quad.size = Vector2(.063,.096) if site!="mire" else Vector2(.093,.093)
+	quad.material = drift
+	var batch := MultiMesh.new()
+	batch.transform_format = MultiMesh.TRANSFORM_3D
+	batch.mesh = quad
+	batch.instance_count = 870 if site=="vellum" else 430
+	var weather := RandomNumberGenerator.new()
+	weather.seed = site.hash()
+	for i in batch.instance_count:
+		var p := Vector3(weather.randf()*32.,weather.randf()*10.,weather.randf()*32.)
+		batch.set_instance_transform(i,Transform3D(Basis.IDENTITY,p))
+	var flakes := MultiMeshInstance3D.new()
+	flakes.multimesh = batch
+	flakes.custom_aabb = AABB(Vector3(-38,-38,-38),Vector3.ONE*76.)
+	flakes.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(flakes)
