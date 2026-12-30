@@ -323,6 +323,18 @@ func command(action: String) -> void:
 		match action:
 			"survey","resume":
 				screen = "walk"
+			"plan":
+				nav.planning = true
+				nav.draft.clear()
+			"cancel_plan":
+				nav.planning = false
+				nav.draft.clear()
+			"start_route":
+				if not nav.draft.is_empty():
+					nav.start_route(run)
+					_face(nav.objective(run))
+					screen = "walk"
+					audio.play("scan_done",0.,-9.)
 			"clear_pin":
 				nav.select({})
 				screen = "walk"
@@ -330,10 +342,15 @@ func command(action: String) -> void:
 				nav.page = (nav.page+1)%maxi(1,ceili(nav.signals.size()/float(nav.PAGE)))
 			_:
 				if action=="home":
+					if nav.planning:
+						return
 					nav.select(nav.home(run))
 				elif action.begins_with("pin_"):
 					var index := action.trim_prefix("pin_").to_int()
 					if index<0 or index>=nav.signals.size():
+						return
+					if nav.planning:
+						nav.toggle_stop(nav.signals[index])
 						return
 					nav.select(nav.signals[index])
 				else:
@@ -395,8 +412,9 @@ func command(action: String) -> void:
 			yard.bay_range = 0.
 			_release()
 		else:
-			nav.select(nav.home(run))
-			_face(nav.pin)
+			if nav.objective(run).kind!="home":
+				nav.select(nav.home(run))
+			_face(nav.home(run))
 			run.notify("Facing jumper   /   Walk to the cyan diamond")
 		return
 	if screen == "map" and action.begins_with("biome_"):
@@ -424,6 +442,7 @@ func command(action: String) -> void:
 		"scan": run.scan()
 		"dash": run.evade(_move())
 		"grenade": run.grenade()
+		"pulse": run.pulse()
 		"med": run.medkit()
 		"load": run.reload_clip()
 		"one","two": run.swap(0 if action == "one" else 1)
@@ -453,7 +472,7 @@ func _key(code: Key) -> void:
 	elif code == KEY_ENTER and screen in ["map","descent","landing","ascent"]:
 		command("land" if screen == "map" else "skip")
 	elif screen == "walk":
-		var actions := {KEY_M:"survey",KEY_J:"jumper",KEY_E:"scan",KEY_SHIFT:"dash",KEY_G:"grenade",KEY_Q:"med",
+		var actions := {KEY_M:"survey",KEY_J:"jumper",KEY_E:"scan",KEY_SHIFT:"dash",KEY_G:"grenade",KEY_F:"pulse",KEY_Q:"med",
 			KEY_R:"load",KEY_1:"one",KEY_2:"two",KEY_Z:"zoom",KEY_TAB:"pause"}
 		if actions.has(code):
 			command(actions[code])
