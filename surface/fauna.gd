@@ -126,8 +126,7 @@ static func _strike(run, u: Dictionary, dt: float) -> void:
 		var dist: float = impact.distance_to(run.pos)
 		if dist <= u.species.area and run._distance(impact,impact.direction_to(run.pos),dist)>=dist-.01:
 			u.connected = true
-			if run.dash <= 0.:
-				run.hurt_player(u.species.damage)
+			run.hurt_player(u.species.damage)
 	if u.travel == 0.:
 		u.wait = u.species.cooldown
 		run.events.append(["strike",impact])

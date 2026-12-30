@@ -20,6 +20,7 @@ var bay_focus := Vector3.ZERO
 var bay_range := 0.
 var jumper := preload("res://surface/lander.gd").new()
 var actors := {}
+var wave: MeshInstance3D
 var palette: Array
 var plumes := []
 var flash := OmniLight3D.new()
@@ -283,6 +284,39 @@ func _effect(e: Array, terrain_height: float) -> void:
 	effects.append([node,duration])
 
 
+func _sample_case() -> MeshInstance3D:
+	var m := Parts.new(true)
+	m.box(Vector3(0,.18,0),Vector3(.68,.38,.43),DARK)
+	m.box(Vector3(0,.35,0),Vector3(.7,.05,.46),COLD)
+	m.box(Vector3(0,.41,0),Vector3(.72,.09,.48),IRON)
+	for side in [-1.,1.]:
+		m.box(Vector3(.24*side,.23,0),Vector3(.07,.47,.51),SEAM)
+		m.box(Vector3(0,.21,.22*side),Vector3(.19,.08,.028),COLD)
+	m.pipe(Vector3(0,.45,0),Vector3(0,.54,0),.115,DARK)
+	m.pipe(Vector3(0,.54,0),Vector3(0,.71,0),.078,COLD)
+	return m.build(self)
+
+
+func _pulse_wave(run) -> void:
+	if run.pulse_time<=0.:
+		if wave:
+			wave.visible = false
+		return
+	if not wave:
+		var m := Parts.new()
+		for j in 48:
+			var a := TAU*j/48.
+			var b := a+TAU/52.
+			m.pipe(Vector3(sin(a),0,cos(a)),Vector3(sin(b),0,cos(b)),.006,COLD)
+		wave = m.build(self)
+		wave.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var point: Vector2 = run.base+run.pulse_at
+	var radius: float = maxf(.1,run.pulse_progress()*run.PULSE_RANGE)
+	wave.visible = true
+	wave.position = Vector3(point.x,run.height(point)+.68,point.y)
+	wave.scale = Vector3(radius,12.,radius)
+
+
 func update(run, cam: Camera3D, dt: float, aspect: float) -> void:
 	var climate: Color = run.Atlas.weights(run.atlas.field(run.atlas.point(run.pos-run.base)))
 	skyline.set_shader_parameter("habitat",Vector4(climate.r,climate.g,climate.b,climate.a))
@@ -333,6 +367,14 @@ func update(run, cam: Camera3D, dt: float, aspect: float) -> void:
 		else:
 			unit.pose(u.pos,u.face,u.stride,u.wind <= 0,u.flash*4.,u.wind)
 			unit.position.y = run.height(u.pos)
+	_pulse_wave(run)
+	for cache in run.caches.values():
+		if cache.pos.distance_squared_to(run.pos)>24.*24.:
+			continue
+		if not actors.has(cache.tile):
+			actors[cache.tile] = _sample_case()
+		alive[cache.tile] = true
+		actors[cache.tile].position = Vector3(cache.pos.x,run.height(cache.pos),cache.pos.y)
 	for key in actors.keys():
 		if not alive.has(key):
 			actors[key].queue_free()

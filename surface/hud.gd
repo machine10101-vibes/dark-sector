@@ -295,7 +295,7 @@ func _walk() -> void:
 	if run.hurt > 2.51:
 		draw_rect(Rect2(0,0,w,h),Color(RED,(run.hurt-2.51)*.5))
 	var goal: Dictionary = trip.nav.objective(run)
-	for region in run.regions.values()+run.outcrops.values():
+	for region in run.signals():
 		var dist: float = run.pos.distance_to(region.pos)
 		if dist > 25 or region.done:
 			continue
@@ -309,10 +309,10 @@ func _walk() -> void:
 			continue
 		if p.x>w-205 and p.y<292 or (p.x<241 and p.y<194):
 			continue
-		var col := RED if region.guarded else (MINT if region.kind=="outcrop" else GOLD)
+		var col := RED if region.guarded else _tint(region.kind)
 		var label: String = region.kind
 		if region.has("resource"):
-			label = region.resource.name
+			label = ("Recover " if region.kind=="cache" else "")+region.resource.name
 			if run.remaining(region.resource.id) == 0:
 				label += "  ·  empty"
 				col = DIM
@@ -341,7 +341,9 @@ func _walk() -> void:
 		if u.has("species"):
 			height = (3.17 if run.site=="mire" else 2.38)+u.leap
 		var p := _project(u.pos,height)
-		if u.has("species"):
+		if u.get("stun",0.)>0.:
+			_text("STUN   %.1f s" % u.stun,p-Vector2(0,8),17,CYAN)
+		elif u.has("species"):
 			if u.wind>0. or u.travel>0.:
 				_warning(u)
 				var source: Vector2 = (u.pos-run.pos).rotated(trip.yard.yaw)
@@ -366,6 +368,13 @@ func _walk() -> void:
 	for item in trip.hits:
 		_text(str(item[1]),_project(item[0]+run.base,2.52-item[2]),23,WHITE)
 	_location(run)
+	if run.pulses>0:
+		var anchor := Vector2(226,216) if tall else Vector2(16,183)
+		_plate(Rect2(anchor,Vector2(158,49)),CYAN,"pulse")
+		for r in [5.,10.,15.]:
+			draw_arc(anchor+Vector2(24,24),r,-2.45,2.45,18,CYAN,1.6,true)
+		var key := "" if tall or trip.touch else "F   "
+		_text(key+"PULSE  ×%d" % run.pulses,anchor+Vector2(98,30),18,CYAN)
 	_heading(run,goal)
 	var mobile: bool = trip.touch or tall
 	_circle(Vector2(w-52,50),34 if mobile else 28,"pause","II","ESC",WHITE)
@@ -395,7 +404,7 @@ func _walk() -> void:
 		var box := Rect2(w*.5-142,h-452 if tall else (h-185 if mobile else h-167),284,70 if mobile else 54)
 		var prompt: String = "Scan "+run.nearby.kind.capitalize()
 		if run.nearby.has("resource") and run.remaining(run.nearby.resource.id)>0:
-			prompt = "Gather "+run.nearby.resource.name
+			prompt = ("Recover " if run.nearby.kind=="cache" else "Gather ")+run.nearby.resource.name
 		_button("scan",("" if mobile else "E   /   ")+prompt,box,true)
 	var label := ""
 	var ink := CYAN
@@ -422,6 +431,11 @@ func _walk() -> void:
 			status = "Hold full" if run.samples>=run.room else "Pack full"
 		_text(status,strip.position+Vector2(136,25),17,WHITE)
 		_text("STOP   ×",strip.position+Vector2(292,25),16,MINT)
+	elif not trip.nav.route.is_empty():
+		var left: int = trip.nav.route.size()-1
+		label = "Route complete   /   Return to jumper" if left==0 else "Route   /   %d stops left" % left
+		if left>0 and goal.kind=="home":
+			label = "Route paused   /   Make cargo space"
 	elif run.elapsed<6. and run.nearby.is_empty():
 		label = "Drag left to move   ·   Drag right to look" if mobile else "WASD   Move     /     Right drag   Look     /     Space   Fire"
 		if mobile and run.elapsed>3.:
@@ -466,7 +480,7 @@ func _gauge(r: Rect2, value: float, ink: Color, count: int) -> void:
 
 
 func _tint(kind: String) -> Color:
-	return {"home":CYAN,"guard":RED,"outcrop":MINT}.get(kind,GOLD)
+	return {"home":CYAN,"guard":RED,"outcrop":MINT,"cache":CYAN}.get(kind,GOLD)
 
 
 func _diamond(p: Vector2, radius: float, ink: Color) -> void:
@@ -561,13 +575,19 @@ func _weapons(run) -> void:
 		var col := (RED if low else GOLD) if active else DIM
 		_plate(Rect2(a,Vector2(162,82)),col,"load" if active else ("one" if i==0 else "two"))
 		var caption := "1   CARBINE" if i==0 else "2   SCATTERGUN"
+		if active and run.counter>0.:
+			caption = "2× HIT    %.1f s" % run.counter
+			col = MINT
 		_text(caption,a+Vector2(11,21),15,col,false)
 		if run.bay.stowed[i]:
 			_text("IN JUMPER",a+Vector2(81,55),17,DIM)
 			continue
 		var loading: bool = active and run.loading>0.
 		if loading:
-			_text("RELOAD    %.1fs" % run.loading,a+Vector2(80,54),19,GOLD)
+			var cue := "RELOAD    %.1fs" % run.loading
+			if run.snap_ready():
+				cue = "TAP NOW" if trip.touch or tall else "R   /   NOW"
+			_text(cue,a+Vector2(80,54),19,MINT if run.snap_ready() else GOLD)
 		else:
 			_text("%02d" % run.magazine[i],a+Vector2(34,55),28,WHITE,true,true)
 			_text("/  %d" % run.reserve[i],a+Vector2(84,54),17,DIM)
@@ -577,7 +597,14 @@ func _weapons(run) -> void:
 			draw_line(gun+Vector2(6,4),gun+Vector2(2,17),col,5.)
 			draw_line(gun+Vector2(18,4),gun+Vector2(20,15),col,5.)
 		var fraction: float = 1.-run.loading/run.reload_duration() if loading else float(run.magazine[i])/run.CLIPS[i]
-		_gauge(Rect2(a+Vector2(11,66),Vector2(141,6)),fraction,GOLD if loading else col,10 if i==0 else 8)
+		var bar := Rect2(a+Vector2(11,66),Vector2(141,6))
+		_gauge(bar,fraction,GOLD if loading else col,10 if i==0 else 8)
+		if loading and not run.snap_attempted:
+			var band := Rect2(bar.position+Vector2(141*run.SNAP_START,-3),Vector2(141*(run.SNAP_END-run.SNAP_START),12))
+			draw_rect(band,Color(MINT,.46))
+			draw_rect(band,MINT,false,1.5)
+			var cursor := bar.position+Vector2(141*fraction,-4)
+			draw_line(cursor,cursor+Vector2(0,14),WHITE,2.)
 
 
 func _radar(p: Vector2, radius: float, expanded := false) -> void:
@@ -588,7 +615,7 @@ func _radar(p: Vector2, radius: float, expanded := false) -> void:
 	dial.scope(self,p,radius,run.face.rotated(yaw).angle(),run.elapsed*1.21)
 	var north := Vector2.UP.rotated(yaw)
 	_text("N",p+north*(radius-12)+Vector2(0,5),15,WHITE)
-	for region in run.regions.values()+run.outcrops.values():
+	for region in run.signals():
 		var offset: Vector2 = (region.pos-run.pos).rotated(yaw)*scale_m
 		if offset.length()>radius-3:
 			continue
@@ -597,11 +624,14 @@ func _radar(p: Vector2, radius: float, expanded := false) -> void:
 			draw_circle(p+offset,2.5,ink,false,1.,true)
 		else:
 			_diamond(p+offset,5. if expanded else 3.2,ink)
+	if run.pulse_time>0.:
+		var epicenter: Vector2 = p+(run.pulse_at+run.base-run.pos).rotated(yaw)*scale_m
+		draw_circle(epicenter,run.pulse_progress()*run.PULSE_RANGE*scale_m,Color(CYAN,1.-run.pulse_progress()),false,2.,true)
 	for u in run.units:
 		var offset: Vector2 = (u.pos-run.pos).rotated(yaw)*scale_m
 		if offset.length()<radius:
 			var q := p+offset
-			draw_colored_polygon([q+Vector2.UP*5,q+Vector2(5,4),q+Vector2(-5,4)],RED)
+			draw_colored_polygon([q+Vector2.UP*5,q+Vector2(5,4),q+Vector2(-5,4)],CYAN if u.get("stun",0.)>0. else RED)
 	for animal in run.herd:
 		var offset: Vector2 = (animal.pos-run.pos).rotated(yaw)*scale_m
 		if offset.length()<radius:
@@ -616,6 +646,16 @@ func _radar(p: Vector2, radius: float, expanded := false) -> void:
 	draw_dashed_line(p,mark,Color(_tint(goal.kind),.84),1.6,5.)
 	draw_circle(mark,9.,_tint(goal.kind),false,1.6,true)
 	if expanded:
+		var stops: Array = trip.nav.draft if trip.nav.planning else trip.nav.route
+		var prev := p
+		for j in stops.size():
+			var place: Vector2 = p+(trip.nav.delta(run,stops[j]).rotated(yaw)*scale_m).limit_length(radius-10.)
+			draw_dashed_line(prev,place,Color(MINT,.88),2.,4.)
+			if stops[j].kind!="home":
+				draw_circle(place,10.,INK)
+				draw_circle(place,10.,MINT,false,1.5,true)
+				_text(str(j+1),place+Vector2(0,5),15,MINT)
+			prev = place
 		for i in trip.nav.signals.size():
 			var offset: Vector2 = trip.nav.delta(run,trip.nav.signals[i]).rotated(yaw)*scale_m
 			if offset.length()<=radius:
@@ -655,7 +695,10 @@ func _survey() -> void:
 	var b := a+(Vector2(22,390) if tall else Vector2(418,79))
 	var width := 486. if tall else 406.
 	var pages := maxi(1,ceili(nav.signals.size()/float(nav.PAGE)))
-	_text("TRACK A SIGNAL",b+Vector2(0,24),17,DIM,false)
+	if nav.planning:
+		_text("STOPS    %d / %d" % [nav.draft.size(),nav.MAX_STOPS],b+Vector2(0,24),19,MINT,false)
+	else:
+		_button("plan","Plan route",Rect2(b+Vector2(0,-10),Vector2(169,45)))
 	if pages>1:
 		_button("more","Next    %d / %d" % [nav.page+1,pages],Rect2(b+Vector2(width-139,-10),Vector2(139,45)))
 	for j in 6:
@@ -664,9 +707,16 @@ func _survey() -> void:
 			break
 		var item: Dictionary = nav.home(run) if j==0 else nav.signals[i]
 		var row := b+Vector2(0,44+j*53)
+		if j==0 and nav.planning:
+			_text("Pick stops in order. Jumper is last.",row+Vector2(5,30),18,CYAN,false)
+			continue
 		var ink := _tint(item.kind)
-		_plate(Rect2(row,Vector2(width,47)),ink,"home" if j==0 else "pin_"+str(i))
-		if not item.has("material"):
+		var number: int = (nav.draft if nav.planning else nav.route).find(item)+1
+		_plate(Rect2(row,Vector2(width,47)),MINT if number else ink,"home" if j==0 else "pin_"+str(i))
+		if number and j>0:
+			draw_circle(row+Vector2(23,23),15.,MINT)
+			_text(str(number),row+Vector2(23,30),19,INK)
+		elif not item.has("material"):
 			_diamond(row+Vector2(23,23),7.,ink)
 		else:
 			draw_texture_rect(SectorArt.texture(item.material),Rect2(row+Vector2(7,5),Vector2(36,36)),false)
@@ -675,10 +725,19 @@ func _survey() -> void:
 		_text("%03d°" % posmod(roundi(rad_to_deg(dir.angle())+90),360),row+Vector2(width-124,30),17,DIM)
 		_text("%d m" % ceili(dir.length()),row+Vector2(width-48,30),19,ink)
 	var footer := b+Vector2(0,370)
-	_button("clear_pin","Auto guide" if nav.pin.is_empty() else "Clear pin",Rect2(footer,Vector2(width*.47,51)))
-	_button("resume_btn","Resume",Rect2(footer+Vector2(width*.5,0),Vector2(width*.5,51)),true)
+	var left := Rect2(footer,Vector2(width*.47,51))
+	var right := Rect2(footer+Vector2(width*.5,0),Vector2(width*.5,51))
+	if nav.planning:
+		_button("cancel_plan","Cancel",left)
+		if not nav.draft.is_empty():
+			_button("start_route","Start route",right,true)
+	else:
+		var clear := "Auto guide" if nav.pin.is_empty() else "Clear pin"
+		_button("clear_pin","Clear route" if not nav.route.is_empty() else clear,left)
+		_button("resume_btn","Resume",right,true)
 	if not tall:
-		_text("Select a marker or row to face it",a+Vector2(210,507),17,DIM)
+		var hint := "Tap a stop again to remove it" if nav.planning else "Select a marker or row to face it"
+		_text(hint,a+Vector2(210,507),17,DIM)
 
 
 func _warning(u: Dictionary) -> void:

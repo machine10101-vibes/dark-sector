@@ -43,6 +43,9 @@ func route_tap(ribbon, x: float) -> void:
 
 
 func _run() -> void:
+	# Headless Godot otherwise reports a 64 px square and scales up touch targets.
+	ScreenKit.pinned = "desk"
+	root.size = Vector2i(1280,720)
 	var main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
 	await redraw()

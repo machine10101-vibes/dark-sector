@@ -294,6 +294,29 @@ a different pin on the scanner also replaces this route.
 Selecting the active weapon reloads it. A red arc points toward an
 attacking creature, and the countdown shows its remaining windup.
 
+### Field tactics
+
+- **Plan a route.** Open the scanner with **M** or the radar, choose **Plan route**
+  and select up to five sites in order. Tap a numbered stop again to remove it.
+  **Start route** guides you from scan to scan, then back to the jumper. If a
+  sample won’t fit, make room at the jumper to resume. A new single pin,
+  material search or **Clear route** replaces the route.
+- **Recover a drop.** If your pack or hold is full when you kill a predator,
+  look for a cyan case on the scanner. You can also select the material in
+  the cargo log. Make room, return within 3 m and tap **Recover** or press **E**.
+  Cases remain on the ground until you collect them or end the expedition.
+- **Quick reload.** Press **R** or tap the active weapon again when the cursor
+  enters the green band. A well-timed tap finishes the reload immediately.
+  You get one attempt. Missing the band leaves the normal reload running.
+- **Dodge and counter.** Dash through a hit with **Shift** or the chevron.
+  Your next successful shot within three seconds deals double damage.
+- **Stun pulse.** Scan a relay for one charge. Press **F** or tap **Pulse** to
+  interrupt exposed enemies within 12 m and stun them for three seconds.
+  If no enemy is in reach, you keep the charge.
+
+Routes, charges and counters last for the current landing. Only collected
+samples and normal expedition progress return to orbit.
+
 ### Exploring the landscape
 
 The default third-person camera looks across the horizon. Pull back with
@@ -418,6 +441,8 @@ Run `godot --headless --script tests/jumper.gd` for deployment, equipment,
 ammunition transfers, research and campaign settlement.
 Run `godot --headless --script tests/hud_navigation.gd` to exercise scanner
 controls, persistent bearings, material tracking, weapon controls and flight previews.
+Run `godot --headless --script tests/field_ops.gd` for routes, case recovery,
+quick reloads, dodge counters, relay pulses and cargo settlement.
 Run `godot --headless --script tests/field_environment.gd` to test canopy
 placement, tracks, harvest state and tile unloading. To capture the 12
 habitats, set `SHOT` to an absolute output prefix and run
