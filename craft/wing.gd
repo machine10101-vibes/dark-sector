@@ -7,10 +7,15 @@ const ROLES := ["fighter", "picket", "maul", "mender"]
 const REARM := 5.0
 const LEASH := 950.0
 const POST := 620.0
+const FORMATIONS := ["Vee", "Vanguard", "Orbit"]
+const PRIORITIES := ["Nearest", "Heavy first", "Finish off"]
+const RETREATS := [25, 50, 0]
+const HEAL_RATE := .09
 
 
 static func fresh() -> Dictionary:
-	return {"order": "escort", "target": "", "post": Vector2.ZERO}
+	return {"order": "escort", "target": "", "post": Vector2.ZERO,
+		"formation": FORMATIONS[0], "priority": PRIORITIES[0], "retreat": RETREATS[0]}
 
 
 static func is_combat(def_id: String) -> bool:
@@ -29,6 +34,9 @@ static func command(sim, order: String, target_id := "") -> String:
 	if not bool(sim.player.get("alive", false)):
 		return "dead"
 	match order:
+		"formation", "priority", "retreat":
+			var choices: Array = {"formation":FORMATIONS, "priority":PRIORITIES, "retreat":RETREATS}[order]
+			sim.wing[order] = choices[(choices.find(sim.wing[order])+1)%choices.size()]
 		"scramble":
 			if boats(sim).is_empty():
 				return _say(sim, "No armed boats aboard. The yard under the keel can lay one.", "none")
@@ -70,6 +78,7 @@ static func command(sim, order: String, target_id := "") -> String:
 					item.state = "returning"
 					back += 1
 				item.sortie = false
+				item.erase("mission")
 			_say(sim, "All boats home. %d turning for the rack." % back if back > 0 else "Nothing is out.")
 		_:
 			return "missing"
@@ -108,7 +117,7 @@ static func launch(sim, item: Dictionary) -> void:
 
 ## The deck crew: mend, recharge, and send a boat straight back out.
 static func rack(sim, item: Dictionary, dt: float) -> void:
-	item.hp = minf(float(item.max_hp), float(item.hp) + float(item.max_hp) * 0.09 * dt)
+	item.hp = minf(float(item.max_hp), float(item.hp) + float(item.max_hp) * HEAL_RATE * dt)
 	if float(item.get("rearm", 0.0)) <= 0.0:
 		return
 	item.rearm = maxf(0.0, float(item.rearm) - dt)
@@ -120,11 +129,19 @@ static func rack(sim, item: Dictionary, dt: float) -> void:
 static func dock(sim, item: Dictionary) -> void:
 	var quick := float(Fit.stats(sim.defs, sim.player).get("rearm", 0.0))
 	item.rearm = REARM * clampf(1.0 - quick, 0.25, 1.0)
+	# Leave a margin above the withdrawal threshold, even with a Ready Rack.
+	var fraction := float(item.hp)/maxf(1.,float(item.max_hp))
+	if sim.wing.retreat>0:
+		var repairs: float = (sim.wing.retreat*.01+.2-fraction)/HEAL_RATE
+		item.rearm = maxf(item.rearm,repairs)
 	item.beam = ""
 
 
 static func step(sim, item: Dictionary, dt: float) -> void:
 	item.beam = ""
+	if item.state=="escort" and item.hp>0. and item.hp*100.<=item.max_hp*sim.wing.retreat:
+		item.state = "returning"
+		sim.say("%s withdrawing for hull repairs." % item.name)
 	if str(item.state) == "returning":
 		_home(sim, item, dt)
 		return
@@ -156,18 +173,27 @@ static func foe_for(sim, item: Dictionary):
 			if marked != null:
 				return marked
 		"hold":
-			return _near(sim, item.pos, sim.wing.post, POST)
-	return _near(sim, item.pos, sim.player.pos, LEASH)
+			return _near(sim, item, sim.wing.post, POST)
+	return _near(sim, item, sim.player.pos, LEASH)
 
 
-static func _near(sim, from: Vector2, center: Vector2, reach: float):
+static func _near(sim, item: Dictionary, center: Vector2, reach: float):
 	var best = null
+	var best_rank := INF
 	var close := INF
 	for actor in sim.actors:
-		if not hostile(sim, actor) or center.distance_to(actor.pos) > reach:
+		if not hostile(sim, actor) or center.distance_squared_to(actor.pos)>reach*reach:
 			continue
-		var gap: float = from.distance_to(actor.pos)
-		if gap < close:
+		# A nearby mite must not hide an eligible torpedo target.
+		if item.def_id=="maul" and actor.max_hp<30.:
+			continue
+		var rank := 0.
+		match sim.wing.priority:
+			"Heavy first": rank = -float(actor.max_hp)
+			"Finish off": rank = float(actor.hp)+float(actor.get("screen",0.))
+		var gap: float = item.pos.distance_squared_to(actor.pos)
+		if rank<best_rank or (rank==best_rank and gap<close):
+			best_rank = rank
 			close = gap
 			best = actor
 	return best
@@ -225,7 +251,7 @@ static func _picket(sim, item: Dictionary, dt: float) -> void:
 		threat = foe.pos
 	if not threat.is_finite():
 		_station(sim, item, dt)
-	elif str(sim.wing.order) == "attack" and foe != null:
+	elif missile.is_empty() and str(sim.wing.order) == "attack" and foe != null:
 		_hover(item, foe.pos + (item.pos - foe.pos).normalized().rotated(0.35) * 150.0, foe.vel, dt, (foe.pos - item.pos).angle())
 	else:
 		var slot := _index(sim, item)
@@ -249,9 +275,6 @@ static func _picket(sim, item: Dictionary, dt: float) -> void:
 
 static func _maul(sim, item: Dictionary, dt: float) -> void:
 	var foe = foe_for(sim, item)
-	# Torpedoes are for hulls. She will not spend one on a drone unasked.
-	if foe != null and str(sim.wing.order) != "attack" and float(foe.max_hp) < 30.0:
-		foe = null
 	if foe == null:
 		_station(sim, item, dt)
 		return
@@ -276,13 +299,18 @@ static func _mender(sim, item: Dictionary, dt: float) -> void:
 		ship.hp = minf(float(ship.max_hp), float(ship.hp) + 1.8 * dt)
 		item.beam = "keel"
 		return
+	var patient := {}
+	var lowest := 1.
 	for other in sim.craft:
-		if str(other.uid) == str(item.uid) or str(other.state) in ["docked", "lost"]:
+		if other.uid==item.uid or other.state in ["docked","lost"] or other.hp<=0:
 			continue
-		if float(other.hp) < float(other.max_hp) and item.pos.distance_to(other.pos) < 260.0:
-			other.hp = minf(float(other.max_hp), float(other.hp) + 3.0 * dt)
-			item.beam = str(other.uid)
-			return
+		var fraction := float(other.hp)/maxf(1.,other.max_hp)
+		if fraction<lowest and item.pos.distance_squared_to(other.pos)<260.*260.:
+			patient = other
+			lowest = fraction
+	if not patient.is_empty():
+		patient.hp = minf(patient.max_hp,patient.hp+3.*dt)
+		item.beam = patient.uid
 
 
 static func _spend(item: Dictionary, wait: float) -> void:
@@ -293,22 +321,37 @@ static func _spend(item: Dictionary, wait: float) -> void:
 
 static func _index(sim, item: Dictionary) -> int:
 	var at := 0
-	for other in flying(sim):
+	for other in sim.craft:
+		if other.state!="escort" or not is_combat(other.def_id):
+			continue
 		if str(other.uid) == str(item.uid):
 			return at
 		at += 1
 	return at
 
 
-## A wide vee off the quarters; menders tuck in close against the flank.
+## Offsets are local to the keel. The hangar preview uses the same geometry.
+static func offset_for(formation: String, index: int, count: int, keel: float, angle: float, support: bool) -> Vector2:
+	var side := -1. if index%2==0 else 1.
+	var row := floorf(index*.5)
+	if formation=="Orbit":
+		var radius := keel+(48. if support else 94.)
+		return Vector2.from_angle(angle+TAU*index/maxi(1,count))*radius
+	if support:
+		return Vector2(-8.,side*(keel+46.+row*16.))
+	if formation=="Vanguard":
+		return Vector2(keel+110.-row*28.,side*(38.+row*62.))
+	return Vector2(6.-row*46.,side*(keel+58.+row*34.))
+
+
 static func slot_of(sim, item: Dictionary) -> Vector2:
-	var index := _index(sim, item)
-	var side := -1.0 if index % 2 == 0 else 1.0
-	var row := float(index / 2)
-	var keel := float(sim.defs.ships[sim.player.class_id].radius)
-	if str(item.def_id) == "mender":
-		return Vector2(-8.0, side * (keel + 46.0 + row * 16.0))
-	return Vector2(6.0 - row * 46.0, side * (keel + 58.0 + row * 34.0))
+	var count := 0
+	if sim.wing.formation=="Orbit":
+		for other in sim.craft:
+			if other.state=="escort" and is_combat(other.def_id):
+				count += 1
+	return offset_for(sim.wing.formation,_index(sim,item),count,
+		sim.defs.ships[sim.player.class_id].radius,sim.time*.48,item.def_id=="mender")
 
 
 static func _station(sim, item: Dictionary, dt: float) -> void:
@@ -318,7 +361,11 @@ static func _station(sim, item: Dictionary, dt: float) -> void:
 		_hover(item, at, Vector2.from_angle(angle).orthogonal() * 104.0, dt, angle + PI * 0.5)
 		return
 	var ship: Dictionary = sim.player
-	_hover(item, ship.pos + slot_of(sim, item).rotated(float(ship.rot)), ship.vel, dt, float(ship.rot))
+	var offset := slot_of(sim,item).rotated(ship.rot)
+	var drift: Vector2 = ship.vel
+	if sim.wing.formation=="Orbit":
+		drift += offset.rotated(PI*.5)*.48
+	_hover(item,ship.pos+offset,drift,dt,ship.rot)
 
 
 static func _home(sim, item: Dictionary, dt: float) -> void:
@@ -360,7 +407,8 @@ static func _swing(item: Dictionary, heading: float, turn: float, dt: float) -> 
 
 
 static func out(wing: Dictionary) -> Dictionary:
-	return {"order": wing.order, "target": wing.target, "post": Serde.vec_out(wing.post)}
+	return {"order": wing.order, "target": wing.target, "post": Serde.vec_out(wing.post),
+		"formation": wing.formation, "priority": wing.priority, "retreat": wing.retreat}
 
 
 static func restore(raw) -> Dictionary:
@@ -369,6 +417,16 @@ static func restore(raw) -> Dictionary:
 		return wing
 	if str(raw.get("order", "")) in ["escort", "attack", "hold", "recall"]:
 		wing.order = str(raw.order)
+	if raw.get("formation") in FORMATIONS:
+		wing.formation = raw.formation
+	if raw.get("priority") in PRIORITIES:
+		wing.priority = raw.priority
+	# JSON numbers arrive as floats. Numeric equality also accepts older integer saves.
+	if typeof(raw.get("retreat")) in [TYPE_INT,TYPE_FLOAT]:
+		for limit in RETREATS:
+			if raw.retreat==limit:
+				wing.retreat = limit
+				break
 	wing.target = str(raw.get("target", ""))
 	wing.post = Serde.vec_in(raw.get("post", []))
 	return wing

@@ -193,6 +193,27 @@ The strip on the left lists every boat with its hull, battery and state. Click a
 
 A boat that runs short of hull, battery or torpedoes comes home, rearms, and goes back out by itself. The boat yard lays **fighters**, **pickets** (shoot down missiles and mites), **mauls** (torpedoes, for screens and heavy hulls) and **menders** (weld the keel and the wing). A Ready Rack halves the rearm.
 
+### Fleet orders
+
+Open **Hangar → Orders** at the helm. Press **H** to reach the hangar on desktop.
+Choose **Roster** to return to individual craft. Your campaign saves the settings and ongoing assignments.
+
+| Control | Effect |
+| --- | --- |
+| Escort formation | Cycle between Vee on the flanks, Vanguard ahead of the bow and Orbit around the mothership. Menders stay close. |
+| Target priority | Pick the nearest enemy, the heaviest hull or the enemy with the least combined hull and screen. A direct Attack order takes priority. |
+| Automatic retreat | Armed ships return at 25% hull by default. Choose 50% for an earlier retreat or Off to keep them fighting. They repair and rejoin unless recalled. |
+| Survey sweep | Send available probes and Pathfinders to different unfinished worlds in range. Each checks for another assignment when it docks. |
+| Mining run | Send a harvest drone on up to three trips to the selected surveyed planet, or the nearest surveyed seam with stock if no planet is selected. Check the displayed destination before launching. Protected cuts raise Compact heat. |
+
+A mining run checks range, stock and cargo space before each launch.
+Use **Recall drone** or **Recall sweep** to stop just that job. Recalling an
+inbound craft cancels its next trip and keeps the cargo already collected.
+**Recall** on the fleet strip ends both jobs and brings the wing home.
+
+Run `godot --headless --script tests/fleet_orders.gd` to check orders, repairs,
+save and reload, and hangar controls in both orientations.
+
 ## Helm
 
 | Input | Action |

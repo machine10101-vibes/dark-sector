@@ -25,6 +25,13 @@ var prev: Button
 var next: Button
 var build: Button
 var close: Button
+var tactics: Button
+var settings: Array[Button] = []
+var managing := false
+var survey := {}
+var mining := {}
+const CONTROLS := ["formation","priority","retreat","survey","mine"]
+const TITLES := ["Escort formation","Target priority","Automatic retreat","Survey sweep","Mining run"]
 var summary := ""
 var has_plan := false
 var unit := 1.
@@ -41,6 +48,13 @@ func _button(label: String, callback: Callable) -> Button:
 func _ready() -> void:
 	custom_minimum_size = Vector2(548,410)
 	close = _button("Close", close_requested.emit)
+	tactics = _button("Orders", _toggle_orders)
+	for i in CONTROLS.size():
+		var option := _button("", _issue.bind(i))
+		settings.append(option)
+		# A returning drone can change the action under a held finger.
+		option.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
+	visibility_changed.connect(_reset_orders)
 	for i in CommandStrip.ORDERS.size():
 		var row: Array = CommandStrip.ORDERS[i]
 		var button := _button(row[0], ordered.emit.bind("wing",row[1]))
@@ -51,6 +65,43 @@ func _ready() -> void:
 	prev = _button("Prev", step.bind(-1))
 	next = _button("Next", step.bind(1))
 	build = _button("Build ships", plan_requested.emit.bind("fighter"))
+
+
+func _reset_orders() -> void:
+	if not is_visible_in_tree():
+		managing = false
+
+
+func _toggle_orders() -> void:
+	managing = not managing
+	refresh()
+
+
+func _issue(index: int) -> void:
+	var sim = Game.sim
+	if not managing or sim==null or not sim.player.alive or Game.paused or settings[index].disabled:
+		return
+	var kind: String = CONTROLS[index]
+	match kind:
+		"survey":
+			if survey.action=="stop":
+				CraftOrders.stop_mission(sim,kind)
+			elif survey.action=="start":
+				CraftOrders.sweep(sim)
+		"mine":
+			if mining.action=="stop":
+				CraftOrders.stop_mission(sim,kind)
+			else:
+				CraftOrders.mine(sim,mining.action)
+		_:
+			Wing.command(sim,kind)
+	refresh()
+
+
+func _row(index: int) -> Rect2:
+	var start := 66. if tall else 48.
+	var height := (footer-start)/CONTROLS.size()
+	return Rect2(0,start+index*height,548,height-5.)
 
 
 func arrange(portrait: bool) -> void:
@@ -74,6 +125,11 @@ func arrange(portrait: bool) -> void:
 		actions[i].set_meta("frame",Rect2(432,top + i*spacing + (spacing - 8 - h)*.5,106,h))
 	prev.set_meta("frame",Rect2(0,footer,86,key_h))
 	next.set_meta("frame",Rect2(170,footer,86,key_h))
+	tactics.set_meta("frame",Rect2(266,footer,120,key_h))
+	for i in settings.size():
+		var row := _row(i)
+		var height := minf(row.size.y-8.,60. if tall else 48.)
+		settings[i].set_meta("frame",Rect2(354,row.get_center().y-height*.5,186,height))
 	build.set_meta("frame",Rect2(396,footer,152,key_h))
 	refresh()
 
@@ -90,6 +146,8 @@ func sharpen(k: float) -> void:
 
 
 func step(direction: int) -> void:
+	if managing:
+		return
 	page = clampi(page + direction, 0, _last())
 	refresh()
 
@@ -122,21 +180,25 @@ func refresh() -> void:
 			flying += 1
 	summary = "%d DOCKED     /     %d OUT     /     %d LOST" % [docked, flying, rows.size() - docked - flying]
 	page = mini(page, _last())
-	prev.visible = _last() > 0
+	tactics.text = "Roster" if managing else "Orders"
+	_tint(tactics, MINT if managing else ICE)
+	for option in settings:
+		option.visible = managing
+	prev.visible = not managing and _last() > 0
 	next.visible = prev.visible
 	prev.disabled = page <= 0
 	next.disabled = page >= _last()
 	var armed := not Wing.boats(sim).is_empty()
 	var deployed := not Wing.flying(sim).is_empty()
 	for i in orders.size():
-		orders[i].visible = armed
+		orders[i].visible = armed and not managing
 		var active: bool = sim.wing.order == CommandStrip.ORDERS[i][1] and deployed
 		_tint(orders[i], MINT if active else PALE)
 	has_plan = false
 	for i in actions.size():
 		var button := actions[i]
 		var index := page * per_page + i
-		button.visible = i < per_page and index < sim.craft.size()
+		button.visible = not managing and i < per_page and index < sim.craft.size()
 		if not button.visible:
 			continue
 		var item: Dictionary = sim.craft[index]
@@ -150,8 +212,22 @@ func refresh() -> void:
 		var unavailable := lost and PlasmaHarvest._craft_recipe(sim, item.get("blueprint",item.def_id)).is_empty()
 		has_plan = has_plan or (lost and not unavailable)
 		button.text = ("Lost" if unavailable else "Rebuild") if lost else ("Launch" if parked else "Recall")
-		button.disabled = unavailable or item.state == "returning" or (parked and float(item.get("rearm",0)) > 0)
+		if item.state=="returning" and item.has("mission"):
+			button.text = "Stop"
+		button.disabled = unavailable or (item.state=="returning" and not item.has("mission")) or (parked and float(item.get("rearm",0)) > 0)
 		_tint(button, GOLD if lost else (ICE if parked else MINT))
+	if managing:
+		survey = CraftOrders.survey_status(sim)
+		mining = CraftOrders.mining_status(sim)
+		var retreat := "Off" if sim.wing.retreat==0 else "%d%% hull" % sim.wing.retreat
+		var labels := [sim.wing.formation,sim.wing.priority,retreat,survey.label,mining.label]
+		for i in settings.size():
+			settings[i].text = labels[i]+("   ›" if i<3 else "")
+			settings[i].disabled = (i==3 and survey.action=="") or (i==4 and mining.action=="")
+			var ink := ICE if i<3 else MINT
+			if i==4 and mining.get("risk",false):
+				ink = RED
+			_tint(settings[i],ink)
 	queue_redraw()
 
 
@@ -172,6 +248,9 @@ func _draw() -> void:
 	draw_rect(Rect2(-16,-14,580,size.y + 28), Color("050f1dfc"))
 	_text(0, 36 if tall else 28, "HANGAR", 22, PALE, 158, HORIZONTAL_ALIGNMENT_LEFT, true)
 	_text(159, 34 if tall else 26, summary, 17, ICE, 298)
+	if managing:
+		_draw_orders()
+		return
 	if not orders[0].visible:
 		_text(0, 100 if tall else 74, "Build an armed ship to unlock wing commands.", 18, FAINT, 548)
 	if rows.is_empty():
@@ -183,7 +262,39 @@ func _draw() -> void:
 	if prev.visible:
 		_text(87, baseline, "%d / %d" % [page + 1, _last() + 1], 18, PALE, 82, HORIZONTAL_ALIGNMENT_CENTER)
 	else:
-		_text(0, baseline, "Rebuild opens the shipyard plan." if has_plan else "Launch and recall ships individually.", 17, FAINT, 385)
+		_text(0, baseline, "Rebuild opens the plan." if has_plan else "Launch or recall a craft.", 17, FAINT, 256)
+
+
+func _draw_orders() -> void:
+	var wing: Dictionary = Game.sim.wing
+	var posture := {"Vee":"Flank the keel.", "Vanguard":"Cover the bow.", "Orbit":"Circle the keel."}
+	var targets := {"Nearest":"Closest enemy to each craft.", "Heavy first":"Largest enemy hull first.",
+		"Finish off":"Least hull and screen left."}
+	var retreat := "Repair, rearm and rejoin." if wing.retreat else "Stay out until low on power or ammo."
+	var hints := [posture[wing.formation],targets[wing.priority],retreat,survey.hint,mining.hint]
+	for i in settings.size():
+		var row := _row(i)
+		var y := roundi(row.get_center().y)
+		var ink := ICE if i<3 else MINT
+		if i==4 and mining.get("risk",false):
+			ink = RED
+		draw_rect(row,Color("0b2134"))
+		draw_rect(Rect2(row.position,Vector2(3,row.size.y)),ink)
+		_text(16,y-2,TITLES[i],19,PALE,325)
+		_text(16,y+19,hints[i],16,ink if not settings[i].disabled else FAINT,328)
+		if i==0:
+			_formation(Vector2(293,y),wing.formation)
+	_text(0,footer+(34 if tall else 26),"Attack overrides priority.",17,FAINT,256)
+
+
+func _formation(at: Vector2, formation: String) -> void:
+	draw_circle(at,22.,Color(ICE,.18),false,1.,true)
+	draw_colored_polygon([at+Vector2(8,0),at+Vector2(-6,-5),at+Vector2(-6,5)],GOLD)
+	for i in 4:
+		var offset := Wing.offset_for(formation,i,4,20.,Game.sim.time*.48,false)
+		var point := at+offset*.175
+		draw_line(at,point,Color(ICE,.28),1.,true)
+		draw_circle(point,3.2,ICE,true,-1.,true)
 
 
 func _card(item: Dictionary, y: int) -> void:
