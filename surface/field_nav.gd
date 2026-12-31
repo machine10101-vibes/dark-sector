@@ -5,11 +5,14 @@ const PAGE := 5
 const MAX_STOPS := 5
 var route := []
 var planning := false
+var detour := false
 var draft := []
 var pin := {}
 var tracking := ""
 var signals := []
 var page := 0
+var _best := []
+var _length := 0.
 
 
 func home(run) -> Dictionary:
@@ -62,7 +65,41 @@ func start_route(run) -> void:
 	route.append(home(run))
 
 
+# At most 5! orders. Include the return leg, preserving ties and manual order.
+func distance(run, stops: Array) -> float:
+	var last: Vector2 = run.pos-run.base
+	var metres := 0.
+	for stop in stops:
+		metres += last.distance_to(stop.at)
+		last = stop.at
+	return metres+last.distance_to(run.bay.RAMP)
+
+
+func optimize(run, start := 0) -> void:
+	if not planning or draft.size()<2:
+		return
+	if start==0:
+		_best = draft.duplicate()
+		_length = distance(run,draft)
+	if start==draft.size()-1:
+		var metres := distance(run,draft)
+		if metres<_length-.001:
+			_best = draft.duplicate()
+			_length = metres
+		return
+	for i in range(start,draft.size()):
+		var original = draft[start]
+		draft[start] = draft[i]
+		draft[i] = original
+		optimize(run,start+1)
+		draft[i] = draft[start]
+		draft[start] = original
+	if start==0:
+		draft = _best
+
+
 func select(item: Dictionary) -> void:
+	detour = false
 	planning = false
 	draft.clear()
 	route.clear()
@@ -116,6 +153,10 @@ func track(run, id: String) -> bool:
 
 
 func objective(run) -> Dictionary:
+	if detour:
+		if not run.bay.accessible(run):
+			return home(run)
+		detour = false
 	while not route.is_empty():
 		var stop: Dictionary = route.front()
 		if stop.kind=="home":

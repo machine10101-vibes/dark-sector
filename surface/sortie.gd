@@ -14,6 +14,9 @@ const PULSE_RANGE := 12.
 const PULSE_DURATION := .5
 const STUN_TIME := 3.
 const COUNTER_TIME := 3.
+const BEACON_RADIUS := 4.
+const BEACON_LIFE := 12.
+const SURVEY_GOAL := 3
 const REACH := 2100.
 const SITES := {"cinder":"Kiln Nine", "mire":"Floodworks", "vellum":"Pale Relay"}
 
@@ -39,6 +42,12 @@ var loading := 0.
 var snap_attempted := false
 var counter := 0.
 var pulses := 0
+var field_types := {}
+var survey_paid := false
+var beacons := 0
+var beacon_at := Vector2.ZERO
+var beacon_time := 0.
+var overdrive := 0.
 var pulse_at := Vector2.ZERO
 var pulse_time := 0.
 # One pending trophy per available unit of planetary stock. Never settled as cargo.
@@ -208,19 +217,24 @@ func _stream() -> void:
 			var rng := RandomNumberGenerator.new()
 			var globe := atlas.point(Vector2(key*TILE))*radius
 			rng.seed = hash([site,Vector3i((globe/8.).round())])
-			var kind: String = LAYERS.keys()[rng.randi_range(0,4)]
+			# Split garden seeds without moving existing ruins, animals or relays.
+			var kind: String = ["cache","ridge","relay","garden","ruin"][rng.randi_range(0,4)]
+			if kind=="garden" and rng.seed%2!=0:
+				kind = "vent"
 			var center := Vector2(x,z)*TILE+Vector2(rng.randf_range(-8.,8.),rng.randf_range(-8.,8.))
 			if key == Vector2i.ZERO:
 				center = base+Vector2(0,-5)
 				kind = "ridge"
 			elif key == Vector2i.UP:
 				kind = "relay"
-			var guarded := kind == "ruin"
+			var guarded := kind=="ruin"
 			regions[key] = {"kind":kind,"pos":center,"seed":rng.seed,"done":mapped.has(key),"tile":key,"guarded":guarded}
 			if kind in ["ridge","garden","vent"]:
 				regions[key].resource = atlas.biome(center-base)
 			Fauna.populate(self,regions[key])
-			if not guarded and (key != Vector2i.ZERO or not pad):
+			if guarded and cleared.has([key,0]) and cleared.has([key,1]):
+				regions[key].guarded = false
+			if kind!="ruin" and (key != Vector2i.ZERO or not pad):
 				var extra := center+Vector2(-5.7,3.8)
 				var token := [key,"outcrop"]
 				outcrops[key] = {"kind":"outcrop","pos":extra,"tile":token,"guarded":false,
@@ -244,6 +258,9 @@ func scan() -> void:
 	if nearby.done:
 		notify("Already mapped")
 		return
+	if nearby.get("guarded",false):
+		notify("Defeat both guards to salvage the ruin")
+		return
 	var item: Dictionary = nearby.get("resource",{})
 	if not item.is_empty() and remaining(item.id) > 0 and samples >= room:
 		notify("Cargo hold full   /   Return to the Spindle")
@@ -258,7 +275,16 @@ func scan() -> void:
 	events.append(["scan",nearby.pos])
 	if nearby.kind == "cache":
 		caches.erase(nearby.tile)
-	if nearby.kind == "relay":
+	if nearby.kind=="ruin":
+		var issued := 0
+		for i in 2:
+			if not bay.stowed[i]:
+				var take := mini(CLIPS[i],bay.reserve_cap(i)-reserve[i])
+				reserve[i] += take
+				issued += take
+		meds += 1
+		notify("Ruin salvaged   /   +1 medkit   +%d rounds" % issued)
+	elif nearby.kind == "relay":
 		pulses += 1
 		notify("Relay mapped   /   +1 stun pulse")
 	elif item.is_empty():
@@ -267,6 +293,26 @@ func scan() -> void:
 		notify("%s depleted   /   Site mapped" % item.name)
 	else:
 		_pack(item)
+	if nearby.kind=="vent":
+		overdrive = 20.
+		dash_cd = 0.
+		notify(message+"   /   Sprint 20 s")
+	field_types[nearby.kind] = true
+	if field_types.size()==SURVEY_GOAL and not survey_paid:
+		survey_paid = true
+		pulses += 1
+		beacons += 1
+		notify("Survey complete   /   +1 pulse   +1 beacon")
+
+
+func deploy() -> void:
+	if beacons<=0 or beacon_time>0. or result!="" or hp<=0.:
+		return
+	beacons -= 1
+	beacon_at = pos-base
+	beacon_time = BEACON_LIFE
+	events.append(["scan",pos])
+	notify("Shield beacon   /   Stay within 4 m")
 
 
 func _pack(item: Dictionary) -> void:
@@ -372,7 +418,13 @@ func evade(move: Vector2) -> void:
 
 func medkit() -> void:
 	if meds > 0 and hp < 100:
-		hp = minf(100., hp+(90. if bay.plans.has("mire") else 60.))
+		var dose := 90. if bay.plans.has("mire") else 60.
+		var extra := maxf(0.,dose-(100.-hp))
+		hp = minf(100.,hp+dose)
+		var gain := minf(bay.shield_cap()-shield,extra*.5)
+		shield += gain
+		if gain>0.:
+			notify("Medkit   /   Surplus restored %.0f shield" % gain)
 		meds -= 1
 		events.append(["heal",pos])
 
@@ -384,6 +436,9 @@ func _damage(u: Dictionary, amount: int) -> void:
 	if u.hp <= 0:
 		units.erase(u)
 		cleared[[u.tile,u.slot]] = true
+		if u.slot in [0,1] and cleared.has([u.tile,1-u.slot]) and regions.has(u.tile):
+			regions[u.tile].guarded = false
+			notify("Ruin secure   /   Scan for supplies")
 		events.append(["kill",u.pos])
 		if u.has("species"):
 			surveyed["biosign"] = true
@@ -443,17 +498,28 @@ func grenade() -> void:
 	for u in units:
 		if dir.dot(pos.direction_to(u.pos)) > .99:
 			reach = minf(reach,pos.distance_to(u.pos)+.8)
-	var center := pos+dir*reach
+	# Keep the detonation on the near face when a throw clips cover.
+	var center := pos+dir*maxf(0.,reach-.015)
 	grenade_cd = 7.
 	events.append(["blast",center])
 	for u in units.duplicate():
-		if center.distance_to(u.pos) < 3.75:
+		var dist := center.distance_to(u.pos)
+		if dist<3.75 and _distance(center,center.direction_to(u.pos),dist)>=dist-.001:
 			_damage(u,110)
+
+
+func _empty_clip() -> void:
+	var other := 1-weapon
+	if reserve[weapon]==0 and not bay.stowed[other] and magazine[other]+reserve[other]>0:
+		swap(other)
+		notify("Out of ammo   /   Switched to "+("carbine" if weapon==0 else "scattergun"))
+	if magazine[weapon]==0:
+		reload_clip()
 
 
 func _shoot() -> void:
 	if magazine[weapon] <= 0:
-		reload_clip()
+		_empty_clip()
 		return
 	magazine[weapon] -= 1
 	cooldown = .105 if weapon == 0 else .56
@@ -477,7 +543,7 @@ func _shoot() -> void:
 	for u in victims:
 		_damage(u,damage)
 	if magazine[weapon] <= 0:
-		reload_clip()
+		_empty_clip()
 
 
 # Follow the shortest visible corner path around cover. Re-evaluate as the
@@ -563,6 +629,13 @@ func tick(dt: float, move: Vector2, aim: Vector2, fire: bool) -> void:
 	if result != "":
 		return
 	elapsed += dt
+	overdrive = maxf(0.,overdrive-dt)
+	if beacon_time>0.:
+		var center := base+beacon_at
+		var dist := center.distance_to(pos)
+		if dist<=BEACON_RADIUS and _distance(center,center.direction_to(pos),dist)>=dist-.01:
+			shield = minf(bay.shield_cap(),shield+minf(dt,beacon_time)*12.)
+		beacon_time = maxf(0.,beacon_time-dt)
 	counter = maxf(0.,counter-dt)
 	pulse_time = maxf(0.,pulse_time-dt)
 	cooldown -= dt
@@ -577,7 +650,7 @@ func tick(dt: float, move: Vector2, aim: Vector2, fire: bool) -> void:
 		if loading <= 0:
 			_finish_reload()
 	message_time -= dt
-	velocity = drift*15. if dash > 0 else move.limit_length()*bay.speed()
+	velocity = drift*15. if dash > 0 else move.limit_length()*bay.speed()*(1.35 if overdrive>0. else 1.)
 	var next := _move(pos,velocity*dt)
 	traveled += next.distance_to(pos)
 	pos = next

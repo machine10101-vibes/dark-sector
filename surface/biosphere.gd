@@ -290,15 +290,63 @@ func _special(m, id: String, p: Vector3, size: float, rot: Vector3, i: int) -> b
 func _landmark(m, p: Vector3, kind: String, site: String, resource: Dictionary) -> void:
 	match kind:
 		"relay":
-			for side in [-1,1]:
-				m.pipe(p+Vector3(side*.98,-.31,0),p+Vector3(0,5.,0),.21,"91919f")
-				m.box(p+Vector3(side*.99,3.67,0),Vector3(1.9,.83,.14),"27344d",Vector3(-.28,0,0))
-			m.pipe(p+Vector3.UP*4.9,p+Vector3.UP*6.,.074,"92faff00")
+			# Braced mast, split photovoltaic wings and a parabolic receiver.
+			var hub := p+Vector3.UP*4.64
+			for side in [-1.,1.]:
+				var foot := p+Vector3(side*1.17,0,0)
+				m.box(foot,Vector3(.69,.83,.92),"454a5b")
+				m.pipe(foot,hub,.19,"acb5be")
+				m.pipe(foot+Vector3(0,.4,.11),hub+Vector3(0,0,.11),.034,"6bebff16")
+				for j in 4:
+					var q := foot.lerp(hub,.14+j*.15)
+					m.pipe(q,q.lerp(hub,.06),.28,"d57736")
+					m.pipe(q,p+Vector3(0,q.y-p.y+.43,0),.085,"646e81")
+				m.box(p+Vector3(side*1.49,3.49,0),Vector3(2.36,1.17,.16),"9ea7ab")
+				for j in 5:
+					for row in 2:
+						var cell := p+Vector3(side*(.58+j*.45),3.22+row*.53,0)
+						m.box(cell,Vector3(.412,.49,.205),"25508199")
+						m.box(cell,Vector3(.396,.013,.22),"7cb7df6f")
+				m.box(p+Vector3(side*2.68,3.5,0),Vector3(.075,.74,.21),"5eeaff08")
+			m.pipe(p,hub,.28,"41485a")
+			m.pipe(hub,hub+Vector3.UP*1.71,.058,"f4c17300")
+			var socket := hub+Vector3(0,.53,.25)
+			for j in 16:
+				var a := j*TAU/16.
+				var b := (j+1)*TAU/16.
+				var q := socket+Vector3(.87*sin(a),.8*cos(a),.32)
+				var end := socket+Vector3(.87*sin(b),.8*cos(b),.32)
+				m.pipe(q,end,.065,"8ceaff18")
+				m.pipe(socket,q,.071,"9aa2af")
+				if j%4==0:
+					m.pipe(q,socket+Vector3.BACK*.94,.035,"bdc8d6")
+			m.oval(socket+Vector3.BACK*.94,Vector3.ONE*.21,"fff89c00")
 		"ruin":
+			# Broken lintels surround a recessed salvage vault.
 			for i in 6:
-				var q := p+Vector3(sin(i*1.047),0,cos(i*1.047))*2.55
-				m.box(q+Vector3.UP,Vector3(.77,3.37,.85),"585663",Vector3(.14,i,.16))
-				m.box(q+Vector3.UP*2.17,Vector3(.88,.15,.96),"ff562900")
+				var angle := i*TAU/6.
+				var out := Vector3(sin(angle),0,cos(angle))
+				var q := p+out*2.55
+				var height := 1.65+1.87*absf(sin(i*1.39))
+				var rot := Vector3(0,angle,0)
+				m.box(q+Vector3.UP*.27,Vector3(1.22,1.38,1.31),"514756",rot)
+				m.box(q+Vector3.UP*height*.5,Vector3(.82,height,.87),"767481",rot)
+				for sign_x in [-1.,1.]:
+					var side: Vector3 = out.rotated(Vector3.UP,PI*.5)*.32*sign_x
+					m.box(q+side+Vector3.UP*height*.55,Vector3(.076,height*.83,.99),"c39265",rot)
+				for j in 3:
+					var level := q+Vector3.UP*(height-j*.23)
+					m.box(level,Vector3(1.05,.17,1.08),"383145",rot)
+					m.box(level,Vector3(.51,.055,1.1),"ff733000",rot)
+				if i in [1,3,4]:
+					m.box(q+Vector3.UP*(height+.23),Vector3(2.06,.29,1.18),"83736c",Vector3(.04,angle,.13))
+				for j in 5:
+					var foot := q+Vector3(sin(j*3.8),.09,cos(j*3.8))*.91
+					m.rock(foot,Vector3(.72,.55,.38),STONES[site][j%2],Vector3(.23,j,.61))
+			m.pipe(p-Vector3.UP*.41,p+Vector3.UP*.46,1.92,"3c3547")
+			m.pipe(p+Vector3.UP*.46,p+Vector3.UP*.52,1.81,"ff904400")
+			m.pipe(p+Vector3.UP*.52,p+Vector3.UP*.68,1.57,"8c7365")
+			m.crystal(p+Vector3.UP*.61,Vector3(.61,1.15,.61),"ff962529",Vector3.ZERO)
 		"vent":
 			for i in 4:
 				var q := p+Vector3(.5*sin(i*1.57),0,.5*cos(i*1.57))
@@ -310,9 +358,24 @@ func _landmark(m, p: Vector3, kind: String, site: String, resource: Dictionary) 
 				return
 			var color: String = {"cinder_ore":"ff92469e","mire_peat":"92f15c99","vellum_rime":"77f6ff99",
 				"obsidian":"8864b6b2","sulfur":"ffe13899","cryosalt":"6be6ff99","aurora_quartz":"b980ff66"}[resource.id]
-			for i in 9:
-				m.oval(p+Vector3(.58*sin(i),0,.63*cos(i)),Vector3(.8,.66,.64),STONES[site][i%2])
-				m.crystal(p+Vector3(.38*sin(i),-.05,.35*cos(i)),Vector3(.35,1.02+.67*absf(sin(i)),.34),color,Vector3(.54*sin(i),i,.69*cos(i)))
+			# Distinct heart, secondary shards and fractured host rock.
+			var highlight := Color(color).lightened(.46).to_html(false)+"68"
+			for i in 17:
+				var angle := i*2.4
+				var radial := Vector3(sin(angle),0,cos(angle))
+				var scale_m := .58+.19*cos(angle*3.)
+				var foot := p+radial*(.73+.18*sin(i*1.7))
+				m.rock(foot,Vector3(scale_m,.62,scale_m),STONES[site][i%2],Vector3(.62,angle,.23))
+				m.rock(foot+radial*.37,Vector3(.29,.24,.39),STONES[site][1-i%2],Vector3(.16,angle,.7))
+				var h := .41+.89*absf(cos(i*.72))
+				var tilt := Vector3(.38+.42*absf(sin(angle)),angle,.06)
+				m.crystal(p+radial*.49,Vector3(.27,h,.25),color,tilt)
+				m.crystal(foot,Vector3(.13,h*.59,.11),highlight,tilt)
+			for i in 5:
+				var q := p+Vector3(sin(i*2.4),0,cos(i*2.4))*.19
+				var rot := Vector3(.13*i,i*2.4,0)
+				m.crystal(q,Vector3(.55,2.16-i*.21,.51),color,rot)
+				m.crystal(q+Vector3.UP*.08,Vector3(.17,2.15-i*.21,.18),highlight,rot)
 
 
 # Silhouettes are deliberately different from the central survey seam.

@@ -319,9 +319,24 @@ attacking creature, and the countdown shows its remaining windup.
 
 - **Plan a route.** Open the scanner with **M** or the radar, choose **Plan route**
   and select up to five sites in order. Tap a numbered stop again to remove it.
+  **Shortest** compares all orders for two to five stops using straight-line
+  distances, including the return to the ramp. It does not account for obstacles.
   **Start route** guides you from scan to scan, then back to the jumper. If a
   sample won’t fit, make room at the jumper to resume. A new single pin,
-  material search or **Clear route** replaces the route.
+  material search or **Clear route** replaces the route. Use **J** or the
+  jumper shortcut to take a detour. Guidance resumes when you reach the ramp.
+- **Field survey.** Scan three different site types during one landing to earn
+  a stun pulse and a shield beacon. The scanner marks unrecorded types **NEW**.
+- **Shield beacon.** Forge one from a sample or earn one by surveying. Press
+  **B** or tap **Beacon** to deploy it. Stay within 4 m with a clear line to
+  the emitter to restore 12 shield per second for up to 12 seconds.
+- **Vent sprint.** Scan a vent to reset your dash cooldown and move 35% faster
+  for 20 seconds. Another vent restarts the timer.
+- **Ruin salvage.** Defeat both guards, then scan the vault to recover one
+  medkit and up to one clip of reserve ammunition per carried weapon.
+- **Field combat.** Solid crates block grenade splash. When you run out of both
+  loaded and spare rounds, you switch to your other carried weapon if it has
+  ammo. Using a medkit when wounded turns half the excess healing into shield.
 - **Recover a drop.** If your pack or hold is full when you kill a predator,
   look for a cyan case on the scanner. You can also select the material in
   the cargo log. Make room, return within 3 m and tap **Recover** or press **E**.
