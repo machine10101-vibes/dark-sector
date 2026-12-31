@@ -175,6 +175,9 @@ func _run() -> void:
 		await tap("more")
 		await tap("pin_5")
 		check(nav.draft==[nav.signals[0],nav.signals[5]],"Add, remove and page through stops")
+		await tap("optimize")
+		check(nav.draft.size()==2,"Touch optimization preserves stops")
+		var order: Array = nav.draft.duplicate()
 		await tap("start_route")
 		check(trip.screen=="walk" and nav.route.size()==3,"Launch route with jumper return")
 		var first: Dictionary = nav.route[0]
@@ -183,13 +186,20 @@ func _run() -> void:
 		run.room = 99
 		check(nav.objective(run)==first,"Resume route after unloading")
 		run.mapped[first.tile] = true
-		check(nav.objective(run)==nav.signals[5],"Advance to second stop")
+		check(nav.objective(run)==order[1],"Advance to second stop")
 		run.mapped.erase(first.tile)
 		await tap("survey")
 		await tap("clear_pin")
 		check(nav.route.is_empty(),"Clear route")
 		run.pulses = 1
+		run.beacons = 1
+		run.beacon_time = 0.
 		await redraw()
+		for id in trip.overlay.zones:
+			if id!="deploy":
+				check(not trip.overlay.zones.deploy.intersects(trip.overlay.zones[id]),"Beacon clear of "+id)
+		await tap("deploy")
+		check(run.beacons==0 and run.beacon_time>0.,"Touch deployment")
 		for id in trip.overlay.zones:
 			if id!="pulse":
 				check(not trip.overlay.zones.pulse.intersects(trip.overlay.zones[id]),"Pulse clear of "+id)

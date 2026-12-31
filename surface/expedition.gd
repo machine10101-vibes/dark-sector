@@ -326,6 +326,7 @@ func command(action: String) -> void:
 			"plan":
 				nav.planning = true
 				nav.draft.clear()
+			"optimize": nav.optimize(run)
 			"cancel_plan":
 				nav.planning = false
 				nav.draft.clear()
@@ -412,8 +413,7 @@ func command(action: String) -> void:
 			yard.bay_range = 0.
 			_release()
 		else:
-			if nav.objective(run).kind!="home":
-				nav.select(nav.home(run))
+			nav.detour = true
 			_face(nav.home(run))
 			run.notify("Facing jumper   /   Walk to the cyan diamond")
 		return
@@ -443,6 +443,7 @@ func command(action: String) -> void:
 		"dash": run.evade(_move())
 		"grenade": run.grenade()
 		"pulse": run.pulse()
+		"deploy": run.deploy()
 		"med": run.medkit()
 		"load": run.reload_clip()
 		"one","two": run.swap(0 if action == "one" else 1)
@@ -472,7 +473,7 @@ func _key(code: Key) -> void:
 	elif code == KEY_ENTER and screen in ["map","descent","landing","ascent"]:
 		command("land" if screen == "map" else "skip")
 	elif screen == "walk":
-		var actions := {KEY_M:"survey",KEY_J:"jumper",KEY_E:"scan",KEY_SHIFT:"dash",KEY_G:"grenade",KEY_F:"pulse",KEY_Q:"med",
+		var actions := {KEY_M:"survey",KEY_J:"jumper",KEY_E:"scan",KEY_SHIFT:"dash",KEY_G:"grenade",KEY_F:"pulse",KEY_B:"deploy",KEY_Q:"med",
 			KEY_R:"load",KEY_1:"one",KEY_2:"two",KEY_Z:"zoom",KEY_TAB:"pause"}
 		if actions.has(code):
 			command(actions[code])

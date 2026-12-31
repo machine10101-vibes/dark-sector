@@ -152,6 +152,19 @@ Stereo cues follow the camera's right axis. Distance attenuation follows the pil
 
 Choose **Quick duel** to fly Beak against Violet Fang without touching the campaign log. Choose **Gauntlet** to take the keel shown on the title through five Red Keel waves with a full wing: two fighters, a picket, a maul and a mender. It ends with a score and leaves the campaign log alone too. In the campaign, **Combat** (`C`) switches from instruments to combat view; **Helm** (`C`) restores inspection, cargo, craft and camera controls. The combat camera starts about 39° above the flight plane in landscape and rises to 47° in portrait. It pulls back during a pass and eases closer as the range closes. Your heading and aim are independent. Keep moving even when you fire.
 
+### Gauntlet controls
+
+The wave card tracks the next enemy group, its bonus objective and your kill chain. Use the on-screen controls or the following keys.
+
+- **N** starts the next wave early. Wait for the countdown if you want the full break.
+- **J** repairs up to another 20% of maximum hull. **K** loads one extra EMP charge. Choose one service between waves before starting the next fight.
+- **B** interrupts nearby Red Keel ships for two seconds. EMP reaches 550 m, starts with one charge and spends nothing if the pulse misses. **Q** and **E** still strafe.
+- Keep kills within five seconds of each other to refresh boost on every third kill. A new wave starts a fresh chain.
+
+Each completed objective earns one EMP charge. Clear the first wave in 30 seconds, chain three kills in the second, avoid hull damage in the third, keep the wing alive in the fourth and clear the last wave in 75 seconds. The report shows each wave's combat time and the best chain for the run. Rematching resets all bonuses.
+
+### Flight and weapons
+
 Standard flight tops out at 166 m/s. Engage the cruise drive in clear space for longer crossings. Thrusters build up to the fitted turn rate, and heavier hulls take longer to start and stop turning. Release steering just before the desired heading, brake with retro to cut lateral drift, or boost to break away. The short arc under a hull shows remaining armor. The blue tick marks your bow.
 
 Choose a weapon on the lower right or press its number. Aim anywhere in space with the mouse or drag a finger; release to fire. Right-click or Esc cancels a special weapon. After launch the battery returns to Pivot.
@@ -319,9 +332,24 @@ attacking creature, and the countdown shows its remaining windup.
 
 - **Plan a route.** Open the scanner with **M** or the radar, choose **Plan route**
   and select up to five sites in order. Tap a numbered stop again to remove it.
+  **Shortest** compares all orders for two to five stops using straight-line
+  distances, including the return to the ramp. It does not account for obstacles.
   **Start route** guides you from scan to scan, then back to the jumper. If a
   sample won’t fit, make room at the jumper to resume. A new single pin,
-  material search or **Clear route** replaces the route.
+  material search or **Clear route** replaces the route. Use **J** or the
+  jumper shortcut to take a detour. Guidance resumes when you reach the ramp.
+- **Field survey.** Scan three different site types during one landing to earn
+  a stun pulse and a shield beacon. The scanner marks unrecorded types **NEW**.
+- **Shield beacon.** Forge one from a sample or earn one by surveying. Press
+  **B** or tap **Beacon** to deploy it. Stay within 4 m with a clear line to
+  the emitter to restore 12 shield per second for up to 12 seconds.
+- **Vent sprint.** Scan a vent to reset your dash cooldown and move 35% faster
+  for 20 seconds. Another vent restarts the timer.
+- **Ruin salvage.** Defeat both guards, then scan the vault to recover one
+  medkit and up to one clip of reserve ammunition per carried weapon.
+- **Field combat.** Solid crates block grenade splash. When you run out of both
+  loaded and spare rounds, you switch to your other carried weapon if it has
+  ammo. Using a medkit when wounded turns half the excess healing into shield.
 - **Recover a drop.** If your pack or hold is full when you kill a predator,
   look for a cyan case on the scanner. You can also select the material in
   the cargo log. Make room, return within 3 m and tap **Recover** or press **E**.
@@ -468,3 +496,16 @@ Run `godot --headless --script tests/field_environment.gd` to test canopy
 placement, tracks, harvest state and tile unloading. To capture the 12
 habitats, set `SHOT` to an absolute output prefix and run
 `godot --fixed-fps 60 --resolution 1920x1080 -s tests/landscapes.gd`.
+
+## Android releases
+
+[Download Dark Sector for Android](https://machine10101-vibes.github.io/dark-sector/android.html). This is a native ARM64 build with its own game assets. World 1 uses the same account server as the browser game. Practice flights and planetary exploration can run offline.
+
+The title checks the HTTPS channel at startup and every five minutes while open. A newer build downloads automatically into private cache. The updater checks the byte count, SHA-256, application ID, version and installed certificate before offering **Install update**. Android can require permission to install apps from this source. Allow it for Dark Sector and tap **Install update** again. Installation requires confirmation. A failed check leaves the installed game playable.
+
+### Shipping another Android build
+
+1. Use Godot 4.7.2 with its matching Android export template, JDK 17, Android SDK platform 35 and build tools 35.0.0. Configure the editor SDK paths and set `GODOT`, `ANDROID_HOME` and `JAVA_HOME`.
+2. Increase both Android version fields in `export_presets.cfg`. Keep the package name and original release key. Set `DS_STORE` to the private PKCS12 path and `DS_PASSWORD_FILE` to its password file outside the project.
+3. Run `bash tools/android/build.sh`. This compiles the updater into a second DEX, aligns and signs the full game, checks the signer and reassembles the download for comparison. The editor-only APK lacks the updater and signature.
+4. Commit `web/android.json` and the corresponding `web/android/<sha256>/` directory together. Publish the same files at the root of the Pages branch. Keep the previous version available for cached clients. On main the release workflow independently verifies the APK and publishes the versioned GitHub download. Never put signing material in source control.

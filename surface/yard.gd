@@ -21,6 +21,7 @@ var bay_range := 0.
 var jumper := preload("res://surface/lander.gd").new()
 var actors := {}
 var wave: MeshInstance3D
+var beacon: MeshInstance3D
 var palette: Array
 var plumes := []
 var flash := OmniLight3D.new()
@@ -243,7 +244,17 @@ func _effect(e: Array, terrain_height: float) -> void:
 			flash.position = p + p.direction_to(target)*1.13 + pilot.basis.x*.225
 			flash.light_energy = 8.
 			shake = .04 if e[0] == "gun" else .092
-			m.pipe(flash.position,target,.022,"ffca6c00")
+			if e[0]=="flak":
+				duration = .145
+				var line := target-flash.position
+				var lateral := line.normalized().cross(Vector3.UP)
+				for i in range(-4,5):
+					var tip := target+lateral*line.length()*i*.055+Vector3.UP*.24*sin(4.*i)
+					var start := flash.position.lerp(tip,.11+.09*absf(sin(i)))
+					m.pipe(start,tip,.027,"ffe29619" if i%2 else "ff853400")
+					m.pipe(flash.position,start,.048,"fff5c800")
+			else:
+				m.pipe(flash.position,target,.022,"ffca6c00")
 			m.oval(flash.position,Vector3(.2,.18,.22),"fffbd800")
 			for i in 6:
 				m.pipe(flash.position,flash.position+Vector3(rng.randf_range(-.24,.24),rng.randf_range(-.23,.23),-.33),.03,AMBER)
@@ -261,15 +272,22 @@ func _effect(e: Array, terrain_height: float) -> void:
 				blast.light_energy = 27.
 				shake = .23
 				duration = .36
-				m.oval(p,Vector3(1.47,1.21,1.39),"fff2af22")
-				for j in 13:
-					var a := TAU*j/13.
+				var ground := p-Vector3.UP*.98
+				m.oval(p,Vector3(1.7,1.9,1.7),"fff4b508")
+				for j in 36:
+					var a := TAU*j/36.
 					var radial := Vector3(sin(a),0,cos(a))
-					var next := Vector3(sin(a+TAU/13.),0,cos(a+TAU/13.))
-					var floor_p := p-Vector3.UP*.97
-					m.pipe(floor_p+radial*3.75,floor_p+next*3.75,.048,"ffb63f68")
-					m.rock(p+radial*.83+Vector3.UP*.37*sin(4.*j),Vector3(.76,1.21,.79),
-						"ff862635" if j%2 else "a74a26ae",Vector3(.63,a,0))
+					var next := Vector3(sin(a+TAU/36.),0,cos(a+TAU/36.))
+					m.pipe(ground+radial*3.75,ground+next*3.75,.044,"ffba3955")
+					var jet := radial*(1.15+absf(sin(j*4.))*1.9)+Vector3.UP*(.48+2.43*absf(cos(j*4.)))
+					m.pipe(ground+jet*.54,ground+jet,.036,"ffbb5500")
+					m.rock(ground+jet,Vector3(.14,.27,.13),"6c4633",Vector3(.84,a,0))
+					if j%2==0:
+						var foot := ground+radial*(.62+.52*sin(j*1.1))
+						m.rock(foot+Vector3.UP*.62,Vector3(.96,1.61,.91),"ff631c36",Vector3(.6,a,0))
+						m.crystal(foot,Vector3(.49,1.95+sin(j),.52),"ffca5200",Vector3(.51,a,0))
+					if j%3==0:
+						m.rock(ground+radial*1.99,Vector3(1.47,.76,1.21),"8e655193",Vector3(.1,a,.14))
 			for i in (7 if e[0] == "hit" else 23):
 				var dir := Vector3(rng.randf_range(-1,1),rng.randf_range(-.7,1.),rng.randf_range(-1,1))
 				dir *= duration*6.
@@ -281,7 +299,7 @@ func _effect(e: Array, terrain_height: float) -> void:
 			return
 	var node := m.build(self)
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	effects.append([node,duration])
+	effects.append([node,duration,p if e[0]=="blast" else null])
 
 
 func _sample_case() -> MeshInstance3D:
@@ -295,6 +313,33 @@ func _sample_case() -> MeshInstance3D:
 	m.pipe(Vector3(0,.45,0),Vector3(0,.54,0),.115,DARK)
 	m.pipe(Vector3(0,.54,0),Vector3(0,.71,0),.078,COLD)
 	return m.build(self)
+
+
+func _beacon(run) -> void:
+	if run.beacon_time<=0.:
+		if beacon:
+			beacon.visible = false
+		return
+	if not beacon:
+		var m := Parts.new()
+		var mint := "46ffc300"
+		m.pipe(Vector3.ZERO,Vector3.UP*.23,.66,DARK)
+		m.pipe(Vector3.UP*.2,Vector3.UP*.93,.18,mint)
+		m.pipe(Vector3.UP*.87,Vector3.UP*1.03,.37,SEAM)
+		for i in 48:
+			var a := TAU*i/48.
+			var b := a+TAU/55.
+			var arm: Vector3 = Vector3(sin(a),0,cos(a))*run.BEACON_RADIUS
+			var end: Vector3 = Vector3(sin(b),0,cos(b))*run.BEACON_RADIUS
+			m.pipe(arm,end,.047,mint)
+			if i%4==0:
+				m.pipe(arm,arm+Vector3.UP*.32,.039,mint)
+		beacon = m.build(self)
+		beacon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var point: Vector2 = run.base+run.beacon_at
+	beacon.visible = point.distance_to(run.pos)<32.
+	beacon.position = Vector3(point.x,run.height(point)+.09,point.y)
+	beacon.rotation.y = run.elapsed*.42
 
 
 func _pulse_wave(run) -> void:
@@ -334,6 +379,12 @@ func update(run, cam: Camera3D, dt: float, aspect: float) -> void:
 		if item[1] <= 0:
 			item[0].queue_free()
 			effects.erase(item)
+		elif item[2]!=null:
+			# Let the ejecta climb as the flash cools. Scale about the impact.
+			var age: float = .36-item[1]
+			var scale_y := 1.+age*1.65
+			item[0].scale.y = scale_y
+			item[0].position.y = (1.-scale_y)*(item[2].y-.98)+age*age*2.
 	for i in plumes.size():
 		plumes[i].set_shader_parameter("clock",run.elapsed+i*3.)
 	flash.light_energy = maxf(0,flash.light_energy-86*dt)
@@ -368,6 +419,7 @@ func update(run, cam: Camera3D, dt: float, aspect: float) -> void:
 			unit.pose(u.pos,u.face,u.stride,u.wind <= 0,u.flash*4.,u.wind)
 			unit.position.y = run.height(u.pos)
 	_pulse_wave(run)
+	_beacon(run)
 	for cache in run.caches.values():
 		if cache.pos.distance_squared_to(run.pos)>24.*24.:
 			continue

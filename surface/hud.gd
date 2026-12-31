@@ -101,8 +101,7 @@ func _map() -> void:
 	var width := 458. if not tall else minf(534.,w-34.)
 	var x := w-width-50. if not tall else (w-width)*.5
 	var y := (h-624.)*.5 if not tall else h-660.
-	draw_rect(Rect2(x,y,width,624),INK)
-	draw_rect(Rect2(x,y,width,2),CYAN)
+	_plate(Rect2(x,y,width,624),CYAN,"",true)
 	x += 24
 	width -= 48
 	var center := x+width*.5
@@ -128,6 +127,9 @@ func _map() -> void:
 	for i in range(1,4):
 		draw_line(chart.position+Vector2(0,i*155./4.),chart.position+Vector2(width,i*155./4.),Color(WHITE,.22))
 	var pin: Vector2 = chart.get_center()+trip.pin*chart.size/Vector2(360,-180)
+	draw_line(Vector2(chart.position.x,pin.y),Vector2(chart.end.x,pin.y),Color(CYAN,.68),1.)
+	draw_line(Vector2(pin.x,chart.position.y),Vector2(pin.x,chart.end.y),Color(CYAN,.68),1.)
+	_brackets(Rect2(pin-Vector2(16,16),Vector2(32,32)),WHITE)
 	draw_circle(pin,11,INK)
 	draw_circle(pin,9,WHITE,false,2,true)
 	draw_circle(pin,3,GOLD)
@@ -140,17 +142,18 @@ func _map() -> void:
 		draw_rect(box,Color("163e51") if active else Color("101e30"))
 		draw_rect(box,CYAN if active else Color("31465f"),false,1.25)
 		draw_rect(Rect2(cell+Vector2(6,7),Vector2(5,38)),Color(zone.color))
-		_text(zone.label,cell+Vector2(18,21),18,WHITE,false)
+		draw_texture_rect(SectorArt.texture(zone.id),Rect2(cell+Vector2(13,6),Vector2(40,40)),false)
+		_text(zone.label,cell+Vector2(56,21),17,WHITE,false)
 		var key: String = trip.Sortie.Atlas.stock_key(trip.body.id,zone.id)
 		var amount := "" if trip.practice else "  ×%d" % Game.sim.deposits.get(key,0)
-		_text(zone.name+amount,cell+Vector2(18,42),17,GOLD if active else DIM,false)
+		_text(zone.name+amount,cell+Vector2(56,42),16,GOLD if active else DIM,false)
 	var warning: bool = trip.body.protected and not trip.practice
 	var species: Dictionary = trip.Sortie.Fauna.SPECIES[trip.body.id]
 	var extras: Array = trip.Sortie.Atlas.EXTRAS[trip.body.id]
 	_text("Green marker   /   "+extras[0].name,Vector2(center,y+448),16,MINT)
 	var hint: String = "Protected   /   Samples raise Compact heat" if warning else species.hunter+"   ·   "+extras[1].name
 	_text(hint,Vector2(center,y+469),16,GOLD if warning else DIM)
-	_button("land","Launch jumper",Rect2(x,y+480,width,57),true)
+	_button("land","Land in "+selected.label,Rect2(x,y+480,width,57),true)
 	_button("reset","Default pad",Rect2(x,y+547,width*.57,51))
 	_button("exit","Back",Rect2(x+width*.57+9,y+547,width*.43-9,51))
 
@@ -316,6 +319,8 @@ func _walk() -> void:
 			if run.remaining(region.resource.id) == 0:
 				label += "  ·  empty"
 				col = DIM
+		if region.kind=="vent":
+			label = "Vent · "+label
 		var caption := "%s   %d m" % [label.to_upper(),ceili(dist)]
 		var margin := ThemeKit.CONSOLE.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x*.5+8.
 		var selected: bool = typeof(goal.get("tile"))==typeof(region.tile) and goal.tile==region.tile
@@ -368,6 +373,15 @@ func _walk() -> void:
 	for item in trip.hits:
 		_text(str(item[1]),_project(item[0]+run.base,2.52-item[2]),23,WHITE)
 	_location(run)
+	if run.beacons>0 or run.beacon_time>0.:
+		var at := Vector2(16,315) if tall else Vector2(16,241)
+		var active: bool = run.beacon_time>0.
+		_plate(Rect2(at,Vector2(158,49)),MINT,"" if active else "deploy")
+		var key := "" if tall or trip.touch else "B   "
+		var caption := "FIELD  %.1f s" % run.beacon_time if active else key+"BEACON ×%d" % run.beacons
+		_text(caption,at+Vector2(79,30),17,MINT)
+	if run.overdrive>0.:
+		_text("SPRINT  %.1f s" % run.overdrive,Vector2(104,h-(226 if tall else 132)),17,GOLD)
 	if run.pulses>0:
 		var anchor := Vector2(226,216) if tall else Vector2(16,183)
 		_plate(Rect2(anchor,Vector2(158,49)),CYAN,"pulse")
@@ -403,8 +417,12 @@ func _walk() -> void:
 	if not run.nearby.is_empty() and not run.nearby.done:
 		var box := Rect2(w*.5-142,h-452 if tall else (h-185 if mobile else h-167),284,70 if mobile else 54)
 		var prompt: String = "Scan "+run.nearby.kind.capitalize()
+		if run.nearby.kind=="ruin":
+			prompt = "Clear both guards" if run.nearby.guarded else "Salvage ruin"
 		if run.nearby.has("resource") and run.remaining(run.nearby.resource.id)>0:
 			prompt = ("Recover " if run.nearby.kind=="cache" else "Gather ")+run.nearby.resource.name
+		if run.nearby.kind=="vent":
+			prompt = "Tap vent + sprint"
 		_button("scan",("" if mobile else "E   /   ")+prompt,box,true)
 	var label := ""
 	var ink := CYAN
@@ -419,6 +437,8 @@ func _walk() -> void:
 	elif run.magazine[run.weapon]==0 and run.reserve[run.weapon]==0:
 		label = "Empty   /   Switch weapon or resupply"
 		ink = GOLD
+	elif trip.nav.detour:
+		label = "Jumper detour   /   Guidance resumes on arrival"
 	elif trip.nav.tracking!="":
 		var id: String = trip.nav.tracking
 		var strip := Rect2(w*.5-170,274. if tall else 96.,340,38)
@@ -448,7 +468,7 @@ func _walk() -> void:
 
 
 func _brackets(rect: Rect2, ink: Color) -> void:
-	var pulse := 2.+1.5*cos(trip.run.elapsed*4.)
+	var pulse := 2.+1.5*cos(trip.run.elapsed*4.) if trip.run else 2.
 	for x in [-1.,1.]:
 		for y in [-1.,1.]:
 			var p := rect.get_center()+Vector2(x,y)*(rect.size*.5+Vector2.ONE*pulse)
@@ -624,6 +644,11 @@ func _radar(p: Vector2, radius: float, expanded := false) -> void:
 			draw_circle(p+offset,2.5,ink,false,1.,true)
 		else:
 			_diamond(p+offset,5. if expanded else 3.2,ink)
+	if run.beacon_time>0.:
+		var offset: Vector2 = (run.beacon_at+run.base-run.pos).rotated(yaw)*scale_m
+		if offset.length()<radius:
+			draw_circle(p+offset,run.BEACON_RADIUS*scale_m,Color(MINT,.26))
+			draw_circle(p+offset,run.BEACON_RADIUS*scale_m,MINT,false,1.6,true)
 	if run.pulse_time>0.:
 		var epicenter: Vector2 = p+(run.pulse_at+run.base-run.pos).rotated(yaw)*scale_m
 		draw_circle(epicenter,run.pulse_progress()*run.PULSE_RANGE*scale_m,Color(CYAN,1.-run.pulse_progress()),false,2.,true)
@@ -642,6 +667,11 @@ func _radar(p: Vector2, radius: float, expanded := false) -> void:
 	if expanded:
 		zones["home_dot"] = Rect2(p+home.normalized()*clampf(home.length(),13.,radius-7)-Vector2.ONE*10,Vector2.ONE*20)
 	var target: Vector2 = trip.nav.delta(run,goal).rotated(yaw)*scale_m
+	if expanded:
+		for metres in [16,32,48]:
+			var rad: float = scale_m*metres
+			draw_circle(p,rad,Color(CYAN,.26),false,1.,true)
+			_text(str(metres),p+Vector2(-rad*.707,rad*.707+4),13,DIM)
 	var mark := p+target.limit_length(radius-6.)
 	draw_dashed_line(p,mark,Color(_tint(goal.kind),.84),1.6,5.)
 	draw_circle(mark,9.,_tint(goal.kind),false,1.6,true)
@@ -688,17 +718,24 @@ func _survey() -> void:
 	var radius := 130. if tall else 168.
 	_radar(center,radius,true)
 	var key := center+Vector2(0,radius+33)
-	_text("Resources",key-Vector2(115,0),16,MINT)
-	_text("Sites",key-Vector2(40,0),16,GOLD)
-	_text("Threats",key+Vector2(25,0),16,RED)
-	_text("Wildlife",key+Vector2(110,0),16,CYAN)
+	var task := "Survey complete   /   Pulse and beacon earned" if run.survey_paid else "Map 3 site types for a pulse and beacon"
+	if tall and not nav.planning:
+		_text(task,key,16,MINT)
+	else:
+		_text("Resources",key-Vector2(115,0),16,MINT)
+		_text("Sites",key-Vector2(40,0),16,GOLD)
+		_text("Threats",key+Vector2(25,0),16,RED)
+		_text("Wildlife",key+Vector2(110,0),16,CYAN)
 	var b := a+(Vector2(22,390) if tall else Vector2(418,79))
 	var width := 486. if tall else 406.
 	var pages := maxi(1,ceili(nav.signals.size()/float(nav.PAGE)))
 	if nav.planning:
 		_text("STOPS    %d / %d" % [nav.draft.size(),nav.MAX_STOPS],b+Vector2(0,24),19,MINT,false)
 	else:
-		_button("plan","Plan route",Rect2(b+Vector2(0,-10),Vector2(169,45)))
+		_button("plan","Plan route",Rect2(b+Vector2(0,-10),Vector2(155,45)))
+		var count := mini(run.SURVEY_GOAL,run.field_types.size())
+		_text("DONE" if run.survey_paid else "%d / 3" % count,b+Vector2((width+16)*.5,13),16,MINT)
+		_gauge(Rect2(b+Vector2((width+16)*.5-36,21),Vector2(74,6)),count/3.,MINT,3)
 	if pages>1:
 		_button("more","Next    %d / %d" % [nav.page+1,pages],Rect2(b+Vector2(width-139,-10),Vector2(139,45)))
 	for j in 6:
@@ -708,7 +745,10 @@ func _survey() -> void:
 		var item: Dictionary = nav.home(run) if j==0 else nav.signals[i]
 		var row := b+Vector2(0,44+j*53)
 		if j==0 and nav.planning:
-			_text("Pick stops in order. Jumper is last.",row+Vector2(5,30),18,CYAN,false)
+			if nav.draft.size()>=2:
+				_button("optimize","Shortest",Rect2(row+Vector2(width-139,0),Vector2(139,46)))
+			var label := "Add stops below" if nav.draft.is_empty() else "%d m incl. jumper" % ceili(nav.distance(run,nav.draft))
+			_text(label,row+Vector2(5,30),18,CYAN,false)
 			continue
 		var ink := _tint(item.kind)
 		var number: int = (nav.draft if nav.planning else nav.route).find(item)+1
@@ -720,7 +760,18 @@ func _survey() -> void:
 			_diamond(row+Vector2(23,23),7.,ink)
 		else:
 			draw_texture_rect(SectorArt.texture(item.material),Rect2(row+Vector2(7,5),Vector2(36,36)),false)
-		_text(item.name,row+Vector2(49,30),18 if item.name.length()>17 else 20,WHITE,false)
+		var show_type: bool = j>0 and (not run.survey_paid or item.kind=="vent")
+		_text(item.name,row+Vector2(49,21 if show_type else 30),16 if item.name.length()>17 else 19,WHITE,false)
+		if show_type:
+			var kind: String = "ruin" if item.kind=="guard" else item.kind
+			var tag: String = kind.to_upper()
+			if kind=="vent":
+				tag += "  + SPRINT"
+			elif item.kind=="guard":
+				tag += "  /  GUARDED"
+			if not run.field_types.has(kind) and not run.survey_paid:
+				tag += "   ·   NEW"
+			_text(tag,row+Vector2(49,39),14,ink,false)
 		var dir: Vector2 = nav.delta(run,item)
 		_text("%03d°" % posmod(roundi(rad_to_deg(dir.angle())+90),360),row+Vector2(width-124,30),17,DIM)
 		_text("%d m" % ceili(dir.length()),row+Vector2(width-48,30),19,ink)
@@ -736,7 +787,7 @@ func _survey() -> void:
 		_button("clear_pin","Clear route" if not nav.route.is_empty() else clear,left)
 		_button("resume_btn","Resume",right,true)
 	if not tall:
-		var hint := "Tap a stop again to remove it" if nav.planning else "Select a marker or row to face it"
+		var hint := "Distances include the return to base" if nav.planning else task
 		_text(hint,a+Vector2(210,507),17,DIM)
 
 
@@ -773,8 +824,7 @@ func _jumper() -> void:
 	var item: Dictionary = list[bay.selection]
 	var id: String = item.id
 	var stock: int = bay.available(run,id)
-	draw_rect(Rect2(x-14,y-8,552,638),Color("071121f5"))
-	draw_rect(Rect2(x-14,y-8,552,3),CYAN)
+	_plate(Rect2(x-14,y-8,552,638),CYAN,"",true)
 	_text("JUMPER",Vector2(x,y+33),29,WHITE,false,true)
 	_text(trip.body.name.to_upper()+"   /   "+("PRACTICE" if trip.practice else "CAMPAIGN"),Vector2(x+382,y+30),17,GOLD)
 	for i in 5:
@@ -795,19 +845,44 @@ func _jumper() -> void:
 				var key: String = list[i].id
 				zones["item_"+str(i)] = r
 				draw_rect(r,Color("174357") if i==bay.selection else Color("122036"))
-				_text(list[i].name,Vector2(x+11,r.position.y+26),19,WHITE,false)
+				draw_texture_rect(SectorArt.texture(key),Rect2(x+8,r.position.y+1,38,38),false)
+				if i==bay.selection:
+					draw_rect(Rect2(x,r.position.y,4,40),CYAN)
+				_text(list[i].name,Vector2(x+53,r.position.y+26),19,WHITE,false)
 				for j in 3:
 					var count := int([run.pack,bay.locker,bay.cargo][j].get(key,0))
 					_text(str(count),Vector2(x+307+j*86,r.position.y+26),19,MINT if count else DIM)
 			_button("store","Store 1",Rect2(x,y+420,164,52))
 			_button("withdraw","Take 1",Rect2(x+176,y+420,164,52))
 			_button("store_all","Store all",Rect2(x+352,y+420,172,52),true)
-			_text("Pack %d / %d    ·    Free cargo space %d" % [bay.pack_size(run),bay.capacity(),run.room-run.samples],Vector2(mid,y+500),18,CYAN)
+			var used: int = bay.pack_size(run)
+			_text("Pack  %d / %d" % [used,bay.capacity()],Vector2(x+4,y+501),17,CYAN,false)
+			_gauge(Rect2(x+129,y+490,175,10),float(used)/bay.capacity(),GOLD if used==bay.capacity() else CYAN,bay.capacity())
+			_text("%d free in hold" % (run.room-run.samples),Vector2(x+424,y+501),17,DIM)
 		1:
-			_text("SUIT    /    %.1f m/s" % bay.speed(),Vector2(mid,y+146),19,CYAN)
-			_button("scout","Scout    /    %.1f m/s" % bay.speed(0),Rect2(x,y+169,524,57),bay.plans.get("rig",0)==0)
-			_button("guard","Heavy    /    +25 shield    ·    %.1f m/s" % bay.speed(1),Rect2(x,y+238,524,57),bay.plans.get("rig",0)==1)
-			_text("Health %d    ·    Shield %d / %d" % [run.hp,run.shield,bay.shield_cap()],Vector2(mid,y+351),20,WHITE)
+			for i in 2:
+				var active: bool = bay.plans.get("rig",0)==i
+				var card := Rect2(x+268*i,y+125,256,155)
+				var origin := card.position
+				var ink := CYAN if active else DIM
+				_plate(card,ink,"scout" if i==0 else "guard")
+				if active:
+					draw_rect(card,Color(CYAN,.08))
+				_text("SCOUT" if i==0 else "HEAVY",origin+Vector2(17,34),19,WHITE,false,true)
+				_text("EQUIPPED" if active else "EQUIP",origin+Vector2(195,32),15,ink)
+				var cap: float = bay.shield_cap()-25*int(bay.plans.get("rig",0))+25*i
+				_text("%.1f m/s" % bay.speed(i),origin+Vector2(17,71),19,WHITE,false)
+				_gauge(Rect2(origin+Vector2(17,80),Vector2(222,7)),bay.speed(i)/5.6,ink,16)
+				_text("%d max shield" % cap,origin+Vector2(17,119),19,WHITE,false)
+				_gauge(Rect2(origin+Vector2(17,128),Vector2(222,7)),cap/105.,ink,16)
+			for i in 2:
+				var yy := y+319.+i*34
+				var value: float = run.hp if i==0 else run.shield
+				var cap: float = 100. if i==0 else bay.shield_cap()
+				var ink := MINT if i==0 else CYAN
+				_text("HEALTH" if i==0 else "SHIELD",Vector2(x+4,yy),17,ink,false)
+				_gauge(Rect2(x+97,yy-12,286,11),value/cap,ink,20)
+				_text("%d / %d" % [ceili(value),cap],Vector2(x+456,yy),18,WHITE)
 			_text("Medkits   %d carried   /   %d stored" % [run.meds,bay.kits],Vector2(mid,y+392),19,MINT)
 			_button("treat","Treat wounds, recharge and restock",Rect2(x,y+422,524,57),true)
 		2:
@@ -818,7 +893,16 @@ func _jumper() -> void:
 				var tag := "   /   Active" if run.weapon==i else ("   /   Rack" if bay.stowed[i] else "")
 				_button("carbine" if i==0 else "scatter",gun+tag,Rect2(x,yy,337,52),run.weapon==i)
 				_button("rack"+str(i),"Retrieve" if bay.stowed[i] else "Store",Rect2(x+349,yy,175,52))
-				_text("Clip %d   ·   Reserve %d/%d   ·   Locker %d" % [run.magazine[i],run.reserve[i],bay.reserve_cap(i),bay.ammo[i]],Vector2(mid,yy+85),18,WHITE)
+				var data := [run.magazine[i],run.reserve[i],bay.ammo[i]]
+				var limits := [run.CLIPS[i],bay.reserve_cap(i)]
+				for j in 3:
+					var xx := x+j*175.
+					var caption: String = ["Clip","Reserve","Locker"][j]+"  "+str(data[j])
+					if j<2:
+						caption += "/"+str(limits[j])
+						var fraction: float = float(data[j])/limits[j]
+						_gauge(Rect2(xx+4,yy+89,160,6),fraction,GOLD if fraction<=.25 else CYAN,12)
+					_text(caption,Vector2(xx+83,yy+81),16,DIM if bay.stowed[i] else WHITE)
 			_button("unload","Store 1 clip",Rect2(x,y+390,256,51))
 			_button("top_up","Take 1 clip",Rect2(x+268,y+390,256,51))
 			_button("supply","Resupply carried weapons",Rect2(x,y+453,524,52),true)
@@ -831,8 +915,9 @@ func _jumper() -> void:
 			var need := "Cost   1 from "+source if stock else "Gather a sample or select another material"
 			_text("Research complete" if bay.page==4 and bay.plans.has(run.site) else need,Vector2(mid,y+254),18,DIM)
 			if bay.page==3:
-				_button("rounds","Forge 60 carbine and 16 scatter rounds",Rect2(x,y+283,524,56))
-				_button("meds","Make 3 medkits",Rect2(x,y+352,524,56))
+				_button("rounds","60 carbine + 16 scatter",Rect2(x,y+283,307,56))
+				_button("meds","3 medkits",Rect2(x+318,y+283,206,56))
+				_button("beacon","Shield beacon   /   4 m radius   ·   12 s",Rect2(x,y+352,524,56))
 				_button("barrel","Barrel kit installed" if bay.plans.has("barrel") else "Forge barrel kit    /    +26% damage",Rect2(x,y+421,524,56),bay.plans.has("barrel"))
 			else:
 				var tech: Array = bay.TECH[run.site]

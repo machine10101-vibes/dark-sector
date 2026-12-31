@@ -47,6 +47,23 @@ body {
 	font-family: system-ui, sans-serif;
 }
 
+#android-link {
+	position:absolute;
+	z-index:3;
+	top:max(14px,env(safe-area-inset-top));
+	right:max(14px,env(safe-area-inset-right));
+	display:flex;
+	align-items:center;
+	gap:10px;
+	color:#a1edff;
+	background:#041628eb;
+	border:1px solid #53869a;
+	border-radius:2px 2px 12px;
+	padding:12px 18px;
+	font:600 15px system-ui,sans-serif;
+	text-decoration:none;
+}
+#android-link:hover,#android-link:focus-visible { background:#173c55; color:white }
 #status img, #status::after {
 	position: absolute;
 	inset: 0;
@@ -185,6 +202,7 @@ body {
 		</noscript>
 
 		<div id="status">
+			<a id="android-link" href="android.html"><svg aria-hidden="true" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 1v11m-5-5 5 5 5-5M1 12v5h16v-5"/></svg>Download APK</a>
 			<picture>
 				<source media="(max-aspect-ratio: 7/10)" srcset="berth-phone.webp">
 				<source media="(max-aspect-ratio: 5/4)" srcset="berth-square.webp">
@@ -200,7 +218,7 @@ body {
 		</div>
 
 		<script src="index.js"></script>
-		<script src="pack-loader.js?v=ee3abd1fcee99314"></script>
+		<script src="pack-loader.js?v=c8ee27b6523eed1a"></script>
 		<script>
 const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":false,"executable":"index","experimentalVK":true,"fileSizes":{"index.pck":101612872,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 // Use a fresh cache key for the pack rebuilt with the deployed 4.7.2 runtime.

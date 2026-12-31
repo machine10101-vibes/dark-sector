@@ -215,7 +215,7 @@ func operate(run, action: String) -> void:
 			note = "%d rounds issued." % total if total else "Reserves full or locker empty."
 		"advanced":
 			_advanced(run)
-		"rounds","meds","barrel","study":
+		"rounds","meds","barrel","study","beacon":
 			var plan: String = run.site if action=="study" else "barrel"
 			if action in ["barrel","study"] and plans.has(plan):
 				note = "Already installed."
@@ -223,6 +223,9 @@ func operate(run, action: String) -> void:
 			if not _pay(run,id):
 				return
 			match action:
+				"beacon":
+					run.beacons += 1
+					note = "Beacon ready. Deploy outside for 12 s of shield repair."
 				"rounds":
 					ammo[0] += 60
 					ammo[1] += 16

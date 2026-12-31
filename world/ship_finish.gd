@@ -9,11 +9,19 @@ const WINGS := {"ember_wing":Color("ff602e"),"prism_wing":Color("55f5ef"),
 var finishes := {}
 var flares := {}
 var drives := {}
+var decks := {}
+const Deck := preload("res://world/deck_detail.gd")
 
 
 # A single cached shell per engine layout, including the replacement jets on
 # boosted ships. The mouths share their centres with the flight exhaust.
 func engine_detail(ship: MeshInstance3D, hull: String, shapes: Array) -> void:
+	if hull in Deck.HULLS:
+		if not decks.has(hull):
+			decks[hull] = Deck.build(hull)
+		var deck := MeshInstance3D.new()
+		deck.mesh = decks[hull]
+		ship.add_child(deck)
 	var key := [hull,shapes.has("booster")]
 	var seats := Silhouette.exhaust_seats(hull,shapes)
 	if seats.is_empty():

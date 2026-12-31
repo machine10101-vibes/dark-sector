@@ -172,7 +172,9 @@ static func _brood(sim, actor: Dictionary, target: Dictionary, dt: float) -> voi
 		if float(ai.charge) >= 1.0:
 			ai.charge = 0.0
 			ai.special = 15.0
-			for i in 3:
+			# Count this tick's pending arrivals as well as live mites.
+			var seats := clampi(6-_mites(sim),0,3)
+			for i in seats:
 				var side := 1.0 if i % 2 == 0 else -1.0
 				var beam: Vector2 = Vector2.from_angle(float(actor.rot)).orthogonal() * side
 				var mite := spawn(sim, "mite", "Mite", actor.pos + beam * 36.0 + Vector2.from_angle(float(actor.rot)) * (float(i) - 1.0) * 22.0)
@@ -181,7 +183,8 @@ static func _brood(sim, actor: Dictionary, target: Dictionary, dt: float) -> voi
 				if bool(ai.get("hunt", false)):
 					mite.ai.hunt = true
 				sim.arrivals.append(mite)
-			sim.sfx("launch")
+			if seats>0:
+				sim.sfx("launch")
 	elif float(ai.special) <= 0.0 and dist < 1300.0 and _mites(sim) < 6:
 		ai.charge = 0.001
 		sim.salvo.warn("LAUNCH CELLS OPENING", CELL_TIME)
@@ -206,7 +209,7 @@ static func _brood(sim, actor: Dictionary, target: Dictionary, dt: float) -> voi
 
 static func _mites(sim) -> int:
 	var count := 0
-	for actor in sim.actors:
+	for actor in sim.actors+sim.arrivals:
 		if str(actor.class_id) == "mite" and bool(actor.alive):
 			count += 1
 	return count
