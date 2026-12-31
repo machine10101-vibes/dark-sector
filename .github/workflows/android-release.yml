@@ -2,7 +2,7 @@ name: Publish signed Android build
 on:
   push:
     branches: [main]
-    paths: ['web/android.json']
+    paths: ['web/android.json', '.github/workflows/android-release.yml']
   workflow_dispatch:
 permissions:
   contents: write
@@ -11,13 +11,19 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - name: Reassemble and verify the signed APK
         id: apk
         run: |
           python3 tools/android/verify.py web Dark-Sector.apk
-          signer=$("$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner" verify --print-certs Dark-Sector.apk)
-          grep -Fq 'Signer #1 certificate SHA-256 digest: 5d4640e358569c74c0a54e406c41f9c33d1a54f1106a23c480c6349eeebaf708' <<< "$signer"
+          set -euo pipefail
+          signer="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          if [[ ! -x "$signer" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0"
+          fi
+          "$signer" verify --verbose --print-certs-pem Dark-Sector.apk > signer.pem
+          openssl x509 -in signer.pem -outform DER -out signer.der
+          echo "5d4640e358569c74c0a54e406c41f9c33d1a54f1106a23c480c6349eeebaf708  signer.der" | sha256sum -c -
           echo "version=$(jq -r .version web/android.json)" >> "$GITHUB_OUTPUT"
       - name: Publish game download
         env:
