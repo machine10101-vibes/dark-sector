@@ -15,89 +15,181 @@ section{max-width:min(490px,100%);text-shadow:0 2px 6px #030913}
 h1{font:clamp(24px,4.1vw,48px)/1.18 Orbitron,sans-serif;margin:8px 0 0}
 p{color:#c1d6e6;margin:13px 0}
 .eyebrow,small{color:#80e4f5;letter-spacing:.16em;font:600 12px/1.7 monospace}
+nav button{font:inherit;text-decoration:none;cursor:pointer}
+[hidden]{display:none!important}
 nav{display:flex;flex-wrap:wrap;gap:12px;margin:26px 0 16px}
 a,button{color:#95e9ff;text-decoration:none}
-nav a{display:flex;gap:10px;align-items:center;justify-content:center;padding:13px 21px;border:1px solid #5283a1;background:#07192cde;border-radius:2px 2px 14px;min-height:52px;font-weight:650}
-#apk{color:#041526;text-shadow:none;background:#72e8fa;border-color:#bcf9ff}
-button{font:inherit;background:none;padding:5px 0;border:0;text-decoration:underline;text-underline-offset:4px;cursor:pointer}
+nav a,nav button{display:flex;gap:10px;align-items:center;justify-content:center;padding:13px 21px;border:1px solid #5283a1;background:#07192cde;border-radius:2px 2px 14px;min-height:52px;font-weight:650}
+#prepare,#save{color:#041526;text-shadow:none;background:#72e8fa;border-color:#bcf9ff}
+small{letter-spacing:.06em}
+summary{cursor:pointer;color:#95e9ff;font-weight:bold}
+details a{text-decoration:underline}
+#message{color:#caf8fc;overflow-wrap:anywhere}
+#bar{display:block;margin-bottom:10px}
+#prepare:disabled{background:#123040;color:#bceaff;border-color:#5283a1}
 button:disabled{color:#b0bfd1;cursor:wait}
 a:hover,button:hover{filter:brightness(1.18)}
 a:focus-visible,button:focus-visible{outline:3px solid #ffbc70;outline-offset:4px}
 aside{border-top:1px solid #405771;margin-top:26px;padding-top:7px;font-size:14px}
 progress{width:100%;accent-color:#72e8fa}
 output{display:block;color:#a4edfc}
-@media(max-aspect-ratio:1/1){main{align-items:flex-end;padding:32vh 6% max(28px,env(safe-area-inset-bottom));background:linear-gradient(0deg,#020812 16%,#020812ee 54%,transparent 91%),url(berth-phone.webp) center top/100% auto no-repeat}h1{font-size:8.2vw}nav{flex-direction:column}nav a{width:100%}}
+@media(max-aspect-ratio:1/1){main{align-items:flex-end;padding:clamp(100px,24vh,250px) 6% max(28px,env(safe-area-inset-bottom));background:linear-gradient(0deg,#020812 16%,#020812ee 54%,transparent 91%),url(berth-phone.webp) center top/100% auto no-repeat}h1{font-size:8.2vw}nav{flex-direction:column}nav a,nav button{width:100%}}
 </style>
 </head>
 <body>
 <main><section>
 <div class="eyebrow">ASHEN REACH &nbsp; / &nbsp; ANDROID</div>
 <h1>DARK SECTOR</h1>
-<p>Take command of a mothership in World 1, explore three planets on foot or fly the five-wave Gauntlet.</p>
+<p>Download directly from Dark Sector. Sign in with your existing game account.</p>
 <small id="build">ARM64 &nbsp; · &nbsp; Android 7+</small>
 <nav>
-<a id="apk" href="https://github.com/machine10101-vibes/dark-sector/releases/download/android-v1.0.1/Dark-Sector.apk"><svg aria-hidden="true" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 1v12m-5-5 5 5 5-5M2 13v5h16v-5"/></svg>Download APK</a>
+<button id="prepare" type="button" hidden>Download APK</button>
+<a id="save" hidden>Save APK</a>
+<button id="picker" type="button" hidden>Choose save location</button>
 <a href="./">Play in browser</a>
 </nav>
+<progress hidden id="bar" aria-label="APK transfer"></progress>
+<output id="message" aria-live="polite"></output>
 <aside>
-<p>Open the downloaded APK and confirm installation. Use your existing Dark Sector account to access your ships.</p>
-<p>Future versions download automatically when you open the game. Tap <strong>Install update</strong> on the title screen and confirm with Android.</p>
-<button id="backup" type="button">Use the backup download</button>
-<progress hidden id="bar"></progress><output id="message" aria-live="polite"></output>
+<p>Keep this page open while the download is checked. Tap <strong>Save APK</strong>, then open the file in Downloads and confirm installation.</p>
+<p>Already installed? Open Dark Sector for automatic updates. Tap <strong>Install update</strong> on the title screen when prompted.</p>
+<details id="help">
+<summary>Having trouble saving?</summary>
+<p>If the browser stalls, check Downloads for a completed file. If it’s missing, open this page in your full browser and try again. You can also use the alternate link below.</p>
+<a id="apk" href="https://github.com/machine10101-vibes/dark-sector/releases/download/android-v1.0.1/Dark-Sector.apk">Alternate download from GitHub</a>
+</details>
+<noscript>Open “Having trouble saving?” for the direct APK link.</noscript>
 </aside>
 </section></main>
 <script>
+'use strict';
 const get = id => document.getElementById(id);
-const backup = get('backup'), bar = get('bar'), message = get('message');
+const prepare = get('prepare'), save = get('save'), picker = get('picker');
+const bar = get('bar'), message = get('message');
+const mime = 'application/vnd.android.package-archive';
+let pending, verified;
+
+async function request(path, read) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 60000);
+  try {
+    const response = await fetch(path, {cache:'no-store', signal:controller.signal});
+    if (!response.ok) throw new Error('Unavailable');
+    return await read(response);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function channel() {
-  const response = await fetch('android.json', {cache:'no-store'});
-  if (!response.ok) throw new Error('Release unavailable');
-  const info = await response.json();
+  const info = await request('android.json', r => r.json());
   if (info.package !== 'online.darksector.ashenreach' || !/^[a-f0-9]{64}$/.test(info.sha256) ||
       !/^\d+\.\d+\.\d+$/.test(info.version) || !Number.isInteger(info.parts) || info.parts < 1 ||
       info.parts > 256 || !Number.isInteger(info.size) || info.size < 1 || info.size > 536870912) throw new Error('Bad metadata');
+  get('build').textContent = 'v' + info.version + '  ·  ' + (info.size / 1e6).toFixed(2) + ' MB  ·  ARM64  ·  Android 7+';
+  get('apk').href = 'https://github.com/machine10101-vibes/dark-sector/releases/download/android-v'+info.version+'/Dark-Sector.apk';
   return info;
 }
-channel().then(info => {
-  get('build').textContent = 'v' + info.version + '  ·  ' + (info.size / 1e6).toFixed(1) + ' MB  ·  ARM64  ·  Android 7+';
-  get('apk').href = 'https://github.com/machine10101-vibes/dark-sector/releases/download/android-v'+info.version+'/Dark-Sector.apk';
-}).catch(() => {});
-backup.onclick = async () => {
-  backup.disabled = true;
-  message.textContent = 'Connecting…';
+
+async function nextPart(job) {
+  const path = 'android/'+job.info.sha256+'/'+job.index+'.bin';
+  for (let attempt=0; attempt<3; attempt++) {
+    try {
+      const part = new Uint8Array(await request(path,r => r.arrayBuffer()));
+      if (!part.length || job.offset + part.length > job.bytes.length) throw new Error('Invalid part');
+      job.bytes.set(part,job.offset);
+      job.offset += part.length;
+      job.index++;
+      return;
+    } catch (error) {
+      if (attempt === 2) throw error;
+      message.textContent = 'Retrying part '+(job.index+1)+'…';
+      await new Promise(resolve => setTimeout(resolve,1000*(attempt+1)));
+    }
+  }
+}
+
+async function preparePackage() {
+  if (prepare.disabled || verified) return;
+  prepare.disabled = true;
+  prepare.textContent = 'Preparing APK…';
+  message.textContent = 'Checking release…';
   try {
     const info = await channel();
-    const bytes = new Uint8Array(info.size);
-    let offset = 0;
+    if (!pending || pending.info.sha256 !== info.sha256) {
+      pending = {info, bytes:new Uint8Array(info.size), offset:0, index:0};
+    }
     bar.hidden = false;
     bar.max = info.size;
-    bar.value = 0;
-    for (let i=0; i<info.parts; i++) {
-      const r = await fetch('android/'+info.sha256+'/'+i+'.bin');
-      if (!r.ok) throw new Error('Download interrupted');
-      const part = new Uint8Array(await r.arrayBuffer());
-      bytes.set(part,offset);
-      offset += part.length;
-      bar.value = offset;
-      message.textContent = 'Downloading  ' + Math.floor(100*offset/info.size) + '%';
+    while (pending.index < info.parts) {
+      bar.value = pending.offset;
+      message.textContent = 'Downloading part '+(pending.index+1)+' of '+info.parts+'  ·  '+Math.floor(100*pending.offset/info.size)+'%';
+      await nextPart(pending);
     }
-    message.textContent = 'Verifying APK…';
-    const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
-    if (offset !== info.size || Array.from(hash,b=>b.toString(16).padStart(2,'0')).join('') !== info.sha256) throw new Error('Hash mismatch');
-    const save = document.createElement('a');
-    save.href = URL.createObjectURL(new Blob([bytes],{type:'application/vnd.android.package-archive'}));
-    save.download = 'Dark-Sector.apk';
-    save.textContent = 'Save verified APK';
-    message.textContent = 'Package verified. ';
-    message.append(save);
-    save.click();
-  } catch (e) {
-    message.textContent = 'Download failed. Check your connection and try again.';
+    bar.removeAttribute('value');
+    message.textContent = 'Checking the APK before saving…';
+    const digest = await crypto.subtle.digest('SHA-256', pending.bytes);
+    const hash = Array.from(new Uint8Array(digest),b => b.toString(16).padStart(2,'0')).join('');
+    if (pending.offset !== info.size || hash !== info.sha256) {
+      pending = null;
+      prepare.textContent = 'Retry download';
+      message.textContent = 'File verification failed. Discarded the incomplete copy. Please retry.';
+      return;
+    }
+    // A real second tap keeps the save inside a fresh user gesture on mobile.
+    const file = new Blob([pending.bytes],{type:mime});
+    save.href = URL.createObjectURL(file);
+    save.download = 'Dark-Sector-'+info.version+'.apk';
+    verified = file;
+    pending = null;
+    prepare.hidden = true;
+    save.hidden = false;
+    picker.hidden = typeof window.showSaveFilePicker !== 'function';
+    message.textContent = 'Verified. Tap Save APK to finish.';
+    save.focus();
+  } catch (error) {
+    const resume = pending && pending.index > 0;
+    prepare.textContent = resume ? 'Resume download' : 'Retry download';
+    message.textContent = resume ? 'Transfer interrupted. Resume here to keep the parts already received.' : 'Could not prepare the APK. Retry or use the alternate link below.';
+    if (!resume) get('help').open = true;
   } finally {
-    backup.disabled = false;
     bar.hidden = true;
+    prepare.disabled = false;
   }
-};
+}
+
+save.addEventListener('click', () => {
+  message.textContent = 'Check Downloads for '+save.download+'. Keep this tab open to retry saving without another transfer.';
+});
+
+picker.addEventListener('click', async () => {
+  if (!verified || picker.disabled) return;
+  picker.disabled = true;
+  let writer;
+  try {
+    const handle = await window.showSaveFilePicker({suggestedName:save.download});
+    message.textContent = 'Saving the verified APK…';
+    writer = await handle.createWritable();
+    await writer.write(verified);
+    await writer.close();
+    writer = null;
+    message.textContent = 'Saved '+handle.name+'. Open it to install Dark Sector.';
+  } catch (error) {
+    if (writer) await writer.abort().catch(() => {});
+    message.textContent = error.name === 'AbortError' ? 'Save canceled. The APK is still ready.' : 'Could not write to that location. Try Save APK.';
+  } finally {
+    picker.disabled = false;
+  }
+});
+
+if (window.crypto && crypto.subtle && window.URL && URL.createObjectURL && window.AbortController) {
+  prepare.hidden = false;
+  prepare.addEventListener('click',preparePackage);
+} else {
+  get('help').open = true;
+  message.textContent = 'Use the direct APK link below in this browser.';
+}
+channel().catch(() => {});
 </script>
 </body>
 </html>
