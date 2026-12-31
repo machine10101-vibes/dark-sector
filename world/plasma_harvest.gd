@@ -1458,6 +1458,10 @@ static func _berth(sim, recipe_id: String) -> String:
 		lost.vel = Vector2.ZERO
 		lost.target = ""
 		lost.did_job = false
+		lost.sortie = false
+		lost.rearm = 0.
+		lost.erase("mission")
+		lost.beam = ""
 		sim.say("%s is rebuilt and back on the rack." % lost.name)
 		sim.sfx("install")
 		return ""

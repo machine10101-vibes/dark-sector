@@ -11,12 +11,14 @@ var flares := {}
 var drives := {}
 var decks := {}
 var equipment := preload("res://world/yard_equipment.gd").new()
+var wing_detail := preload("res://world/wing_detail.gd").new()
 const Deck := preload("res://world/deck_detail.gd")
 
 
 # A single cached shell per engine layout, including the replacement jets on
 # boosted ships. The mouths share their centres with the flight exhaust.
 func engine_detail(ship: MeshInstance3D, hull: String, shapes: Array) -> void:
+	wing_detail.fit(ship,hull)
 	if hull in Deck.HULLS:
 		if not decks.has(hull):
 			decks[hull] = Deck.build(hull)

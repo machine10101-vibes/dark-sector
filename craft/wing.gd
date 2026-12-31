@@ -7,8 +7,8 @@ const ROLES := ["fighter", "picket", "maul", "mender"]
 const REARM := 5.0
 const LEASH := 950.0
 const POST := 620.0
-const FORMATIONS := ["Vee", "Vanguard", "Orbit"]
-const PRIORITIES := ["Nearest", "Heavy first", "Finish off"]
+const FORMATIONS := ["Vee", "Vanguard", "Orbit", "Trail", "Broadside"]
+const PRIORITIES := ["Nearest", "Heavy first", "Finish off", "Keel guard", "Strip screens"]
 const RETREATS := [25, 50, 0]
 const HEAL_RATE := .09
 
@@ -69,17 +69,20 @@ static func command(sim, order: String, target_id := "") -> String:
 			sim.wing.target = ""
 			sim.wing.post = sim.player.pos
 			_say(sim, "Wing: hold this ground.")
-		"recall":
+		"recall", "wing_home":
 			sim.wing.order = "recall"
 			sim.wing.target = ""
 			var back := 0
 			for item in sim.craft:
+				if order == "wing_home" and not is_combat(item.def_id):
+					continue
 				if str(item.state) not in ["docked", "lost", "returning"]:
 					item.state = "returning"
 					back += 1
 				item.sortie = false
 				item.erase("mission")
-			_say(sim, "All boats home. %d turning for the rack." % back if back > 0 else "Nothing is out.")
+			var group := "Escorts" if order == "wing_home" else "All craft"
+			_say(sim, "%s recalled. %d turning home." % [group,back])
 		_:
 			return "missing"
 	sim.sfx("order")
@@ -121,6 +124,9 @@ static func rack(sim, item: Dictionary, dt: float) -> void:
 	if float(item.get("rearm", 0.0)) <= 0.0:
 		return
 	item.rearm = maxf(0.0, float(item.rearm) - dt)
+	# A pilot may raise the retreat threshold while a boat is already refitting.
+	if item.get("sortie",false) and sim.wing.retreat > 0:
+		item.rearm = maxf(item.rearm,_repair_delay(sim,item))
 	if float(item.rearm) <= 0.0 and bool(item.get("sortie", false)) and str(sim.wing.order) != "recall" and bool(sim.player.alive):
 		launch(sim, item)
 		sim.sfx("launch")
@@ -130,11 +136,14 @@ static func dock(sim, item: Dictionary) -> void:
 	var quick := float(Fit.stats(sim.defs, sim.player).get("rearm", 0.0))
 	item.rearm = REARM * clampf(1.0 - quick, 0.25, 1.0)
 	# Leave a margin above the withdrawal threshold, even with a Ready Rack.
-	var fraction := float(item.hp)/maxf(1.,float(item.max_hp))
 	if sim.wing.retreat>0:
-		var repairs: float = (sim.wing.retreat*.01+.2-fraction)/HEAL_RATE
-		item.rearm = maxf(item.rearm,repairs)
+		item.rearm = maxf(item.rearm,_repair_delay(sim,item))
 	item.beam = ""
+
+
+static func _repair_delay(sim, item: Dictionary) -> float:
+	var fraction := float(item.hp)/maxf(1.,float(item.max_hp))
+	return (sim.wing.retreat*.01+.2-fraction)/HEAL_RATE
 
 
 static func step(sim, item: Dictionary, dt: float) -> void:
@@ -189,6 +198,8 @@ static func _near(sim, item: Dictionary, center: Vector2, reach: float):
 			continue
 		var rank := 0.
 		match sim.wing.priority:
+			"Keel guard": rank = sim.player.pos.distance_squared_to(actor.pos)
+			"Strip screens": rank = -float(actor.get("screen",0.))
 			"Heavy first": rank = -float(actor.max_hp)
 			"Finish off": rank = float(actor.hp)+float(actor.get("screen",0.))
 		var gap: float = item.pos.distance_squared_to(actor.pos)
@@ -295,10 +306,7 @@ static func _maul(sim, item: Dictionary, dt: float) -> void:
 static func _mender(sim, item: Dictionary, dt: float) -> void:
 	_station(sim, item, dt)
 	var ship: Dictionary = sim.player
-	if bool(ship.alive) and float(ship.hp) < float(ship.max_hp) and float(ship.hurt_cd) <= 0.0 and item.pos.distance_to(ship.pos) < 190.0:
-		ship.hp = minf(float(ship.max_hp), float(ship.hp) + 1.8 * dt)
-		item.beam = "keel"
-		return
+	var can_mend: bool = ship.alive and ship.hp < ship.max_hp and ship.hurt_cd <= 0. and item.pos.distance_to(ship.pos) < 190.
 	var patient := {}
 	var lowest := 1.
 	for other in sim.craft:
@@ -308,6 +316,11 @@ static func _mender(sim, item: Dictionary, dt: float) -> void:
 		if fraction<lowest and item.pos.distance_squared_to(other.pos)<260.*260.:
 			patient = other
 			lowest = fraction
+	# Stabilize a critical escort first, unless the keel is in worse shape.
+	if can_mend and (lowest > .35 or ship.hp/maxf(1.,ship.max_hp) <= lowest):
+		ship.hp = minf(float(ship.max_hp),float(ship.hp) + 1.8 * dt)
+		item.beam = "keel"
+		return
 	if not patient.is_empty():
 		patient.hp = minf(patient.max_hp,patient.hp+3.*dt)
 		item.beam = patient.uid
@@ -334,6 +347,10 @@ static func _index(sim, item: Dictionary) -> int:
 static func offset_for(formation: String, index: int, count: int, keel: float, angle: float, support: bool) -> Vector2:
 	var side := -1. if index%2==0 else 1.
 	var row := floorf(index*.5)
+	if formation=="Trail":
+		return Vector2(-keel-52.-index*42.,side*13.)
+	if formation=="Broadside":
+		return Vector2(-24. if support else 0.,side*(keel+50.+row*47.))
 	if formation=="Orbit":
 		var radius := keel+(48. if support else 94.)
 		return Vector2.from_angle(angle+TAU*index/maxi(1,count))*radius

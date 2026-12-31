@@ -5,6 +5,10 @@ const MINING_TRIPS := 3
 const LAYERS = ["orbit", "atmosphere", "surface", "crust", "biosign", "ruins", "legal"]
 
 
+static func hold_blocked(sim, def_id: String) -> bool:
+	return def_id in ["prospector","harvest_drone"] and Fit.cargo_used(sim.player) >= Fit.stats(sim.defs,sim.player).cargo_cap
+
+
 static func launch(sim, def_id: String, uid := "") -> String:
 	var craft = _first_docked(sim, def_id, uid)
 	if craft == null and uid != "":
@@ -16,6 +20,8 @@ static func launch(sim, def_id: String, uid := "") -> String:
 		if str(any.state) == "lost":
 			return "%s lost. Check the shipyard for a rebuild plan." % any.name
 		return "%s is already out." % any.name
+	if hold_blocked(sim,def_id):
+		return "Hold full. Make room for ore before launch."
 	match def_id:
 		"survey_probe":
 			var planet = _next_scan_target(sim)
@@ -102,6 +108,8 @@ static func send(sim, def_id: String, target_id: String) -> String:
 		if str(any.state) == "lost":
 			return "%s is a write-off." % any.name
 		return "%s is already out." % any.name
+	if hold_blocked(sim,def_id):
+		return "Hold full. Make room for ore before launch."
 	if def_id == "harvest_drone":
 		var seam = sim.planet(target_id)
 		if seam == null:
@@ -250,6 +258,10 @@ static func _continue_mission(sim, craft: Dictionary, mission: Dictionary, targe
 
 static func recall(sim, uid: String) -> void:
 	for craft in sim.craft:
+		if craft.uid == uid and craft.state == "docked" and craft.get("sortie",false):
+			craft.sortie = false
+			sim.say("%s will stay docked after repairs." % craft.name)
+			return
 		if str(craft.uid) == uid and str(craft.state) != "docked" and str(craft.state) != "lost":
 			craft.erase("mission")
 			if craft.state=="returning":
