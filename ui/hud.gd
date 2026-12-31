@@ -171,9 +171,12 @@ func _fit() -> void:
 	for b in [return_view,camera_angle]:
 		b.add_theme_font_size_override("font_size",roundi(14*scale))
 	var right := screen.x - 16.0
+	var header_scale := scale
+	if Game.combat and screen.y > screen.x and Game.sim != null and not Game.sim.gauntlet.is_empty():
+		header_scale = clampf((screen.x - 254. * battle.unit - 24.) / 209., .5, scale)
 	for button in [hold_button, full_button, combat_button]:
-		button.add_theme_font_size_override("font_size", roundi(14 * scale))
-		button.size = Vector2(84 if button == hold_button else 125, 40) * scale
+		button.add_theme_font_size_override("font_size", roundi(14 * header_scale))
+		button.size = Vector2(84 if button == hold_button else 125, 40) * header_scale
 		right -= button.size.x
 		button.position = Vector2(right, 12)
 		right -= 8
@@ -250,6 +253,7 @@ func _place_strip() -> void:
 			battle.director.command_bounds = Rect2(bounds.position * unit, bounds.size * unit).grow(4.)
 		return
 	if Game.combat:
+		strip.left = 12.
 		var keys: Rect2 = battle.slots.get("lock", Rect2())
 		var roof := (112.0 if not battle.tall else 176.0) * battle.unit
 		var low: float = (battle.radar.y - 66.0) * battle.unit

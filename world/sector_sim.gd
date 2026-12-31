@@ -1055,6 +1055,8 @@ func damage_unit(unit: Dictionary, amount: float, attacker: String, style: Strin
 		if float(unit.hp) <= 0.0:
 			unit.hp = 0.0
 			unit.state = "lost"
+			if gauntlet.get("state")=="fight" and unit.team=="captain":
+				gauntlet.loss = true
 			_note_blast(unit, 0.55, style)
 			say("%s lost. Write it off the board." % unit.name)
 			sfx("destroyed", unit.pos)
@@ -1093,6 +1095,8 @@ func damage_unit(unit: Dictionary, amount: float, attacker: String, style: Strin
 				salvo._notify("DISCHARGE   +10", .75)
 			_note_blast(unit, .59, "discharge")
 			sfx("intercept")
+	if gauntlet.get("state")=="fight" and is_same(unit,player) and amount>0.:
+		gauntlet.damaged = true
 	unit.hp = float(unit.hp) - amount
 	unit.hurt_cd = 0.4
 	if unit.hp > 0 and unit.hp <= unit.max_hp * 0.7 and unit.hp + amount > unit.max_hp * 0.7:
@@ -1894,15 +1898,13 @@ func _kill(unit: Dictionary, attacker: String, style: String = "pulse") -> void:
 	unit.thrusting = false
 	var drone := str(unit.class_id) == "mite"
 	_note_blast(unit, 0.7 if drone else 1.0, style)
+	if not gauntlet.is_empty() and unit.team=="red_keel":
+		Gauntlet.record_kill(self)
 	if drone:
 		sfx("destroyed", unit.pos)
 		if attacker == str(player.agent_id):
 			player.scrip = int(player.get("scrip", 0)) + 1
-		if not gauntlet.is_empty():
-			gauntlet.kills = int(gauntlet.kills) + 1
 		return
-	if not gauntlet.is_empty() and str(unit.team) == "red_keel":
-		gauntlet.kills = int(gauntlet.kills) + 1
 	var wreck = {
 		"id": "wreck_%d" % wrecks.size(),
 		"agent_id": unit.agent_id,

@@ -152,6 +152,19 @@ Stereo cues follow the camera's right axis. Distance attenuation follows the pil
 
 Choose **Quick duel** to fly Beak against Violet Fang without touching the campaign log. Choose **Gauntlet** to take the keel shown on the title through five Red Keel waves with a full wing: two fighters, a picket, a maul and a mender. It ends with a score and leaves the campaign log alone too. In the campaign, **Combat** (`C`) switches from instruments to combat view; **Helm** (`C`) restores inspection, cargo, craft and camera controls. The combat camera starts about 39° above the flight plane in landscape and rises to 47° in portrait. It pulls back during a pass and eases closer as the range closes. Your heading and aim are independent. Keep moving even when you fire.
 
+### Gauntlet controls
+
+The wave card tracks the next enemy group, its bonus objective and your kill chain. Use the on-screen controls or the following keys.
+
+- **N** starts the next wave early. Wait for the countdown if you want the full break.
+- **J** repairs up to another 20% of maximum hull. **K** loads one extra EMP charge. Choose one service between waves before starting the next fight.
+- **B** interrupts nearby Red Keel ships for two seconds. EMP reaches 550 m, starts with one charge and spends nothing if the pulse misses. **Q** and **E** still strafe.
+- Keep kills within five seconds of each other to refresh boost on every third kill. A new wave starts a fresh chain.
+
+Each completed objective earns one EMP charge. Clear the first wave in 30 seconds, chain three kills in the second, avoid hull damage in the third, keep the wing alive in the fourth and clear the last wave in 75 seconds. The report shows each wave's combat time and the best chain for the run. Rematching resets all bonuses.
+
+### Flight and weapons
+
 Standard flight tops out at 166 m/s. Engage the cruise drive in clear space for longer crossings. Thrusters build up to the fitted turn rate, and heavier hulls take longer to start and stop turning. Release steering just before the desired heading, brake with retro to cut lateral drift, or boost to break away. The short arc under a hull shows remaining armor. The blue tick marks your bow.
 
 Choose a weapon on the lower right or press its number. Aim anywhere in space with the mouse or drag a finger; release to fire. Right-click or Esc cancels a special weapon. After launch the battery returns to Pivot.

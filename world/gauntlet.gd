@@ -13,6 +13,10 @@ const WAVES := [
 	{"name": "Mother Rust", "hint": "The brood barge. Kill it, not the drones.", "hulls": [["brood", "Mother Rust"], ["mite", "Mite"], ["mite", "Mite"], ["skiff", "Goad"]]},
 ]
 const ANSWER_WAIT := 24.0
+const TASKS := ["Clear in 30 s","Chain 3 kills","No hull damage","Keep all craft","Clear in 75 s"]
+const CHAIN_WINDOW := 5.
+const EMP_RADIUS := 550.
+const EMP_TIME := 2.0
 
 
 static func begin(sim) -> void:
@@ -23,7 +27,9 @@ static func begin(sim) -> void:
 	for row in WING:
 		for i in int(row[1]):
 			sim.craft.append(sim._make_craft(str(row[0]), i + 1))
-	sim.gauntlet = {"wave": 0, "state": "lull", "clock": 3.0, "kills": 0, "time": 0.0, "best": 0}
+	sim.gauntlet = {"wave": 0, "state": "lull", "clock": 3.0, "kills": 0, "time": 0.0, "best": 0,
+		"chain":0, "chain_left":0., "wave_best":0, "pulse":1, "choice":"", "started":0.,
+		"damaged":false, "loss":false, "marks":[], "times":[]}
 	sim.lines = []
 	sim.say("Five waves. The deck crew mends and rearms you between them.")
 	Wing.command(sim, "scramble")
@@ -51,13 +57,28 @@ static func step(sim, dt: float) -> void:
 		if float(run.clock) <= 0.0:
 			_send(sim, run)
 		return
+	run.chain_left = maxf(0.,run.chain_left-dt)
+	if run.chain_left<=0.:
+		run.chain = 0
 	if left(sim) > 0:
+		if sim.focus.get("kind")=="actor":
+			_relock(sim)
 		return
+	# The wave boundary is a ceasefire, including rounds still in flight.
+	sim.salvo.seekers.clear()
+	sim.salvo.active.clear()
+	sim.projectiles.clear()
+	run.chain = 0
+	run.chain_left = 0.
+	run.choice = ""
+	var elapsed: float = run.time-run.started
+	run.times.append(elapsed)
+	var earned: bool = [elapsed<=30.,run.wave_best>=3,not run.damaged,not run.loss,elapsed<=75.][run.wave-1]
+	run.marks.append(earned)
+	if earned:
+		run.pulse += 1
 	if int(run.wave) >= WAVES.size():
 		run.state = "won"
-		sim.salvo.seekers.clear()
-		sim.salvo.active.clear()
-		sim.projectiles.clear()
 		sim.say("The dark is quiet. Every wave is broken.")
 		return
 	run.state = "lull"
@@ -69,6 +90,10 @@ static func _send(sim, run: Dictionary) -> void:
 	var wave: Dictionary = WAVES[int(run.wave)]
 	run.wave = int(run.wave) + 1
 	run.state = "fight"
+	run.started = run.time
+	run.damaged = false
+	run.loss = false
+	run.wave_best = 0
 	var hulls: Array = wave.hulls
 	var bearing: float = float(sim.player.rot) + (0.5 if int(run.wave) % 2 == 0 else -0.35)
 	for i in hulls.size():
@@ -87,24 +112,100 @@ static func _send(sim, run: Dictionary) -> void:
 	sim.lock_actor(str(sim.actors[0].id))
 
 
+static func _relock(sim) -> void:
+	var best := INF
+	var target := ""
+	for actor in sim.actors:
+		if not actor.alive or actor.team!="red_keel":
+			continue
+		if actor.id==sim.focus.get("id"):
+			return
+		var distance: float = actor.pos.distance_squared_to(sim.player.pos)
+		if distance<best:
+			target = actor.id
+			best = distance
+	if target!="":
+		sim.lock_actor(target)
+
+
+static func record_kill(sim) -> void:
+	var run: Dictionary = sim.gauntlet
+	if run.is_empty() or run.state!="fight":
+		return
+	run.kills += 1
+	run.chain += 1
+	run.chain_left = CHAIN_WINDOW
+	run.best = maxi(run.best,run.chain)
+	run.wave_best = maxi(run.wave_best,run.chain)
+	# Reward sustained pressure without stacking a permanent damage bonus.
+	if run.chain%3==0:
+		sim.salvo.remaining.boost = 0.
+		sim.salvo.warn("CHAIN ×%d   /   BOOST READY" % run.chain,1.4)
+
+
+static func order(sim, action: String) -> bool:
+	var run: Dictionary = sim.gauntlet
+	if run.is_empty() or over(sim):
+		return false
+	if action=="pulse" and run.state=="fight" and run.pulse>0:
+		var count := 0
+		for actor in sim.actors:
+			if not actor.alive or actor.team!="red_keel" or actor.pos.distance_to(sim.player.pos)>EMP_RADIUS:
+				continue
+			actor.ion = maxf(EMP_TIME,actor.get("ion",0.))
+			actor.ai.charge = 0.
+			count += 1
+		if count==0:
+			sim.salvo.warn("EMP   /   NO TARGET WITHIN 550 M",1.25)
+			return false
+		run.pulse -= 1
+		sim.salvo.warn("EMP   /   %d DISABLED FOR 2 S" % count,1.45)
+		sim.sfx("aegis")
+		return true
+	if run.state!="lull" or run.clock<=0.:
+		return false
+	if action=="next":
+		run.clock = 0.
+		return true
+	if run.wave==0 or run.choice!="":
+		return false
+	match action:
+		"patch":
+			if sim.player.hp>=sim.player.max_hp:
+				return false
+			sim.player.hp = minf(sim.player.max_hp,sim.player.hp+sim.player.max_hp*.2)
+		"reserve":
+			run.pulse += 1
+		_:
+			return false
+	run.choice = action
+	sim.sfx("install")
+	return true
+
+
 static func _refit(sim) -> void:
 	var ship: Dictionary = sim.player
-	ship.hp = minf(float(ship.max_hp), float(ship.hp) + float(ship.max_hp) * 0.35)
 	ship.erase("breach")
 	ship.sheared = []
 	sim._sync_hull(ship)
+	ship.hp = minf(float(ship.max_hp), float(ship.hp) + float(ship.max_hp) * 0.35)
+	ship.screen = ship.max_screen
+	ship.fire_cd = 0.
+	ship.shear_cd = 0.
 	for kind in sim.salvo.remaining:
 		sim.salvo.remaining[kind] = 0.0
 	var rebuilt := ""
 	for item in sim.craft:
 		if str(item.state) == "lost" and rebuilt == "":
 			item.state = "docked"
+			item.ammo = 2
 			item.hp = item.max_hp
 			item.battery = item.max_battery
 			item.rearm = 0.5
 			item.sortie = true
 			rebuilt = str(item.name)
 		elif str(item.state) != "lost":
+			item.hp = minf(item.max_hp, item.hp+item.max_hp*.5)
 			item.battery = item.max_battery
 			item.ammo = 2
 	sim.salvo.warn("WAVE CLEARED  /  DECK CREW ABOARD", 2.2)
