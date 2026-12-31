@@ -235,8 +235,12 @@ func answer_hail(choice: String) -> bool:
 			return false
 
 
-func reseat() -> bool:
-	var sheared: Array = player.get("sheared", [])
+func reseat(only := "") -> bool:
+	var sheared: Array = player.get("sheared", []).duplicate()
+	if only != "":
+		if not in_city() or not player.alive or not only in player.modules or not only in sheared:
+			return false
+		sheared = [only]
 	if sheared.is_empty():
 		say("Nothing on the keel is sheared.")
 		return false
@@ -248,7 +252,7 @@ func reseat() -> bool:
 	var names: Array = []
 	for module_id in sheared:
 		names.append(str(defs.modules.get(module_id, {}).get("name", module_id)))
-	player.sheared = []
+		player.sheared.erase(module_id)
 	_sync_hull(player)
 	say("Reseated %s for %d scrip. The parts are live again." % [", ".join(names), cost])
 	sfx("install")

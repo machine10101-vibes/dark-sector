@@ -510,7 +510,8 @@ func _homestead(sim) -> void:
 
 
 func _ship(key: String, hull: String, unit: Dictionary, shapes: Array, wreck := false) -> void:
-	if not fleet.has(key) or fleet[key].hull != hull or fleet[key].shapes != shapes or fleet[key].paint != unit.get("paint", ""):
+	var equipment := Fit.live_modules(unit) if not wreck and hull in finish.equipment.SOCKETS else []
+	if not fleet.has(key) or fleet[key].equipment != equipment or fleet[key].hull != hull or fleet[key].shapes != shapes or fleet[key].paint != unit.get("paint", ""):
 		if fleet.has(key):
 			fleet[key].obj.hide()
 			fleet[key].obj.queue_free()
@@ -538,6 +539,7 @@ func _ship(key: String, hull: String, unit: Dictionary, shapes: Array, wreck := 
 			battery.build(hull, trim)
 		if not wreck:
 			finish.engine_detail(ship,hull,shapes)
+			finish.equipment.mount(ship,hull,equipment)
 		var jets := Node3D.new()
 		ship.add_child(jets)
 		var glows: Array = []
@@ -567,7 +569,7 @@ func _ship(key: String, hull: String, unit: Dictionary, shapes: Array, wreck := 
 		var sparks := _spark_points(ship)
 		var halo := _boss_halo(ship)
 		fleet[key] = {
-			"paint": unit.get("paint", ""), "battery": battery, "obj": ship, "hull": hull, "shapes": shapes, "jets": jets, "flash": flash,
+			"equipment": equipment, "paint": unit.get("paint", ""), "battery": battery, "obj": ship, "hull": hull, "shapes": shapes, "jets": jets, "flash": flash,
 			"wear": wear, "lights": lights, "sparks": sparks, "halo": halo, "glows": glows,
 			"flash_mat": flash_mat, "screen": null, "breaches": [],
 		}

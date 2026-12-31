@@ -102,6 +102,21 @@ static func free_slots(defs: Dictionary, ship: Dictionary) -> Array:
 	return slots
 
 
+# Shearing disables a part but does not release its reactor allocation.
+static func restored_stats(defs: Dictionary, ship: Dictionary) -> Dictionary:
+	var repaired := ship.duplicate()
+	repaired.sheared = []
+	return stats(defs,repaired)
+
+
+static func can_fit(defs: Dictionary, ship: Dictionary, id: String) -> bool:
+	if id in ship.modules or not defs.modules[id].slot in free_slots(defs,ship):
+		return false
+	var model := ship.duplicate()
+	model.modules = ship.modules + [id]
+	return restored_stats(defs,model).power_spare >= -.01
+
+
 static func try_install(defs: Dictionary, ship: Dictionary, module_id: String) -> Dictionary:
 	if module_id == "" or not ship.yard.has(module_id):
 		return {"ok": false, "reason": "The yard has no such part."}
@@ -113,11 +128,11 @@ static func try_install(defs: Dictionary, ship: Dictionary, module_id: String) -
 	var slot := str(mod.get("slot", "Utility"))
 	if free_slots(defs, ship).find(slot) < 0:
 		return {"ok": false, "reason": "No free %s hardpoint on this keel." % slot}
-	var before := stats(defs, ship)
+	var before := restored_stats(defs, ship)
 	var hypothetical := ship.duplicate(true)
 	hypothetical.modules = ship.modules.duplicate()
 	hypothetical.modules.append(module_id)
-	var after := stats(defs, hypothetical)
+	var after := restored_stats(defs, hypothetical)
 	if after.power_spare < -0.01:
 		return {
 			"ok": false,
