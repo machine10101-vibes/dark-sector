@@ -158,7 +158,7 @@ func refresh() -> void:
 			var after := Fit.stats(sim.defs, preview)
 			if reason == "" and not mod.slot in Fit.free_slots(sim.defs, ship):
 				reason = mod.slot + " slot occupied"
-			if reason == "" and after.power_spare < 0:
+			if reason == "" and Fit.restored_stats(sim.defs,preview).power_spare < -.01:
 				reason = "Insufficient power"
 			var effects: Dictionary = mod.effects
 			var parts := PackedStringArray()

@@ -10,6 +10,7 @@ var finishes := {}
 var flares := {}
 var drives := {}
 var decks := {}
+var equipment := preload("res://world/yard_equipment.gd").new()
 const Deck := preload("res://world/deck_detail.gd")
 
 

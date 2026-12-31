@@ -336,6 +336,43 @@ static func start_forge(sim, recipe_id: String) -> String:
 	return start_works(sim, "forge", recipe_id, float(recipe.get("seconds", 5.0)), recipe.cost)
 
 
+# Quote the same raw shortfall as Find ore. Reject a stale order in full if
+# stock, price, location or the available hold changed before confirmation.
+static func supply_quote(sim, recipe: Dictionary) -> Dictionary:
+	if recipe.is_empty() or not sim.in_city() or not sim.player.alive or sim.works.active:
+		return {}
+	if not unlocked(sim,recipe) or recipe.module in sim.player.modules:
+		return {}
+	if not Fit.can_fit(sim.defs,sim.player,recipe.module):
+		return {}
+	var need: Dictionary = plan(sim,recipe).need
+	if need.is_empty():
+		return {}
+	var total := 0
+	var units := 0
+	for id in need:
+		var price := price_of(sim,id) * 3
+		if price <= 0:
+			return {}
+		total += price * int(need[id])
+		units += int(need[id])
+	var space := int(Fit.stats(sim.defs,sim.player).cargo_cap) - Fit.cargo_used(sim.player)
+	return {"id":recipe.id, "need":need, "total":total, "fits":units <= space}
+
+
+static func buy_supplies(sim, order: Dictionary) -> bool:
+	if order.is_empty() or order != supply_quote(sim,_recipe(sim,order.id)):
+		return false
+	if not order.fits or sim.player.scrip < order.total:
+		return false
+	sim.player.scrip -= order.total
+	for id in order.need:
+		sim._add_cargo(id,order.need[id])
+	sim.say("Bought missing materials for %d scrip." % order.total)
+	sim.sfx("dock")
+	return true
+
+
 static func city_buy(sim, mat_id: String) -> String:
 	if not _ready(sim) or not bool(sim.player.get("alive", false)):
 		return "dead"
@@ -1351,11 +1388,11 @@ static func _module_gate(sim, recipe: Dictionary) -> String:
 	if Fit.free_slots(sim.defs, sim.player).find(slot) < 0:
 		sim.say("No free %s hardpoint." % slot)
 		return "slot"
-	var before := Fit.stats(sim.defs, sim.player)
+	var before := Fit.restored_stats(sim.defs, sim.player)
 	var hypo: Dictionary = sim.player.duplicate(true)
 	hypo.modules = sim.player.modules.duplicate()
 	hypo.modules.append(module_id)
-	var after := Fit.stats(sim.defs, hypo)
+	var after := Fit.restored_stats(sim.defs, hypo)
 	if float(after.power_spare) < -0.01:
 		sim.say("Reactor spare is %.0f. %s wants more than the bus can feed." % [before.power_spare, mod.name])
 		return "power"
@@ -1370,7 +1407,7 @@ static func _apply_module(sim, recipe: Dictionary) -> void:
 	sim.player.modules.append(module_id)
 	var after := Fit.stats(sim.defs, sim.player)
 	var gain := int(after.hp_max) - hp_before
-	sim.player.max_hp = int(after.hp_max)
+	sim._sync_hull(sim.player)
 	sim.player.hp = minf(float(sim.player.hp) + float(gain), float(sim.player.max_hp))
 	var spent := _cost_line(sim, recipe.get("cost", {}))
 	var keel := ""

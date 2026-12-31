@@ -38,14 +38,26 @@ var paint := ""
 var original := false
 var drag := false
 var last_state := []
+var last_tick := -1
 var starter := []
 var last_hp := 0.
 var fingers := {}
+var remembered := {}
+var displaced := ""
+var order := {}
+var pinned := {}
+var pin_name := ""
+var next_ready: Button
+var pin: Button
+var buy: Button
+var repair: Button
+var inspect: Button
 
 
 func open(foundry, stage) -> void:
 	yard = foundry
 	theme = ThemeKit.build()
+	oversampling_with_scale = OVERSAMPLING_WITH_SCALE_ENABLED
 	texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	add_child(world)
 	world.build(stage)
@@ -54,6 +66,9 @@ func open(foundry, stage) -> void:
 		headers[group] = _button(group, _expand.bind(group))
 	var ship: Dictionary = Game.sim.player
 	starter = ship.yard.duplicate()
+	for id in Game.defs.ships[ship.class_id].yard:
+		if id in ship.modules and not id in starter:
+			starter.append(id)
 	for id in starter:
 		_add(id)
 	for recipe in Game.defs.harvest.recipes:
@@ -62,6 +77,11 @@ func open(foundry, stage) -> void:
 	for color in [""] + LIVERY.keys():
 		groups[PAINT].append(color)
 		choices[color] = _button("Factory" if color == "" else color, _preview_color.bind(color))
+	next_ready = _button("",_next_ready)
+	pin = _button("",_pin)
+	buy = _button("",_buy)
+	repair = _button("",_repair)
+	inspect = _button("",_inspect)
 	confirm = _button("", _apply)
 	restore = _button("Restore", _restore)
 	exit = _button("Exit", yard.close_requested.emit)
@@ -136,8 +156,8 @@ func _layout() -> void:
 		var active: bool = category == group
 		var b: Button = headers[group]
 		b.text = ("−    " if active else "+    ") + group
-		_place(b, left+Vector2(0,line), WIDTH, 41, active, true)
-		line += 44
+		_place(b, left+Vector2(0,line), WIDTH, 39, active, true)
+		line += 42
 		for id in groups[group]:
 			var choice: Button = choices[id]
 			choice.visible = active
@@ -146,20 +166,14 @@ func _layout() -> void:
 				if group != PAINT:
 					var item: Dictionary = Game.defs.modules[id]
 					choice.text = item.name
-					if id in Game.sim.player.modules:
-						choice.text += "    /    Fitted"
-					elif id in starter:
-						choice.text += "    /    Included"
-					elif not PlasmaHarvest.unlocked(Game.sim, recipes[id]):
-						choice.text += "    /    Locked"
 				var tint: Color = LIVERY.get(id, WHITE)
-				_place(choice, left+Vector2(10,line), WIDTH-10., 35, false, true, GOLD if selected else tint)
+				_place(choice, left+Vector2(10,line), WIDTH-10., 32, false, true, GOLD if selected else tint)
 				if selected:
 					var box := choice.get_theme_stylebox("normal") as StyleBoxFlat
 					box.bg_color = Color("423425f2")
 					box.border_color = GOLD
 					box.border_width_left = 4
-				line += 37
+				line += 34
 		if active:
 			line += 3
 	_place(restore, left+Vector2(0,624), 91, 46)
@@ -171,14 +185,152 @@ func _layout() -> void:
 	_place(reset_camera,Vector2(size.x*.5-62, 69),124,36)
 	reset_camera.visible = not is_equal_approx(world.zoom, 1.) or not is_equal_approx(world.yaw, .78) or not is_equal_approx(world.elevation, .54)
 	world.frame()
+	_controls()
 	queue_redraw()
+
+
+func _available(id: String) -> bool:
+	var sim = Game.sim
+	if not Fit.can_fit(sim.defs,sim.player,id):
+		return false
+	if id in starter:
+		return id in sim.player.yard
+	return PlasmaHarvest.unlocked(sim,recipes[id]) and PlasmaHarvest.plan(sim,recipes[id]).need.is_empty()
+
+
+func _next_ready() -> void:
+	if Game.sim.works.active:
+		return
+	var ids := starter + recipes.keys()
+	for i in ids.size():
+		var id: String = ids[(ids.find(current)+1+i)%ids.size()]
+		if _available(id):
+			_choose(id)
+			return
+
+
+func _pin() -> void:
+	if pinned.is_empty():
+		pinned = compare
+		pin_name = Game.defs.modules[current].name
+	else:
+		pinned = {}
+		pin_name = ""
+	last_state.clear()
+	refresh()
+
+
+func _buy() -> void:
+	if not is_visible_in_tree() or Game.paused or buy.disabled:
+		return
+	if PlasmaHarvest.buy_supplies(Game.sim,order):
+		yard.last_result = ""
+	yard.refresh()
+	last_state.clear()
+	refresh()
+
+
+func _repair() -> void:
+	if not is_visible_in_tree() or Game.paused or repair.disabled:
+		return
+	Game.sim.reseat(current)
+	yard.refresh()
+	refresh()
+
+
+func _inspect() -> void:
+	if not world.focus.is_empty():
+		_reset()
+	elif world.vessel.has_node(current):
+		world.focus = current
+		world.zoom = 1.
+		world.elevation = .51
+		world.yaw = .57
+		world.frame()
+		reset_camera.show()
+		queue_redraw()
+		inspect.text = "Full hull"
+
+
+func _badge(b: Button, text: String, ink: Color) -> void:
+	var badge := b.get_node_or_null("Status") as Label
+	if badge == null:
+		badge = Label.new()
+		badge.name = "Status"
+		badge.mouse_filter = MOUSE_FILTER_IGNORE
+		badge.add_theme_font_override("font",ThemeKit.CONSOLE)
+		badge.add_theme_font_size_override("font_size",14)
+		badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		b.add_child(badge)
+	badge.text = text
+	badge.add_theme_color_override("font_color",ink)
+	badge.position = Vector2(b.size.x-101,0)
+	badge.size = Vector2(89,b.size.y)
+
+
+func _status(id: String) -> Array:
+	var ship: Dictionary = Game.sim.player
+	if id in ship.sheared:
+		return ["OFFLINE",GOLD]
+	if id in ship.modules:
+		return ["FITTED",ICE]
+	if id in recipes and not PlasmaHarvest.unlocked(Game.sim,recipes[id]):
+		return ["LOCKED",MUTED]
+	if not Fit.can_fit(Game.defs,ship,id):
+		return ["NO FIT",GOLD]
+	if id in starter:
+		return ["INCLUDED",MINT]
+	return ["READY",MINT] if _available(id) else ["MATERIALS",MUTED]
+
+
+func _controls() -> void:
+	var sim = Game.sim
+	var ship: Dictionary = sim.player
+	var fitting := not original and category != PAINT
+	var center := size.x*.5
+	var y := left.y-58. if tall else size.y-126.
+	var available := 0
+	for group in GROUPS:
+		if group == PAINT:
+			continue
+		var ready := 0
+		for id in groups[group]:
+			if _available(id):
+				ready += 1
+			if group == category:
+				var status := _status(id)
+				_badge(choices[id],status[0],status[1])
+		available += ready
+		_badge(headers[group],"%d READY" % ready if ready else "—",Color("17120b") if category == group else (MINT if ready else MUTED))
+	_place(next_ready,Vector2(center-204,17),150,42,false,false,MINT)
+	_place(pin,Vector2(center-48,17),118,42,not pinned.is_empty())
+	_place(inspect,Vector2(center+76,17),128,42,false,false,ICE)
+	next_ready.text = "Next ready (%d)" % available
+	next_ready.disabled = available == 0 or sim.works.active
+	pin.text = "Unpin" if not pinned.is_empty() else "Pin stats"
+	pin.disabled = pinned.is_empty() and not fitting
+	inspect.disabled = not fitting or not world.vessel.has_node(current)
+	inspect.text = "Inspect" if world.focus.is_empty() else "Full hull"
+	order = PlasmaHarvest.supply_quote(sim,recipes[current]) if fitting and current in recipes else {}
+	buy.visible = not order.is_empty()
+	if buy.visible:
+		_place(buy,Vector2(center-150,y),300,42,false,false,MINT)
+		buy.text = "Buy missing  ·  %d scrip" % order.total if order.fits else "Not enough cargo space"
+		buy.disabled = not order.fits or ship.scrip < order.total
+	repair.visible = fitting and current in ship.sheared
+	if repair.visible:
+		_place(repair,Vector2(center-150,y),300,42,false,false,MINT)
+		repair.text = "Repair part  ·  4 scrip" if sim.in_city() else "Dock to repair"
+		repair.disabled = ship.scrip < 4 or not sim.in_city()
+	restore.text = "Resume" if original else "Restore"
 
 
 func _expand(group: String) -> void:
 	if group == PAINT:
-		_preview_color(Game.sim.player.get("paint",""))
+		_preview_color(remembered.get(PAINT,Game.sim.player.get("paint","")))
 	else:
-		_choose(groups[group][0])
+		_choose(remembered.get(group,groups[group][0]))
 
 
 func _choose(id: String) -> void:
@@ -189,33 +341,41 @@ func _choose(id: String) -> void:
 
 
 func select_module(id: String) -> void:
+	if not world.focus.is_empty():
+		_reset()
 	current = id
 	for group in groups:
 		if id in groups[group]:
 			category = group
+			remembered[group] = id
 			break
 	paint = Game.sim.player.get("paint","")
 	original = false
 	last_state.clear()
 	refresh()
-	_layout()
 
 
 func _preview_color(color: String) -> void:
+	if not world.focus.is_empty():
+		_reset()
 	category = PAINT
+	remembered[PAINT] = color
 	paint = color
 	original = false
 	last_state.clear()
 	refresh()
-	_layout()
 
 
 func _restore() -> void:
+	if original:
+		_expand(category)
+		return
+	if not world.focus.is_empty():
+		_reset()
 	original = true
 	paint = Game.sim.player.get("paint","")
 	last_state.clear()
 	refresh()
-	_layout()
 
 
 func _apply() -> void:
@@ -243,30 +403,46 @@ func refresh() -> void:
 	var job: Dictionary = sim.works
 	last_hp = ship.hp
 	var state := [ship.modules.duplicate(), ship.sheared.duplicate(),ship.get("paint",""),
-		ship.cargo.duplicate(), ship.scrip, yard.action.text, yard.action.disabled, yard.last_result,
-		roundi(ship.hp),sim.in_city(),int(job.get("progress",0.)*10)]
+		ship.cargo.duplicate(), ship.scrip, sim.market.duplicate(), sim.quest_flags.duplicate(),
+		yard.reason if job.active else yard.action.text, yard.action.disabled, yard.last_result,
+		roundi(ship.hp),sim.in_city(),job.active,job.get("id","")]
+	# A ticking countdown only changes the two time labels. Avoid rebuilding
+	# every button style and every candidate fit ten times per second.
+	var tick := int(job.get("progress",0.)*10.)
 	if state == last_state:
+		if job.active and tick != last_tick:
+			last_tick = tick
+			if not original and category != PAINT and current not in starter:
+				confirm.text = yard.action.text.replace("    /    "," · ")
+			queue_redraw()
 		return
-	var updated: bool = not last_state.is_empty() and last_state[0] != state[0]
+	last_tick = tick
+	var changed := last_state.is_empty()
+	var updated: bool = not changed and last_state[0] != state[0]
 	last_state = state
 	if updated:
-		_layout()
+		pinned = {}
+		pin_name = ""
 	var model := ship.duplicate()
 	model.modules = ship.modules.duplicate()
 	quote = Fit.stats(sim.defs,ship)
 	var item: Dictionary = sim.defs.modules[current]
 	var fitting := not original and category != PAINT
+	displaced = ""
 	if fitting and not current in model.modules:
 		# Show an alternative in place of an occupied mount without offering a swap.
 		if not item.slot in Fit.free_slots(sim.defs,ship):
 			for mounted in model.modules:
 				if sim.defs.modules[mounted].slot == item.slot:
+					displaced = mounted
 					model.modules.erase(mounted)
 					break
 		model.modules.append(current)
 	compare = Fit.stats(sim.defs,model)
 	shapes = Silhouette.shapes_of(sim.defs, Fit.live_modules(model))
-	world.preview(ship.class_id, shapes, paint, fitting and category == "Engines")
+	world.preview(ship.class_id, shapes, paint, fitting and category == "Engines", Fit.live_modules(model))
+	if not world.focus.is_empty() and not world.vessel.has_node(world.focus):
+		_reset()
 	confirm.disabled = true
 	if original:
 		confirm.text = "Current loadout"
@@ -282,16 +458,23 @@ func refresh() -> void:
 	else:
 		confirm.disabled = yard.action.disabled
 		confirm.text = "Find ore" if not yard.bill.need.is_empty() and not confirm.disabled else yard.action.text.replace("    /    "," · ")
+	if changed or updated:
+		_layout()
+	else:
+		_controls()
 	confirm.add_theme_font_size_override("font_size", 16 if confirm.text.length() > 22 else 19)
 	queue_redraw()
 
 
 func _reset() -> void:
+	world.focus = ""
+	inspect.text = "Inspect"
 	world.zoom = 1.
 	world.yaw = .78
 	world.elevation = .54
 	world.frame()
 	reset_camera.hide()
+	queue_redraw()
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -320,14 +503,18 @@ func _gui_input(event: InputEvent) -> void:
 
 func _zoom(factor: float) -> void:
 	world.zoom = clampf(world.zoom*factor,.65,1.34)
-	reset_camera.show()
+	if not reset_camera.visible:
+		reset_camera.show()
+		queue_redraw()
 	world.frame()
 
 
 func _orbit(motion: Vector2) -> void:
 	world.yaw -= motion.x*.008
 	world.elevation = clampf(world.elevation+motion.y*.005,.13,1.36)
-	reset_camera.show()
+	if not reset_camera.visible:
+		reset_camera.show()
+		queue_redraw()
 	world.frame()
 
 
@@ -358,78 +545,135 @@ func _draw() -> void:
 		_line(p-Vector2(11,9),WIDTH+22,GOLD)
 	_text(left+Vector2(0,28),"SHIPYARD",22,WHITE,185,0,true)
 	_text(left+Vector2(178,27),"DOCKED" if sim.in_city() else "PREVIEW",16,GOLD,132,end)
-	_line(left+Vector2(0,543),WIDTH)
-	var label := "Installed configuration" if original else str(item.name)
+	var job: Dictionary = sim.works
+	var paid: bool = job.active and job.kind == "module" and job.id == current
+	var label := "Current loadout" if original else str(item.name)
 	if category == PAINT:
 		label = ("Factory" if paint.is_empty() else paint) + "  /  Livery"
-	_text(left+Vector2(0,568),label,21,GOLD,205)
-	_text(left+Vector2(199,567),"COSMETIC" if category == PAINT else ("FITTED" if original or current in ship.modules else "PERMANENT"),15,MUTED,111,end)
+	_line(left+Vector2(0,512),WIDTH)
+	_text(left+Vector2(0,537),label,22,GOLD,202)
+	var tag := "PREVIEW"
+	if not fitted:
+		tag = "RESERVED" if paid else _status(current)[0]
+	_text(left+Vector2(202,536),tag,15,ICE,108,end)
+	var guide := ""
 	if fitted:
-		_text(left+Vector2(0,599),"Select a finish to preview" if original and category == PAINT else ("No cost" if category == PAINT else "Select a part to preview"),18,WHITE,WIDTH)
+		guide = "Resume to return to your preview" if original else "Cosmetic finish  /  Free"
+	elif current in ship.sheared:
+		guide = "Offline  /  Repair to restore its effects"
+	elif current in ship.modules:
+		guide = "Installed  /  Systems online"
+	elif not displaced.is_empty():
+		guide = "Preview only  /  Replaces " + sim.defs.modules[displaced].name
+	elif not item.slot in ship.slots:
+		guide = "Requires a %s slot on another hull" % item.slot
 	elif current in starter:
-		_text(left+Vector2(0,599),"Included with this hull",18,WHITE,WIDTH)
+		guide = "Included with this hull"
 	elif not yard.last_result.is_empty():
-		_text(left+Vector2(0,599),yard.last_result,17,GOLD,WIDTH)
+		guide = yard.last_result
+	if guide != "":
+		_text(left+Vector2(0,580),guide,18,WHITE,WIDTH)
 	else:
-		var n: int = yard.bill.cost.size()
-		var i := 0
-		for id in yard.bill.cost:
-			var p := left + Vector2(i*WIDTH/n,576)
-			var have := int(ship.cargo.get(id,0))
-			var need := int(yard.bill.cost[id])
-			draw_texture_rect(SectorArt.texture(id),Rect2(p+Vector2(0,4),Vector2(28,28)),false)
-			_text(p+Vector2(30,15),sim.resource_name(id),15,WHITE,WIDTH/n-31)
-			_text(p+Vector2(30,33),"%d / %d" % [have,need],16,MINT if have>=need else GOLD,WIDTH/n-31)
-			i += 1
-	if sim.works.active:
-		_line(left+Vector2(0,616),WIDTH*clampf(sim.works.progress/sim.works.seconds,0.,1.),MINT)
+		_materials(ship,paid)
 	_text(right+Vector2(1,28),str(ship.class_id).to_upper(),23,GOLD,172,0,true)
 	_text(right+Vector2(174,27),"%d SCRIP" % ship.scrip,18,WHITE,136,end)
-	_text(right+Vector2(0,56),sim.defs.ships[ship.class_id].class_name,19,MUTED,WIDTH)
-	_line(right+Vector2(0,70),WIDTH)
+	var baseline := quote if pinned.is_empty() else pinned
+	_text(right+Vector2(0,56),"VS  "+(pin_name if not pinned.is_empty() else "CURRENT HULL"),16,ICE,188)
+	_text(right+Vector2(188,56),"VALUE       DELTA",15,MUTED,122,end)
+	_line(right+Vector2(0,68),WIDTH)
 	var rows := [
-		["Power reserve",quote.power_spare,compare.power_spare],
-		["Hull integrity",quote.hp_max,compare.hp_max],
-		["Gun damage",quote.gun.damage,compare.gun.damage],
-		["Screen",quote.screen,compare.screen],
-		["Thrust",quote.thrust,compare.thrust],
-		["Cargo capacity",quote.cargo_cap,compare.cargo_cap],
-		["Sensor range",quote.sensor,compare.sensor],
-		["Yaw  °/s",quote.yaw_deg,compare.yaw_deg],
+		["Power reserve",baseline.power_spare,compare.power_spare],
+		["Hull integrity",baseline.hp_max,compare.hp_max],
+		["Gun damage",baseline.gun.damage,compare.gun.damage],
+		["Screen",baseline.screen,compare.screen],
+		["Thrust",baseline.thrust,compare.thrust],
+		["Cargo capacity",baseline.cargo_cap,compare.cargo_cap],
+		["Sensor range",baseline.sensor,compare.sensor],
+		["Yaw  °/s",baseline.yaw_deg,compare.yaw_deg],
 	]
-	if current == "ready_rack" and not fitted:
-		rows[6] = ["Rearm bonus", quote.rearm, compare.rearm]
+	if (current == "ready_rack" and not fitted) or baseline.rearm != compare.rearm:
+		rows.append(["Rearm bonus",baseline.rearm,compare.rearm])
 	for i in rows.size():
 		var row: Array = rows[i]
-		var at := right+Vector2(0,94+i*27)
-		var changed := not is_equal_approx(row[1],row[2])
-		if changed:
-			draw_rect(Rect2(at-Vector2(0,19),Vector2(WIDTH,25)),Color("2445528c"))
-		_text(at+Vector2(6,0),row[0],18,WHITE if changed else MUTED,158)
-		var val := String.num(row[1],1)
-		if changed:
-			val += "   →   " + String.num(row[2],1)
-		_text(at-Vector2(6,0),val,18,(MINT if row[2]>row[1] else GOLD) if changed else WHITE,WIDTH,end)
-	_line(right+Vector2(0,301),WIDTH)
-	var occupied: int = ship.slots.size()-Fit.free_slots(sim.defs,ship).size()
-	_text(right+Vector2(0,329),"FITTED PARTS",17,ICE,220)
-	_text(right+Vector2(206,329),"%d / %d" % [occupied,ship.slots.size()],17,WHITE,104,end)
-	for i in ship.slots.size():
-		var p := right+Vector2(11+31*i,351)
-		draw_circle(p,8,ICE if i < occupied else LINE,false,2.,true)
-		if i < occupied:
-			draw_circle(p,4,ICE)
-	for i in ship.modules.size():
-		var id: String = ship.modules[i]
-		_text(right+Vector2(0,388+i*21),sim.defs.modules[id].name + ("  /  Damaged" if id in ship.sheared else ""),17,GOLD if id in ship.sheared else WHITE,WIDTH)
-	if ship.modules.is_empty():
-		_text(right+Vector2(0,390),"No modules installed",18,MUTED,WIDTH)
-	var top := 414.+maxi(0,ship.modules.size()-2)*21
-	var frame := Rect2(right+Vector2(0,top),Vector2(WIDTH,577-top))
+		var at := right+Vector2(0,90+i*(26 if rows.size()==8 else 23))
+		var diff := snappedf(row[2]-row[1],.1)
+		var ink := MINT if diff>0 else GOLD
+		if diff != 0:
+			draw_rect(Rect2(at-Vector2(0,17),Vector2(WIDTH,22)),Color(ink,.1))
+			draw_rect(Rect2(at-Vector2(0,17),Vector2(3,22)),ink)
+		_text(at+Vector2(9,0),row[0],17,WHITE if diff != 0 else MUTED,151)
+		_text(at+Vector2(152,0),String.num(row[2],1),18,WHITE,73,end)
+		_text(at+Vector2(229,0),"%+.1f" % diff if diff else "—",17,ink if diff else LINE,74,end)
+	_mounts(ship,item,fitted)
+	var frame := Rect2(right+Vector2(0,454),Vector2(WIDTH,119))
 	Silhouette.drafting_grid(self,frame,24)
 	Silhouette.preview(self,ship.class_id,shapes,1.,Vector2.ZERO,frame.grow(-9),"" if fitted else item.shape)
-	_text(right+Vector2(0,605),"CARGO HOLD",17,MUTED,175)
-	_text(right+Vector2(180,605),"%d / %d" % [Fit.cargo_used(ship),quote.cargo_cap],18,WHITE,130,end)
-	_text(Vector2(mid-200,39),"DRAG TO ORBIT",16,WHITE,400,center)
-	if not tall:
-		_text(Vector2(mid-204,size.y-79),label.to_upper(),18,WHITE,408,center,true)
+	var used := Fit.cargo_used(ship)
+	_text(right+Vector2(0,599),"CARGO HOLD",16,MUTED,175)
+	_text(right+Vector2(180,599),"%d / %d" % [used,quote.cargo_cap],18,WHITE,130,end)
+	_meter(right+Vector2(0,607),WIDTH,used,quote.cargo_cap,ICE)
+	if not reset_camera.visible:
+		_text(Vector2(mid-200,84),"DRAG TO ORBIT   /   PINCH OR SCROLL TO ZOOM",15,WHITE,400,center)
+	var top := left.y-66 if tall else size.y-134
+	if job.active:
+		var p := Vector2(mid-199,top)
+		var name: String = sim.defs.modules[job.id].name if job.kind == "module" else str(job.id).capitalize()
+		draw_rect(Rect2(p,Vector2(398,57)),Color("05101af2"))
+		_text(p+Vector2(12,26),"BAY   /   "+name.to_upper(),17,ICE,255)
+		_text(p+Vector2(261,26),"HOLD FULL" if job.waiting else "%.1f s left" % maxf(0,job.seconds-job.progress),17,WHITE,123,end)
+		_meter(p+Vector2(12,39),374,job.progress,job.seconds,MINT)
+	elif not buy.visible and not repair.visible:
+		draw_rect(Rect2(mid-179,top+13,358,39),Color("05101ada"))
+		_text(Vector2(mid-174,top+39),label.to_upper(),18,WHITE,348,center,true)
+
+
+func _meter(p: Vector2, w: float, value: float, maximum: float, tint: Color) -> void:
+	draw_rect(Rect2(p,Vector2(w,4)),Color("293945"))
+	draw_rect(Rect2(p,Vector2(w*clampf(value/maxf(.01,maximum),0.,1.),4)),tint)
+
+
+func _materials(ship: Dictionary, paid: bool) -> void:
+	var i := 0
+	var w := 149. if yard.bill.cost.size() > 3 else WIDTH
+	for id in yard.bill.cost:
+		var p := left+Vector2(161*(i%2) if w<WIDTH else 0,544+26*(floori(i*.5) if w<WIDTH else i))
+		var need := int(yard.bill.cost[id])
+		var have := need if paid else int(ship.cargo.get(id,0))
+		var ink := MINT if have>=need else GOLD
+		draw_texture_rect(SectorArt.texture(id),Rect2(p,Vector2(21,21)),false)
+		_text(p+Vector2(25,15),Game.sim.resource_name(id),16,WHITE,w-70)
+		_text(p+Vector2(w-47,15),"%d/%d" % [have,need],16,ink,47,HORIZONTAL_ALIGNMENT_RIGHT)
+		_meter(p+Vector2(25,18),w-25,have,need,ink)
+		i += 1
+
+
+func _mounts(ship: Dictionary, item: Dictionary, fitted: bool) -> void:
+	var slots: Array = ship.slots
+	var ids: Array = ship.modules.duplicate()
+	var pending: bool = not fitted and not current in ids
+	_line(right+Vector2(0,289),WIDTH)
+	_text(right+Vector2(0,313),"HARDPOINTS",17,ICE,190)
+	_text(right+Vector2(184,313),"%d / %d FITTED" % [ids.size(),slots.size()],16,WHITE,126,HORIZONTAL_ALIGNMENT_RIGHT)
+	for i in slots.size():
+		var slot: String = slots[i]
+		var index := ids.find_custom(func(id): return Game.defs.modules[id].slot == slot)
+		var p := right+Vector2(158*(i%2),322+32*floori(i*.5))
+		var title := slot + "  /  Free"
+		var ink := MUTED
+		if index >= 0:
+			var id: String = ids.pop_at(index)
+			title = Game.defs.modules[id].name
+			ink = MINT
+			if id in ship.sheared:
+				title += "  /  OFF"
+				ink = GOLD
+			elif id == displaced:
+				title += "  /  FULL"
+				ink = GOLD
+		elif pending and item.slot == slot:
+			title = slot + "  /  Preview"
+			ink = ICE
+			pending = false
+		draw_rect(Rect2(p,Vector2(152,28)),Color(ink,.125))
+		draw_rect(Rect2(p,Vector2(3,28)),ink if ink != MUTED else LINE)
+		_text(p+Vector2(8,19),title,16,ink,141)
