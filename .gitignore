@@ -4,3 +4,9 @@ export/
 *.tmp
 .import/
 node_modules/
+
+# Android credentials stay outside the project.
+*.keystore
+*.jks
+*.p12
+*.pfx

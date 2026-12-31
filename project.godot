@@ -33,6 +33,7 @@ window/title="Dark Sector — Ashen Reach"
 pointing/emulate_mouse_from_touch=true
 
 [rendering]
+textures/vram_compression/import_etc2_astc=true
 
 renderer/rendering_method="gl_compatibility"
 anti_aliasing/quality/msaa_3d=2

@@ -33,6 +33,11 @@ var register: Control
 var chart: Control
 var continue_button: Button
 var full_button: Button
+var update_button: Button
+var updater
+var android_runtime
+var poll_left := 0.
+var retry_at := 0
 var galaxy_button := ThemeKit.button("Galaxy")
 var survey_auto := false
 var survey_controls := HBoxContainer.new()
@@ -132,7 +137,13 @@ func _ready() -> void:
 	var chart_button := ThemeKit.button("Reach chart")
 	chart_button.pressed.connect(_show_chart)
 	_navigation(chart_button, "chart")
-	if not OS.has_feature("web"):
+	if OS.has_feature("web"):
+		var download := ThemeKit.button("Download APK")
+		download.pressed.connect(func(): JavaScriptBridge.eval("window.location.assign('android.html')", true))
+		_navigation(download, "download")
+	elif OS.has_feature("android"):
+		_start_updater()
+	else:
 		var quit := ThemeKit.button("Leave")
 		quit.pressed.connect(func(): quit_game.emit())
 		_navigation(quit, "exit")
@@ -173,7 +184,31 @@ func _ready() -> void:
 	call_deferred("_fit")
 
 
+func _start_updater() -> void:
+	android_runtime = Engine.get_singleton("AndroidRuntime")
+	var wrapper = Engine.get_singleton("JavaClassWrapper")
+	if not android_runtime or not wrapper:
+		return
+	updater = wrapper.wrap("online.darksector.ashenreach.Updates")
+	if not updater:
+		return
+	update_button = ThemeKit.button("Checking updates")
+	_navigation(update_button, "download")
+	update_button.pressed.connect(func(): updater.tap(android_runtime.getActivity()))
+	updater.check(android_runtime.getActivity())
+
+
 func _process(_delta: float) -> void:
+	if updater and visible and root_box.visible:
+		poll_left -= _delta
+		if poll_left <= 0.:
+			poll_left = .4
+			update_button.text = str(updater.label())
+			if retry_at == 0:
+				retry_at = Time.get_ticks_msec() + 300000
+			if Time.get_ticks_msec() >= retry_at:
+				retry_at = Time.get_ticks_msec() + 300000
+				updater.check(android_runtime.getActivity())
 	if not login_plate.is_visible_in_tree():
 		return
 	var focus := get_viewport().gui_get_focus_owner()
@@ -921,6 +956,10 @@ class NavGlyph extends Control:
 		draw_arc(Vector2.ZERO, 19., .4, 5.89, 42, Color(col, .45), 1., true)
 		draw_line(Vector2(31, -11), Vector2(31, 11), Color(col, .40), 1.3, true)
 		match symbol:
+			"download":
+				draw_line(Vector2(0,-10),Vector2(0,4),col,2)
+				draw_polyline(PackedVector2Array([Vector2(-7,-2),Vector2(0,5),Vector2(7,-2)]),col,2,true)
+				draw_line(Vector2(-9,10),Vector2(9,10),col,2)
 			"launch","depart":
 				draw_polyline(PackedVector2Array([Vector2(-10, 9), Vector2(0, -10), Vector2(10, 9), Vector2(0, 4), Vector2(-10, 9)]), col, 2, true)
 			"planet":

@@ -496,3 +496,16 @@ Run `godot --headless --script tests/field_environment.gd` to test canopy
 placement, tracks, harvest state and tile unloading. To capture the 12
 habitats, set `SHOT` to an absolute output prefix and run
 `godot --fixed-fps 60 --resolution 1920x1080 -s tests/landscapes.gd`.
+
+## Android releases
+
+[Download Dark Sector for Android](https://machine10101-vibes.github.io/dark-sector/android.html). This is a native ARM64 build with its own game assets. World 1 uses the same account server as the browser game. Practice flights and planetary exploration can run offline.
+
+The title checks the HTTPS channel at startup and every five minutes while open. A newer build downloads automatically into private cache. The updater checks the byte count, SHA-256, application ID, version and installed certificate before offering **Install update**. Android can require permission to install apps from this source. Allow it for Dark Sector and tap **Install update** again. Installation requires confirmation. A failed check leaves the installed game playable.
+
+### Shipping another Android build
+
+1. Use Godot 4.7.2 with its matching Android export template, JDK 17, Android SDK platform 35 and build tools 35.0.0. Configure the editor SDK paths and set `GODOT`, `ANDROID_HOME` and `JAVA_HOME`.
+2. Increase both Android version fields in `export_presets.cfg`. Keep the package name and original release key. Set `DS_STORE` to the private PKCS12 path and `DS_PASSWORD_FILE` to its password file outside the project.
+3. Run `bash tools/android/build.sh`. This compiles the updater into a second DEX, aligns and signs the full game, checks the signer and reassembles the download for comparison. The editor-only APK lacks the updater and signature.
+4. Commit `web/android.json` and the corresponding `web/android/<sha256>/` directory together. Publish the same files at the root of the Pages branch. Keep the previous version available for cached clients. On main the release workflow independently verifies the APK and publishes the versioned GitHub download. Never put signing material in source control.

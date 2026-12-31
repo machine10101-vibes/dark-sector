@@ -175,6 +175,8 @@ func _live_done(result: int, code: int, _headers: PackedStringArray, body: Packe
 
 
 func _default_base() -> String:
+	if OS.has_feature("android"):
+		return RENDER_API
 	if OS.has_feature("web"):
 		var origin := str(JavaScriptBridge.eval("window.location.origin", true))
 		var path := str(JavaScriptBridge.eval("window.location.pathname", true))
