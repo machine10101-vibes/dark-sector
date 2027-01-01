@@ -49,6 +49,10 @@ func make(tab: String, id: String) -> Node3D:
 	if id in Game.defs.modules:
 		var mod: Dictionary = Game.defs.modules[id]
 		description = mod.blurb
+		if id in stage.finish.equipment.SOCKET:
+			var fitting := MeshInstance3D.new()
+			fitting.mesh = stage.finish.equipment.mesh_for(id)
+			return fitting
 		if mod.shape!="":
 			var tint: Color = {"prism_relic":Color("b27cff"),"ember_relic":Color("ff5a26"),
 				"grudge_relic":Color("ffa043")}.get(id,stage.finish.ICE)

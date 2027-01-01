@@ -41,7 +41,7 @@ func _run() -> void:
 			specimen.free()
 		print(tab," ",count)
 	art.dispose()
-	if not OS.has_environment("ONLY") and not OS.has_environment("ITEMS") and count!=217:
+	if not OS.has_environment("ONLY") and not OS.has_environment("ITEMS") and count!=222:
 		failed = true
 	print("FAIL" if failed else "PASS"," catalog ",count)
 	quit(1 if failed else 0)

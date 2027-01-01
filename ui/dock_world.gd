@@ -206,6 +206,10 @@ func preview(hull: String, shapes: Array, paint: String, engine: bool, modules :
 		part.mesh = stage.model(Silhouette.fitting_id(hull, shape))
 		part.transform = Silhouette.mount(hull, shape)
 		finish.plate(part, finish.AMBER if shape in ["coil","lance","sponson"] else trim, 1.6)
+		for id in modules:
+			if Game.defs.modules[id].shape == shape:
+				part.name = id
+				break
 		vessel.add_child(part)
 		box = box.merge(part.transform * part.mesh.get_aabb())
 	if DeckGun.MOUNTS.has(hull):
