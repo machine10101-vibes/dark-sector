@@ -15,6 +15,15 @@ const PROJECTS := {
 	"mire":["Field panniers","+4 field pack slots"],
 	"vellum":["Dash regulator","Dash cooldown drops to 1.8 s"]
 }
+const MASTERY := {
+	"cinder":["Fuse regulator","Grenade cooldown drops to 5 s"],
+	"mire":["Trauma pouch","Carry 3 medkits from the jumper"],
+	"vellum":["Flux coil","Passive shield recovery rises to 13/s"]
+}
+# Service preferences belong to this visit, never to the saved blueprint list.
+var protected_ids := {}
+var stack := false
+var batch_size := 1
 const TABS := ["storage","gear","armory","forge","lab"]
 var stowed := [false,false]
 var locker := {}
@@ -58,12 +67,94 @@ func available(run, id: String) -> int:
 
 func select_stock(run) -> void:
 	var list := items(run.site)
-	if available(run,list[selection].id)>0:
+	if spendable(run,list[selection].id)>0 or protected_ids.has(list[selection].id):
 		return
 	for i in list.size():
 		if available(run,list[i].id)>0:
 			selection = i
 			return
+
+
+func spendable(run, id: String) -> int:
+	return maxi(0,available(run,id)-int(protected_ids.has(id)))
+
+
+func _cycle(run, step: int) -> void:
+	var list := items(run.site)
+	for offset in range(1,list.size()+1):
+		var idx := posmod(selection+offset*step,list.size())
+		if spendable(run,list[idx].id)>0:
+			selection = idx
+			return
+	selection = posmod(selection+step,list.size())
+
+
+func _transfer(run, id: String, store: bool) -> void:
+	var src: Dictionary = run.pack if store else locker
+	var dst: Dictionary = locker if store else run.pack
+	var n := int(src.get(id,0))
+	if n == 0:
+		note = "No units in "+("pack." if store else "locker.")
+		return
+	if not store:
+		n = mini(n,capacity()-pack_size(run))
+		if n<=0:
+			note = "Field pack full."
+			return
+	if not stack:
+		n = 1
+	for i in n:
+		_shift(src,dst,id)
+	note = ("Stored " if store else "Took ")+str(n)+" × "+items(run.site)[selection].name
+
+
+func kit_cap() -> int:
+	return 3 if plans.has("mire_3") else 2
+
+
+func grenade_delay() -> float:
+	return 5. if plans.has("cinder_3") else 7.
+
+
+func recovery() -> float:
+	return 13. if plans.has("vellum_3") else 9.
+
+
+func _treat(run) -> void:
+	var health := 100.-float(run.hp)
+	var shield := shield_cap()-float(run.shield)
+	run.hp = 100.
+	run.shield = shield_cap()
+	var take := mini(kits,maxi(0,kit_cap()-run.meds))
+	kits -= take
+	run.meds += take
+	note = "+%d health   /   +%d shield   /   +%d kits" % [roundi(health),roundi(shield),take]
+	if kits==0 and run.meds<kit_cap():
+		note += "   ·   Locker empty"
+
+
+func _fill(run, i: int, limit: int) -> String:
+	var issued := _supply(run,i,limit)
+	# An empty locker must not strand ammunition in the carried reserve.
+	var loaded := mini(run.CLIPS[i]-run.magazine[i],run.reserve[i])
+	run.reserve[i] -= loaded
+	run.magazine[i] += loaded
+	if loaded>0 and i==run.weapon:
+		run.loading = 0.
+	if issued+loaded==0:
+		return "Full" if run.reserve[i]>=reserve_cap(i) and run.magazine[i]==run.CLIPS[i] else "Empty locker"
+	return "+%d issued" % issued if not loaded else "%d issued, %d reloaded" % [issued,loaded]
+
+
+func _convert(run) -> void:
+	var dest: int = run.weapon
+	var src := 1-dest
+	if ammo[src]<run.CLIPS[src]:
+		note = "Need %d spare rounds in the locker." % run.CLIPS[src]
+		return
+	ammo[src] -= run.CLIPS[src]
+	ammo[dest] += run.CLIPS[dest]
+	note = "Locker   /   %d rounds converted to %d" % [run.CLIPS[src],run.CLIPS[dest]]
 
 
 func _supply(run, i: int, maximum: int) -> int:
@@ -75,7 +166,7 @@ func _supply(run, i: int, maximum: int) -> int:
 	ammo[i] -= count
 	run.magazine[i] += fill
 	run.reserve[i] += count-fill
-	if run.weapon==i:
+	if count>0 and run.weapon==i:
 		run.loading = 0.
 	return count
 
@@ -97,23 +188,34 @@ func _rack(run, i: int) -> void:
 		note = "Weapon stored. Movement speed +0.4 m/s."
 
 
-func _advanced(run) -> void:
-	var key: String = run.site+"_2"
-	if not plans.has(run.site):
-		note = "Complete the first research project."
+func recipe(site: String, mastery: bool) -> Array:
+	if mastery:
+		return [[Atlas.WORLDS[site][1],2],[Atlas.WORLDS[site][2],1]]
+	return [[Atlas.EXTRAS[site][0],1],[Atlas.EXTRAS[site][1],1]]
+
+
+func _research(run, mastery: bool) -> void:
+	var key: String = run.site+("_3" if mastery else "_2")
+	if not plans.has(run.site+("_2" if mastery else "")):
+		note = "Complete the preceding project first."
 		return
 	if plans.has(key):
 		note = "Already installed."
 		return
-	# Validate both distinct ingredients before debiting either one.
-	for item in Atlas.EXTRAS[run.site]:
-		if available(run,item.id)<1:
-			note = "Missing "+item.name+"."
-			return
-	for item in Atlas.EXTRAS[run.site]:
-		_pay(run,item.id)
+	var parts := recipe(run.site,mastery)
+	var missing := PackedStringArray()
+	for part in parts:
+		var need: int = part[1]-spendable(run,part[0].id)
+		if need>0:
+			missing.append("%d × %s" % [need,part[0].name])
+	if not missing.is_empty():
+		note = "Need   "+"   +   ".join(missing)
+		return
+	for part in parts:
+		for i in part[1]:
+			_pay(run,part[0].id)
 	plans[key] = true
-	note = "Installed. Return to orbit to save."
+	note = "Project installed."
 
 
 func shield_cap() -> float:
@@ -159,21 +261,19 @@ func operate(run, action: String) -> void:
 	note = ""
 	match action:
 		"previous","next":
-			selection = posmod(selection+(1 if action=="next" else -1),list.size())
-		"store":
-			if run.pack.get(id,0)>0:
-				_shift(run.pack,locker,id)
-				note = "Stored one "+list[selection].name
+			_cycle(run,1 if action=="next" else -1)
+		"stack":
+			stack = not stack
+			note = "Move as many as fit." if stack else "Move one unit."
+		"protect":
+			if protected_ids.has(id):
+				protected_ids.erase(id)
+				note = "All units available for crafting."
 			else:
-				note = "No selected material in the field pack."
-		"withdraw":
-			if pack_size(run)>=capacity():
-				note = "Field pack full."
-			elif locker.get(id,0)>0:
-				_shift(locker,run.pack,id)
-				note = "Transferred to your field pack."
-			else:
-				note = "No selected material in the locker."
+				protected_ids[id] = true
+				note = "Last unit reserved from forging and research."
+		"store","withdraw":
+			_transfer(run,id,action=="store")
 		"store_all":
 			for key in run.pack.keys():
 				locker[key] = int(locker.get(key,0))+int(run.pack[key])
@@ -184,12 +284,15 @@ func operate(run, action: String) -> void:
 			run.shield = minf(run.shield,shield_cap())
 			note = "Suit equipped."
 		"treat":
-			run.hp = 100.
-			run.shield = shield_cap()
-			var take := mini(kits,maxi(0,2-run.meds))
-			kits -= take
-			run.meds += take
-			note = "Suit repaired and vitals restored."
+			_treat(run)
+		"prep":
+			_treat(run)
+			for i in 2:
+				if not stowed[i]:
+					_fill(run,i,ammo[i])
+			note = "Serviced   /   %d kits   ·   %d carbine   ·   %d scatter" % [run.meds,run.magazine[0]+run.reserve[0],run.magazine[1]+run.reserve[1]]
+		"convert":
+			_convert(run)
 		"carbine","scatter":
 			var index := 0 if action=="carbine" else 1
 			if stowed[index]:
@@ -200,8 +303,7 @@ func operate(run, action: String) -> void:
 		"rack0","rack1":
 			_rack(run,0 if action=="rack0" else 1)
 		"top_up":
-			var n := _supply(run,run.weapon,run.CLIPS[run.weapon])
-			note = "%d rounds issued." % n if n else "Reserve full or locker empty."
+			note = _fill(run,run.weapon,run.CLIPS[run.weapon])
 		"unload":
 			var i: int = run.weapon
 			var n := mini(run.reserve[i],run.CLIPS[i])
@@ -209,33 +311,42 @@ func operate(run, action: String) -> void:
 			run.reserve[i] -= n
 			note = "%d rounds returned to locker." % n if n else "Reserve empty."
 		"supply":
-			var total := 0
+			var lines := PackedStringArray()
 			for i in 2:
-				total += _supply(run,i,ammo[i])
-			note = "%d rounds issued." % total if total else "Reserves full or locker empty."
-		"advanced":
-			_advanced(run)
+				if not stowed[i]:
+					lines.append(["Carbine ","Scatter "][i]+_fill(run,i,ammo[i]))
+			note = "   /   ".join(lines)
+		"advanced","master":
+			_research(run,action=="master")
+		"batch":
+			batch_size = 3 if batch_size==1 else 1
 		"rounds","meds","barrel","study","beacon":
 			var plan: String = run.site if action=="study" else "barrel"
 			if action in ["barrel","study"] and plans.has(plan):
 				note = "Already installed."
 				return
-			if not _pay(run,id):
+			var qty := batch_size if action in ["rounds","meds","beacon"] else 1
+			if spendable(run,id)<qty:
+				note = "Need %d usable × %s" % [qty,list[selection].name]
+				if protected_ids.has(id):
+					note += "   ·   Last unit reserved"
 				return
+			for i in qty:
+				_pay(run,id)
 			match action:
 				"beacon":
-					run.beacons += 1
-					note = "Beacon ready. Deploy outside for 12 s of shield repair."
+					run.beacons += qty
+					note = "%d beacons ready   /   12 s of repair each" % run.beacons
 				"rounds":
-					ammo[0] += 60
-					ammo[1] += 16
+					ammo[0] += 60*qty
+					ammo[1] += 16*qty
 					note = "Rounds added to the armory."
 				"meds":
-					kits += 3
-					note = "Three kits added to the medical locker."
+					kits += 3*qty
+					note = "%d kits added to the medical locker." % (3*qty)
 				_:
 					plans[plan] = true
-					note = "Upgrade installed. Return to orbit to save."
+					note = "Upgrade installed."
 		_:
 			if action in TABS:
 				page = TABS.find(action)

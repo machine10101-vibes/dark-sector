@@ -402,7 +402,7 @@ func command(action: String) -> void:
 		if before!=run.bay.used.hash() or prior!=run.bay.paid.hash():
 			yard.jumper.workshop.cycle = 1.
 			audio.play("scan_done")
-		elif action in ["supply","top_up","unload","rack0","rack1","treat"]:
+		elif action in ["supply","top_up","unload","rack0","rack1","treat","convert","prep"]:
 			audio.play("aegis",.13,-10.)
 		return
 	if screen == "walk" and action == "jumper":

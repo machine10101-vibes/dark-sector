@@ -500,7 +500,7 @@ func grenade() -> void:
 			reach = minf(reach,pos.distance_to(u.pos)+.8)
 	# Keep the detonation on the near face when a throw clips cover.
 	var center := pos+dir*maxf(0.,reach-.015)
-	grenade_cd = 7.
+	grenade_cd = bay.grenade_delay()
 	events.append(["blast",center])
 	for u in units.duplicate():
 		var dist := center.distance_to(u.pos)
@@ -644,7 +644,7 @@ func tick(dt: float, move: Vector2, aim: Vector2, fire: bool) -> void:
 	dash = maxf(0,dash-dt)
 	hurt = maxf(0,hurt-dt)
 	if hurt <= 0:
-		shield = minf(bay.shield_cap(),shield+dt*9.)
+		shield = minf(bay.shield_cap(),shield+dt*bay.recovery())
 	if loading > 0:
 		loading = maxf(0,loading-dt)
 		if loading <= 0:
