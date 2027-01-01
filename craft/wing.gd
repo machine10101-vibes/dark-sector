@@ -7,15 +7,15 @@ const ROLES := ["fighter", "picket", "maul", "mender"]
 const REARM := 5.0
 const LEASH := 950.0
 const POST := 620.0
-const FORMATIONS := ["Vee", "Vanguard", "Orbit", "Trail", "Broadside"]
-const PRIORITIES := ["Nearest", "Heavy first", "Finish off", "Keel guard", "Strip screens"]
+const FORMATIONS := ["Vee", "Vanguard", "Orbit", "Trail", "Broadside", "Bow arc"]
+const PRIORITIES := ["Nearest", "Heavy first", "Finish off", "Keel guard", "Strip screens", "Intercept"]
 const RETREATS := [25, 50, 0]
 const HEAL_RATE := .09
 
 
 static func fresh() -> Dictionary:
 	return {"order": "escort", "target": "", "post": Vector2.ZERO,
-		"formation": FORMATIONS[0], "priority": PRIORITIES[0], "retreat": RETREATS[0]}
+		"formation": FORMATIONS[0], "priority": PRIORITIES[0], "retreat": RETREATS[0], "preset": {}}
 
 
 static func is_combat(def_id: String) -> bool:
@@ -28,6 +28,67 @@ static func boats(sim) -> Array:
 
 static func flying(sim) -> Array:
 	return boats(sim).filter(func(item): return str(item.state) not in ["docked", "lost"])
+
+
+static func can_attack(sim) -> bool:
+	for item in sim.craft:
+		if item.def_id in ["fighter","picket","maul"] and item.hp>0 and item.state!="lost":
+			if ready(item) or item.state=="escort" or item.get("sortie",false):
+				return true
+	return false
+
+
+static func queue_launch(sim, item: Dictionary) -> bool:
+	if not sim.player.alive or not is_combat(item.def_id) or item.state!="docked" or item.get("rearm",0.)<=0. or item.hp<=0.:
+		return false
+	if sim.wing.order=="recall":
+		sim.wing.order = "escort"
+	item.sortie = true
+	if sim.wing.retreat>0:
+		item.rearm = maxf(item.rearm,_repair_delay(sim,item))
+	item.service_time = maxf(item.rearm,item.get("service_time",0.))
+	sim.sfx("order")
+	return true
+
+
+static func recallable(item: Dictionary, damaged: bool) -> bool:
+	if is_combat(item.def_id)!=damaged or item.state=="lost":
+		return false
+	if damaged and item.hp>=item.max_hp:
+		return false
+	return item.state not in ["docked","returning"] or item.get("sortie",false) or item.has("mission")
+
+
+static func recall_group(sim, damaged: bool) -> int:
+	if not sim.player.alive:
+		return 0
+	var count := 0
+	for item in sim.craft:
+		if not recallable(item,damaged):
+			continue
+		item.erase("mission")
+		item.sortie = false
+		if item.state!="docked":
+			item.state = "returning"
+		count += 1
+	if count:
+		sim.sfx("order")
+	sim.say("%s recalled: %d." % ["Damaged escorts" if damaged else "Civilian craft",count])
+	return count
+
+
+static func save_preset(wing: Dictionary) -> void:
+	wing.preset = {"formation":wing.formation,"priority":wing.priority,"retreat":wing.retreat}
+
+
+static func apply_preset(wing: Dictionary) -> bool:
+	var p: Dictionary = wing.get("preset",{})
+	if p.get("formation") not in FORMATIONS or p.get("priority") not in PRIORITIES or p.get("retreat") not in RETREATS:
+		return false
+	wing.formation = p.formation
+	wing.priority = p.priority
+	wing.retreat = int(p.retreat)
+	return true
 
 
 static func command(sim, order: String, target_id := "") -> String:
@@ -54,8 +115,8 @@ static func command(sim, order: String, target_id := "") -> String:
 				foe = sim.nearest_hostile(sim.player.pos, 1500.0)
 			if foe == null:
 				return _say(sim, "No target for the wing. Lock a contact first.", "none")
-			if boats(sim).is_empty():
-				return _say(sim, "No armed boats aboard to send.", "none")
+			if not can_attack(sim):
+				return _say(sim, "No attack craft ready. Previous order retained.", "none")
 			sim.wing.order = "attack"
 			sim.wing.target = str(foe.id)
 			scramble(sim)
@@ -123,6 +184,7 @@ static func rack(sim, item: Dictionary, dt: float) -> void:
 	item.hp = minf(float(item.max_hp), float(item.hp) + float(item.max_hp) * HEAL_RATE * dt)
 	if float(item.get("rearm", 0.0)) <= 0.0:
 		return
+	item.service_time = maxf(item.rearm,item.get("service_time",0.))
 	item.rearm = maxf(0.0, float(item.rearm) - dt)
 	# A pilot may raise the retreat threshold while a boat is already refitting.
 	if item.get("sortie",false) and sim.wing.retreat > 0:
@@ -138,6 +200,7 @@ static func dock(sim, item: Dictionary) -> void:
 	# Leave a margin above the withdrawal threshold, even with a Ready Rack.
 	if sim.wing.retreat>0:
 		item.rearm = maxf(item.rearm,_repair_delay(sim,item))
+	item.service_time = item.rearm
 	item.beam = ""
 
 
@@ -198,6 +261,11 @@ static func _near(sim, item: Dictionary, center: Vector2, reach: float):
 			continue
 		var rank := 0.
 		match sim.wing.priority:
+			"Intercept":
+				# Time to close on the keel. Receding contacts fall back to distance.
+				var to_keel: Vector2 = sim.player.pos-actor.pos
+				var closing := to_keel.normalized().dot(actor.vel-sim.player.vel)
+				rank = to_keel.length()/closing if closing>0.01 else 100000000.+to_keel.length()
 			"Keel guard": rank = sim.player.pos.distance_squared_to(actor.pos)
 			"Strip screens": rank = -float(actor.get("screen",0.))
 			"Heavy first": rank = -float(actor.max_hp)
@@ -347,6 +415,9 @@ static func _index(sim, item: Dictionary) -> int:
 static func offset_for(formation: String, index: int, count: int, keel: float, angle: float, support: bool) -> Vector2:
 	var side := -1. if index%2==0 else 1.
 	var row := floorf(index*.5)
+	if formation=="Bow arc":
+		var theta := 0. if count<=1 else lerpf(-1.18,1.18,float(index)/(count-1))
+		return Vector2.from_angle(theta)*(keel+(60. if support else 124.))
 	if formation=="Trail":
 		return Vector2(-keel-52.-index*42.,side*13.)
 	if formation=="Broadside":
@@ -363,7 +434,7 @@ static func offset_for(formation: String, index: int, count: int, keel: float, a
 
 static func slot_of(sim, item: Dictionary) -> Vector2:
 	var count := 0
-	if sim.wing.formation=="Orbit":
+	if sim.wing.formation in ["Orbit","Bow arc"]:
 		for other in sim.craft:
 			if other.state=="escort" and is_combat(other.def_id):
 				count += 1
@@ -425,7 +496,7 @@ static func _swing(item: Dictionary, heading: float, turn: float, dt: float) -> 
 
 static func out(wing: Dictionary) -> Dictionary:
 	return {"order": wing.order, "target": wing.target, "post": Serde.vec_out(wing.post),
-		"formation": wing.formation, "priority": wing.priority, "retreat": wing.retreat}
+		"formation": wing.formation, "priority": wing.priority, "retreat": wing.retreat, "preset": wing.get("preset",{}).duplicate()}
 
 
 static func restore(raw) -> Dictionary:
@@ -443,6 +514,12 @@ static func restore(raw) -> Dictionary:
 		for limit in RETREATS:
 			if raw.retreat==limit:
 				wing.retreat = limit
+				break
+	var p = raw.get("preset")
+	if p is Dictionary and p.get("formation") in FORMATIONS and p.get("priority") in PRIORITIES and typeof(p.get("retreat")) in [TYPE_INT,TYPE_FLOAT]:
+		for limit in RETREATS:
+			if p.retreat==limit:
+				wing.preset = {"formation":p.formation,"priority":p.priority,"retreat":limit}
 				break
 	wing.target = str(raw.get("target", ""))
 	wing.post = Serde.vec_in(raw.get("post", []))

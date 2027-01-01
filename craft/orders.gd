@@ -6,7 +6,7 @@ const LAYERS = ["orbit", "atmosphere", "surface", "crust", "biosign", "ruins", "
 
 
 static func hold_blocked(sim, def_id: String) -> bool:
-	return def_id in ["prospector","harvest_drone"] and Fit.cargo_used(sim.player) >= Fit.stats(sim.defs,sim.player).cargo_cap
+	return def_id in ["prospector","harvest_drone","salvage_tender"] and Fit.cargo_used(sim.player) >= Fit.stats(sim.defs,sim.player).cargo_cap
 
 
 static func launch(sim, def_id: String, uid := "") -> String:
@@ -21,7 +21,7 @@ static func launch(sim, def_id: String, uid := "") -> String:
 			return "%s lost. Check the shipyard for a rebuild plan." % any.name
 		return "%s is already out." % any.name
 	if hold_blocked(sim,def_id):
-		return "Hold full. Make room for ore before launch."
+		return "Hold full. Make cargo space before launch."
 	match def_id:
 		"survey_probe":
 			var planet = _next_scan_target(sim)
@@ -44,7 +44,7 @@ static func launch(sim, def_id: String, uid := "") -> String:
 		"salvage_tender":
 			var wreck = _nearest_wreck(sim)
 			if wreck == null:
-				return "No wreck in the dark worth a tender."
+				return "No unassigned wreck in range."
 			if sim.player.pos.distance_to(wreck.pos) > one_way_range(craft) * 1.4:
 				return "Tender wants the wreck closer. The keel has to do the crossing."
 			_depart(sim, craft, str(wreck.id))
@@ -109,7 +109,7 @@ static func send(sim, def_id: String, target_id: String) -> String:
 			return "%s is a write-off." % any.name
 		return "%s is already out." % any.name
 	if hold_blocked(sim,def_id):
-		return "Hold full. Make room for ore before launch."
+		return "Hold full. Make cargo space before launch."
 	if def_id == "harvest_drone":
 		var seam = sim.planet(target_id)
 		if seam == null:
@@ -124,6 +124,8 @@ static func send(sim, def_id: String, target_id: String) -> String:
 		var wreck = sim.wreck_by_id(target_id)
 		if wreck == null or bool(wreck.stripped):
 			return "No wreck rights left on that hulk."
+		if _claimed_wreck(sim,target_id):
+			return "Another tender is already assigned to this wreck."
 		if sim.player.pos.distance_to(wreck.pos) > one_way_range(craft) * 1.4:
 			return "Tender wants the wreck closer. The keel has to do the crossing."
 	elif def_id == "survey_probe":
@@ -387,7 +389,7 @@ static func _step_harvest(sim, craft, dt: float) -> void:
 
 static func _step_tender(sim, craft, dt: float) -> void:
 	var wreck = sim.wreck_by_id(str(craft.target))
-	if wreck == null:
+	if wreck == null or wreck.stripped:
 		craft.state = "returning"
 		_return_home(sim, craft, dt)
 		return
@@ -613,11 +615,18 @@ static func _next_harvest_target(sim):
 	return best
 
 
+static func _claimed_wreck(sim, id: String) -> bool:
+	for boat in sim.craft:
+		if boat.def_id=="salvage_tender" and boat.state in ["outbound","working"] and boat.target==id:
+			return true
+	return false
+
+
 static func _nearest_wreck(sim):
 	var best = null
 	var best_dist = 1.0e12
 	for wreck in sim.wrecks:
-		if bool(wreck.stripped):
+		if bool(wreck.stripped) or _claimed_wreck(sim,wreck.id):
 			continue
 		var dist = sim.player.pos.distance_to(wreck.pos)
 		if dist < best_dist:
