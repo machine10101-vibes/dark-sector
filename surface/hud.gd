@@ -13,6 +13,8 @@ var k := 1.
 var w: float
 var h: float
 var zones := {}
+var scope_center := Vector2.ZERO
+var scope_radius := 1.
 var chart := Rect2()
 var tall := false
 
@@ -629,8 +631,9 @@ func _weapons(run) -> void:
 
 func _radar(p: Vector2, radius: float, expanded := false) -> void:
 	var run = trip.run
-	var yaw: float = trip.yard.yaw
-	var scale_m := radius/(64. if expanded else 36.)
+	var yaw: float = 0. if expanded and trip.nav.north_up else trip.yard.yaw
+	var span: float = trip.nav.SCALES[trip.nav.scale_index] if expanded else 36.
+	var scale_m := radius/span
 	var dial := preload("res://ui/helm_cluster.gd")
 	dial.scope(self,p,radius,run.face.rotated(yaw).angle(),run.elapsed*1.21)
 	var north := Vector2.UP.rotated(yaw)
@@ -664,23 +667,26 @@ func _radar(p: Vector2, radius: float, expanded := false) -> void:
 	var home: Vector2 = (run.base+run.bay.RAMP-run.pos).rotated(yaw)*scale_m
 	_diamond(p+home.normalized()*clampf(home.length(),13.,radius-7),6.5,CYAN)
 	var goal: Dictionary = trip.nav.objective(run)
-	if expanded:
+	if expanded and not trip.nav.planning:
 		zones["home_dot"] = Rect2(p+home.normalized()*clampf(home.length(),13.,radius-7)-Vector2.ONE*10,Vector2.ONE*20)
 	var target: Vector2 = trip.nav.delta(run,goal).rotated(yaw)*scale_m
 	if expanded:
-		for metres in [16,32,48]:
+		for metres in [int(span/4),int(span/2),int(span*3/4)]:
 			var rad: float = scale_m*metres
 			draw_circle(p,rad,Color(CYAN,.26),false,1.,true)
 			_text(str(metres),p+Vector2(-rad*.707,rad*.707+4),13,DIM)
 	var mark := p+target.limit_length(radius-6.)
-	draw_dashed_line(p,mark,Color(_tint(goal.kind),.84),1.6,5.)
-	draw_circle(mark,9.,_tint(goal.kind),false,1.6,true)
+	if not expanded or not trip.nav.planning:
+		draw_dashed_line(p,mark,Color(_tint(goal.kind),.84),1.6,5.)
+		draw_circle(mark,9.,_tint(goal.kind),false,1.6,true)
 	if expanded:
-		var stops: Array = trip.nav.draft if trip.nav.planning else trip.nav.route
+		var stops: Array = trip.nav.route
+		if trip.nav.planning:
+			stops = trip.nav.draft + [trip.nav.home(run)] if not trip.nav.draft.is_empty() else []
 		var prev := p
 		for j in stops.size():
 			var place: Vector2 = p+(trip.nav.delta(run,stops[j]).rotated(yaw)*scale_m).limit_length(radius-10.)
-			draw_dashed_line(prev,place,Color(MINT,.88),2.,4.)
+			draw_dashed_line(prev,place,Color(CYAN if stops[j].kind=="home" else MINT,.9),2.,4.)
 			if stops[j].kind!="home":
 				draw_circle(place,10.,INK)
 				draw_circle(place,10.,MINT,false,1.5,true)
@@ -699,6 +705,57 @@ func _radar(p: Vector2, radius: float, expanded := false) -> void:
 		_text("MAP    36 m" if trip.touch or tall else "M   /   MAP   +",legend.get_center()+Vector2(0,6),16,CYAN)
 
 
+func _scanner_button(id: String, label: String, rect: Rect2, enabled: bool, active := false) -> void:
+	if enabled:
+		_button(id,label,rect,active)
+	else:
+		draw_rect(rect,Color(DIM,.22),false,1.)
+		_text(label,rect.get_center()+Vector2(0,7),21,Color(DIM,.55))
+
+
+func _scanner_tools(a: Vector2) -> void:
+	var run = trip.run
+	var nav = trip.nav
+	scope_center = a+(Vector2(265,202) if tall else Vector2(210,233))
+	scope_radius = 120. if tall else 128.
+	_radar(scope_center,scope_radius,true)
+	var stats := a+(Vector2(265,371) if tall else Vector2(210,86))
+	var used: int = run.bay.pack_size(run)
+	var cap: int = run.bay.capacity()
+	var free := maxi(0,run.room-run.samples)
+	_text("PACK  %d / %d" % [used,cap],stats-Vector2(114,0),17,RED if used>=cap else MINT)
+	_text("HOLD  %d FREE" % free,stats,17,RED if free==0 else CYAN)
+	_text("FULL" if nav.free_space(run)==0 else "%d SLOTS" % nav.free_space(run),stats+Vector2(116,0),17,GOLD)
+	var note: String = nav.note
+	if nav.placing:
+		note = "Tap a point on the radar  /  2 m minimum"
+	elif note.is_empty() and nav.planning:
+		note = "Choose sites or use Survey or Harvest"
+	elif note.is_empty() and not nav.pin.is_empty():
+		note = "%s   /   %d m" % [nav.pin.name,ceili(nav.delta(run,nav.pin).length())]
+	elif note.is_empty() and not nav.route.is_empty():
+		note = "Route active   /   %d m to finish" % ceili(nav.distance(run,nav.route))
+	if note.is_empty():
+		note = "Survey complete" if run.survey_paid else "Map 3 types for a pulse and beacon"
+	_text(note,a+(Vector2(265,346) if tall else Vector2(210,385)),17,MINT)
+	var keys := ["range","north","waypoint","threat","skip_stop","load_route"]
+	var labels := ["%d m" % nav.SCALES[nav.scale_index],"North up" if nav.north_up else "Heading",
+		"Cancel" if nav.placing else "Drop pin","Hostile","Skip","Load"]
+	var disabled := {"skip_stop":nav.route.size()<2,"load_route":nav.saved.is_empty(),"save_route":nav.draft.is_empty()}
+	if nav.planning:
+		keys = ["range","north","survey_run","haul","save_route","load_route"]
+		labels = [labels[0],labels[1],"Survey","Harvest","Save","Load"]
+	for j in keys.size():
+		var pos := a+Vector2(18+(j%3)*129,401+floori(j/3.)*51)
+		if tall:
+			pos = a+Vector2(14+(j%2)*390,99+floori(j/2.)*73)
+		var active: bool = (j==1 and nav.north_up) or (j==2 and nav.placing)
+		_scanner_button(keys[j],labels[j],Rect2(pos,Vector2(112,57) if tall else Vector2(120,44)),not disabled.get(keys[j],false),active)
+	if not tall:
+		for i in 4:
+			_text(["Resources","Sites","Hostiles","Wildlife"][i],a+Vector2(70+i*94,526),16,[MINT,GOLD,RED,CYAN][i])
+
+
 func _survey() -> void:
 	draw_rect(Rect2(0,0,w,h),Color("030b17ae"))
 	var run = trip.run
@@ -708,36 +765,27 @@ func _survey() -> void:
 	_plate(box,CYAN,"",true)
 	var a := box.position
 	_text("FIELD SCANNER",a+Vector2(23,40),24,WHITE,false,true)
-	_text(trip.body.name.to_upper()+"   /   64 m",a+Vector2(box.size.x-145,39),17,CYAN)
+	_text(trip.body.name.to_upper(),a+Vector2(box.size.x-145,39),17,CYAN)
 	var pos := a+Vector2(box.size.x-46,30)
 	zones["resume"] = Rect2(pos-Vector2(32,27),Vector2(64,54))
 	for i in [-1.,1.]:
 		draw_line(pos+Vector2(-9,-9*i),pos+Vector2(9,9*i),WHITE,2.,true)
 	draw_line(a+Vector2(22,59),a+Vector2(box.size.x-22,59),Color(CYAN,.44))
-	var center := a+(Vector2(265,212) if tall else Vector2(210,262))
-	var radius := 130. if tall else 168.
-	_radar(center,radius,true)
-	var key := center+Vector2(0,radius+33)
-	var task := "Survey complete   /   Pulse and beacon earned" if run.survey_paid else "Map 3 site types for a pulse and beacon"
-	if tall and not nav.planning:
-		_text(task,key,16,MINT)
-	else:
-		_text("Resources",key-Vector2(115,0),16,MINT)
-		_text("Sites",key-Vector2(40,0),16,GOLD)
-		_text("Threats",key+Vector2(25,0),16,RED)
-		_text("Wildlife",key+Vector2(110,0),16,CYAN)
+	_scanner_tools(a)
 	var b := a+(Vector2(22,390) if tall else Vector2(418,79))
 	var width := 486. if tall else 406.
 	var pages := maxi(1,ceili(nav.signals.size()/float(nav.PAGE)))
+	var first := Rect2(b+Vector2(0,-10),Vector2(137,45))
 	if nav.planning:
-		_text("STOPS    %d / %d" % [nav.draft.size(),nav.MAX_STOPS],b+Vector2(0,24),19,MINT,false)
+		_scanner_button("undo","Undo",first,not nav.history.is_empty())
 	else:
-		_button("plan","Plan route",Rect2(b+Vector2(0,-10),Vector2(155,45)))
-		var count := mini(run.SURVEY_GOAL,run.field_types.size())
-		_text("DONE" if run.survey_paid else "%d / 3" % count,b+Vector2((width+16)*.5,13),16,MINT)
-		_gauge(Rect2(b+Vector2((width+16)*.5-36,21),Vector2(74,6)),count/3.,MINT,3)
+		_button("plan","Edit route" if nav.route.size()>1 else "Plan route",first)
+	var count := mini(run.SURVEY_GOAL,run.field_types.size())
+	var status := "%d / %d stops" % [nav.draft.size(),nav.MAX_STOPS] if nav.planning else "%d / 3 types" % count
+	_text(status,b+Vector2((width-16)*.5,18),16,MINT)
 	if pages>1:
-		_button("more","Next    %d / %d" % [nav.page+1,pages],Rect2(b+Vector2(width-139,-10),Vector2(139,45)))
+		_button("previous","‹",Rect2(b+Vector2(width-154,-10),Vector2(49,45)))
+		_button("more","%d / %d  ›" % [nav.page+1,pages],Rect2(b+Vector2(width-98,-10),Vector2(98,45)))
 	for j in 6:
 		var i: int = nav.page*nav.PAGE+j-1
 		if j>0 and i>=nav.signals.size():
@@ -747,11 +795,13 @@ func _survey() -> void:
 		if j==0 and nav.planning:
 			if nav.draft.size()>=2:
 				_button("optimize","Shortest",Rect2(row+Vector2(width-139,0),Vector2(139,46)))
-			var label := "Add stops below" if nav.draft.is_empty() else "%d m incl. jumper" % ceili(nav.distance(run,nav.draft))
-			_text(label,row+Vector2(5,30),18,CYAN,false)
+			var metres: float = nav.distance(run,nav.draft)
+			var label := "Add stops below" if nav.draft.is_empty() else "%d m   /   ~%d s walking" % [ceili(metres),ceili(metres/run.bay.speed())]
+			_text(label,row+Vector2(5,20),18,CYAN,false)
+			_text("Includes return to jumper",row+Vector2(5,40),15,DIM,false)
 			continue
 		var ink := _tint(item.kind)
-		var number: int = (nav.draft if nav.planning else nav.route).find(item)+1
+		var number: int = nav.stop_index(nav.draft if nav.planning else nav.route,item)+1
 		_plate(Rect2(row,Vector2(width,47)),MINT if number else ink,"home" if j==0 else "pin_"+str(i))
 		if number and j>0:
 			draw_circle(row+Vector2(23,23),15.,MINT)
@@ -760,21 +810,27 @@ func _survey() -> void:
 			_diamond(row+Vector2(23,23),7.,ink)
 		else:
 			draw_texture_rect(SectorArt.texture(item.material),Rect2(row+Vector2(7,5),Vector2(36,36)),false)
-		var show_type: bool = j>0 and (not run.survey_paid or item.kind=="vent")
-		_text(item.name,row+Vector2(49,21 if show_type else 30),16 if item.name.length()>17 else 19,WHITE,false)
-		if show_type:
+		var empty: bool = item.has("material") and run.remaining(item.material)==0
+		var title: String = item.name.trim_suffix("  /  empty").trim_suffix("  /  case")
+		var px := 19
+		while px>13 and ThemeKit.CONSOLE.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x>width-210:
+			px -= 1
+		_text(title,row+Vector2(49,21 if j else 30),px,DIM if empty else WHITE,false)
+		if j:
 			var kind: String = "ruin" if item.kind=="guard" else item.kind
-			var tag: String = kind.to_upper()
-			if kind=="vent":
-				tag += "  + SPRINT"
-			elif item.kind=="guard":
-				tag += "  /  GUARDED"
-			if not run.field_types.has(kind) and not run.survey_paid:
-				tag += "   ·   NEW"
-			_text(tag,row+Vector2(49,39),14,ink,false)
+			var tag: String = kind.to_upper()+(" + SPRINT" if kind=="vent" else "")
+			var badge := "NEW" if not run.field_types.has(kind) and not run.survey_paid else ""
+			if empty or item.kind=="guard":
+				badge = "EMPTY" if empty else "GUARD"
+			_text(tag,row+Vector2(49,39),14,DIM if empty else ink,false)
+			if badge!="":
+				var color := RED if badge=="GUARD" else (DIM if empty else MINT)
+				var chip := Rect2(row+Vector2(width-207,24),Vector2(58,19))
+				draw_rect(chip,Color(color,.15))
+				_text(badge,chip.get_center()+Vector2(0,5),14,color)
 		var dir: Vector2 = nav.delta(run,item)
-		_text("%03d°" % posmod(roundi(rad_to_deg(dir.angle())+90),360),row+Vector2(width-124,30),17,DIM)
-		_text("%d m" % ceili(dir.length()),row+Vector2(width-48,30),19,ink)
+		_text("%03d°" % posmod(roundi(rad_to_deg(dir.angle())+90),360),row+Vector2(width-112,30),17,DIM)
+		_text("%d m" % ceili(dir.length()),row+Vector2(width-41,30),19,DIM if empty else ink)
 	var footer := b+Vector2(0,370)
 	var left := Rect2(footer,Vector2(width*.47,51))
 	var right := Rect2(footer+Vector2(width*.5,0),Vector2(width*.5,51))
@@ -786,9 +842,6 @@ func _survey() -> void:
 		var clear := "Auto guide" if nav.pin.is_empty() else "Clear pin"
 		_button("clear_pin","Clear route" if not nav.route.is_empty() else clear,left)
 		_button("resume_btn","Resume",right,true)
-	if not tall:
-		var hint := "Distances include the return to base" if nav.planning else task
-		_text(hint,a+Vector2(210,507),17,DIM)
 
 
 func _warning(u: Dictionary) -> void:

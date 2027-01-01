@@ -86,7 +86,20 @@ func _ram(m, head) -> void:
 		head.pipe(a,b,.38,"bd7a45")
 		head.pipe(b,c,.31,"dda45a")
 		head.oval(b,Vector3.ONE*.37,"9b582a")
-		head.crystal(c,Vector3(.33,.87,.33),"ffe0a3",Vector3(-1.63,0,s*.46))
+		# A tapered horn hooks down around the cheek and curls up at the tip.
+		var last := c
+		for j in 12:
+			var t := (j+1)/12.
+			var angle := t*PI*1.22
+			var next := c+Vector3(s*(.12*sin(angle)-.18*t),.46*(cos(angle)-1.),-.42*sin(angle))
+			var width := .34-.23*t
+			head.pipe(last,next,width,"cd7633" if j<7 else "f4b852")
+			head.pipe(last,last.lerp(next,.26),width+.018,"632624")
+			head.pipe(last.lerp(next,.26),last.lerp(next,.41),width+.013,"ff82135c")
+			last = next
+		head.crystal(last,Vector3(.13,.38,.13),"ffe6ad",Vector3(.45,0,s*.37))
+		for j in 3:
+			head.crystal(Vector3(s*(.07+.16*j),.52,-1.23),Vector3(.2,.49-.09*j,.2),"ff772348",Vector3(.44,0,-s*.36))
 		head.oval(Vector3(s*.34,.24,-1.52),Vector3(.17,.115,.13),"ffb02342")
 
 
@@ -110,6 +123,15 @@ func _mantis(m, claws) -> void:
 		m.oval(Vector3(s*.58,1.58,-1.21),Vector3.ONE*.084,"d1f6836a")
 		m.pipe(Vector3(s*.18,1.,-.73),Vector3(s*.58,1.58,-1.21),.04,"a4ce7d")
 		m.leaf(Vector3(s*.16,.19,-.12),.66,1.73,"644079",Vector3(1.11,0,-s*.43))
+		# Serrated petal crown and a folding outer blade on the moving arm.
+		for k in 4:
+			m.leaf(Vector3(s*(.06+.084*k),1.04,-.59),.2,.67-.055*k,"4ab88c" if k%2 else "b9f371",Vector3(.47,0,-s*(.14+.21*k)))
+		var wrist := Vector3(s*.94,.84,-.85)
+		for k in 7:
+			var t := k/7.
+			var point := wrist+Vector3(s*(.09*sin(t*PI)-.17*t*t),-.71*t,-.91*t)
+			claws.crystal(point,Vector3(.14-.07*t,.43-.22*t,.17),"eeb557" if k%2 else "fff3bb",Vector3(-2.85,0,s*.82))
+			claws.oval(point,Vector3(.21-.13*t,.24-.11*t,.3-.11*t),"286856",Vector3(.8,0,0))
 		var elbow := Vector3(s*.94,.84,-.85)
 		claws.pipe(Vector3(s*.18,.29,-.38),elbow,.16,"83aa52")
 		claws.oval(elbow,Vector3.ONE*.29,"a8d745")
@@ -128,6 +150,14 @@ func _wolf(m, head) -> void:
 		for s in [-1,1]:
 			m.crystal(p+Vector3(s*.32,0,0),Vector3(.21,.77-.056*j,.41),"5573ad",Vector3(1.12,0,-s*.61))
 	for s in [-1,1]:
+		# Offset the two layers to leave dark facets between the pale shafts.
+		for j in 7:
+			var root := Vector3(s*.34,.53-.093*j,-.86+.042*j)
+			var tilt := Vector3(.59+.215*j,s*.14,-s*.91)
+			head.crystal(root,Vector3(.26,.93-.051*j,.31),"488dce" if j%2 else "58c2f478",tilt)
+			head.crystal(root+Vector3(0,.016,-.09),Vector3(.13,.81-.045*j,.17),"c2f6ff",tilt)
+		head.crystal(Vector3(.16*s,.19,-1.61),Vector3(.092,.34,.115),"d6faff",Vector3(-2.96,0,s*.11))
+		head.crystal(Vector3(.21*s,.55,-1.36),Vector3(.14,.48,.12),"80ccee",Vector3(.42,0,-s*1.04))
 		for j in 8:
 			m.leaf(Vector3(s*.32,.49-.064*j,-.7),.25,.73,"dcebf4" if j%2 else "9ab7d1",
 				Vector3(1.02+.11*j,s*.48,-s*.37))
@@ -180,12 +210,22 @@ func _newt(m, tail) -> void:
 	for j in 6:
 		m.oval(Vector3(0,.12,-.31+.12*j),Vector3(.1,.082,.09),"ffe13575")
 	for s in [-1,1]:
+		for j in 3:
+			var gill := Vector3(.142*s,.035,-.374+.047*j)
+			var end := gill+Vector3(s*(.148+.044*j),.25-.084*j,.13+.045*j)
+			m.pipe(gill,end,.033,"b43134")
+			for k in 5:
+				var tip := gill.lerp(end,.2+.19*k)
+				m.leaf(tip,.047,.097-.008*k,"ff704435",Vector3(.74,0,s*.31))
+			m.oval(end,Vector3.ONE*.048,"ffda5c6a")
 		for j in 6:
 			m.oval(Vector3(.148*s,.061,-.27+.089*j),Vector3(.059,.048,.069),"fdc54b82" if j%2 else "61212a")
 		m.oval(Vector3(.159*s,.061,-.475),Vector3(.091,.1,.11),"2d1426")
 		m.oval(Vector3(.174*s,.071,-.509),Vector3(.038,.041,.067),"ffde604f")
 		for j in 5:
 			m.crystal(Vector3(.085*s,.08,-.28+.14*j),Vector3(.089,.146,.11),"ffae46",Vector3(.8,0,-s*.4))
+	for j in 6:
+		tail.leaf(Vector3(0,.048,.36+.093*j),.085,.27-.021*j,"fd6830" if j%2 else "ffb929",Vector3(.68,0,0))
 	tail.crystal(Vector3(0,0,.29),Vector3(.23,.83,.21),"f89d46",Vector3(1.64,0,0))
 
 
@@ -199,6 +239,17 @@ func _moth(m, head) -> void:
 
 
 func _wing(m, s: int) -> void:
+	# Streamers and terminal lanterns move with the hindwing.
+	var last := Vector3(.31*s,0,.29)
+	for j in 8:
+		var t := (j+1)/8.
+		var next := Vector3(s*(.31+.37*t+.077*sin(t*TAU)),.062*sin(PI*t)-.132*t,.29+.59*t)
+		m.oval(last.lerp(next,.5),Vector3(.19-.12*t,.04,.23),"624288" if j%2 else "4254a0",Vector3(0,s*.5,0))
+		m.pipe(last+Vector3.UP*.022,next+Vector3.UP*.022,.017,"74efc983")
+		last = next
+	m.oval(last,Vector3(.17,.09,.21),"341f4d")
+	m.oval(last+Vector3.UP*.018,Vector3(.123,.09,.158),"ffbb425e")
+	m.oval(last+Vector3.UP*.037,Vector3(.072,.071,.089),"fffdd2")
 	for j in 2:
 		var p := Vector3(s*(.39-j*.12),0,-.11+.36*j)
 		m.oval(p,Vector3(.79-.23*j,.062,.46),"4eddb48a" if j else "bb88f38b",Vector3(0,s*.44,0))
