@@ -21,6 +21,10 @@ var bay_range := 0.
 var jumper := preload("res://surface/lander.gd").new()
 var actors := {}
 var wave: MeshInstance3D
+var dome: MeshInstance3D
+var front: MeshInstance3D
+var jets: MeshInstance3D
+var caches := {}
 var beacon: MeshInstance3D
 var palette: Array
 var plumes := []
@@ -273,21 +277,25 @@ func _effect(e: Array, terrain_height: float) -> void:
 				shake = .23
 				duration = .36
 				var ground := p-Vector3.UP*.98
-				m.oval(p,Vector3(1.7,1.9,1.7),"fff4b508")
-				for j in 36:
-					var a := TAU*j/36.
+				# Break the fireball into a white core, secondary bursts and an ejecta curtain.
+				m.oval(p,Vector3(1.55,1.63,1.55),"fff2ac00")
+				for j in 48:
+					var a := TAU*j/48.
 					var radial := Vector3(sin(a),0,cos(a))
-					var next := Vector3(sin(a+TAU/36.),0,cos(a+TAU/36.))
-					m.pipe(ground+radial*3.75,ground+next*3.75,.044,"ffba3955")
-					var jet := radial*(1.15+absf(sin(j*4.))*1.9)+Vector3.UP*(.48+2.43*absf(cos(j*4.)))
-					m.pipe(ground+jet*.54,ground+jet,.036,"ffbb5500")
-					m.rock(ground+jet,Vector3(.14,.27,.13),"6c4633",Vector3(.84,a,0))
+					var end := Vector3(sin(a+.129),0,cos(a+.129))
+					m.pipe(ground+radial*3.75,ground+end*3.75,.023,"ffad5200")
+					var jet := radial*(1.18+absf(sin(j*4.))*2.1)+Vector3.UP*(.3+3.33*absf(cos(j*4.)))
+					m.pipe(ground+jet*.67,ground+jet,.018,"ffbb5500")
+					m.rock(ground+jet,Vector3(.11,.18,.13),"63372a",Vector3(.84,a,0))
 					if j%2==0:
-						var foot := ground+radial*(.62+.52*sin(j*1.1))
-						m.rock(foot+Vector3.UP*.62,Vector3(.96,1.61,.91),"ff631c36",Vector3(.6,a,0))
-						m.crystal(foot,Vector3(.49,1.95+sin(j),.52),"ffca5200",Vector3(.51,a,0))
+						var d := absf(sin(j*2.1))
+						var at := ground+radial*(.56+.64*d)+Vector3.UP*(.4+1.29*absf(sin(j*1.7)))
+						m.rock(at,Vector3(.94,1.32,.95),"ff541229" if d>.6 else "ffbc4110",Vector3(.42,a,.2))
+						m.oval(at+radial*.28,Vector3(.48,.82,.55),"ffda6400")
 					if j%3==0:
-						m.rock(ground+radial*1.99,Vector3(1.47,.76,1.21),"8e655193",Vector3(.1,a,.14))
+						var size := .65+.73*absf(sin(4.43*j))
+						m.rock(ground+radial*2.26,Vector3(size,.46,size),"815440b3",Vector3(.1,a,.14))
+						m.rock(ground+radial*1.18+Vector3.UP*(1.65+size),Vector3(size,size*.94,size),"543533bb",Vector3(.5,a,.19))
 			for i in (7 if e[0] == "hit" else 23):
 				var dir := Vector3(rng.randf_range(-1,1),rng.randf_range(-.7,1.),rng.randf_range(-1,1))
 				dir *= duration*6.
@@ -315,10 +323,78 @@ func _sample_case() -> MeshInstance3D:
 	return m.build(self)
 
 
+func _shell(pulse: bool) -> MeshInstance3D:
+	var shape := SphereMesh.new()
+	shape.radial_segments = 48
+	shape.rings = 14
+	shape.is_hemisphere = true
+	shape.radius = 1.
+	shape.height = 1.
+	var node := MeshInstance3D.new()
+	node.mesh = shape
+	var material := ShaderMaterial.new()
+	material.shader = preload("res://surface/field_energy.gdshader")
+	material.set_shader_parameter("pulse",pulse)
+	node.material_override = material
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(node)
+	return node
+
+
+func _boost(run) -> void:
+	if run.dash<=0.:
+		if jets:
+			jets.hide()
+		return
+	if not jets:
+		var m := Parts.new()
+		for side in [-1.,1.]:
+			var p := Vector3(.27*side,1.13,.24)
+			m.pipe(p,p+Vector3.BACK*.19,.18,SEAM)
+			for i in 7:
+				var a := TAU*i/7.
+				var offset := Vector3(sin(a),cos(a),0)*.072
+				var tip := p+Vector3(.19*side,-.43,1.18+sin(3.*i)*.38)
+				m.pipe(p+offset,tip,.028,COLD)
+				m.pipe(p+offset,p+offset+Vector3.BACK*.62,.049,"ddffff00")
+				var spark := tip+Vector3(.18*sin(i),.19*cos(i),.6)
+				m.pipe(spark,spark+Vector3.BACK*.33,.018,"32baff00")
+		jets = m.build(self)
+		jets.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	jets.show()
+	jets.position = pilot.position
+	jets.rotation.y = atan2(-run.drift.x,-run.drift.y)
+	jets.scale.z = .32+.78*sin(PI*run.dash/.21)
+
+
+func _supplies(run) -> void:
+	var active := {}
+	for drop in run.drops:
+		active[drop.at] = true
+	for drop in caches.keys():
+		if not active.has(drop) or run.pos.distance_to(run.base+drop)>32.:
+			caches[drop].queue_free()
+			caches.erase(drop)
+	for drop in run.drops:
+		var p: Vector2 = drop.at+run.base
+		if p.distance_to(run.pos)>32.:
+			continue
+		var key: Vector2 = drop.at
+		if not caches.has(key):
+			var m := Parts.new()
+			m.box(Vector3.ZERO,Vector3(.64,.33,.42),DARK)
+			for x in [-.21,0.,.21]:
+				m.box(Vector3(x,0,0),Vector3(.061,.38,.46),AMBER)
+			m.pipe(Vector3.UP*.2,Vector3.UP*.92,.024,AMBER)
+			caches[key] = m.build(self)
+		caches[key].position = Vector3(p.x,run.height(p)+.25,p.y)
+
+
 func _beacon(run) -> void:
 	if run.beacon_time<=0.:
 		if beacon:
 			beacon.visible = false
+			dome.hide()
 		return
 	if not beacon:
 		var m := Parts.new()
@@ -334,18 +410,28 @@ func _beacon(run) -> void:
 			m.pipe(arm,end,.047,mint)
 			if i%4==0:
 				m.pipe(arm,arm+Vector3.UP*.32,.039,mint)
+		for j in 6:
+			var arm := Vector3(sin(j*PI/3),0,cos(j*PI/3))
+			m.pipe(arm*.37,arm*.89+Vector3.UP*.44,.14,SEAM)
+			m.pipe(arm*.89+Vector3.UP*.44,arm*.89+Vector3.UP*.75,.11,mint)
+		dome = _shell(false)
 		beacon = m.build(self)
 		beacon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var point: Vector2 = run.base+run.beacon_at
 	beacon.visible = point.distance_to(run.pos)<32.
 	beacon.position = Vector3(point.x,run.height(point)+.09,point.y)
 	beacon.rotation.y = run.elapsed*.42
+	dome.visible = beacon.visible
+	dome.position = beacon.position
+	dome.scale = Vector3(run.BEACON_RADIUS,2.6,run.BEACON_RADIUS)
+	dome.material_override.set_shader_parameter("phase",run.elapsed*.68)
 
 
 func _pulse_wave(run) -> void:
 	if run.pulse_time<=0.:
 		if wave:
 			wave.visible = false
+			front.hide()
 		return
 	if not wave:
 		var m := Parts.new()
@@ -353,6 +439,9 @@ func _pulse_wave(run) -> void:
 			var a := TAU*j/48.
 			var b := a+TAU/52.
 			m.pipe(Vector3(sin(a),0,cos(a)),Vector3(sin(b),0,cos(b)),.006,COLD)
+			for band in [Vector3(.82,.027,.82),Vector3(.92,-.019,.92)]:
+				m.pipe(Vector3(sin(a)*band.x,band.y,cos(a)*band.z),Vector3(sin(b)*band.x,band.y,cos(b)*band.z),.003,"388dff00")
+		front = _shell(true)
 		wave = m.build(self)
 		wave.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var point: Vector2 = run.base+run.pulse_at
@@ -360,6 +449,10 @@ func _pulse_wave(run) -> void:
 	wave.visible = true
 	wave.position = Vector3(point.x,run.height(point)+.68,point.y)
 	wave.scale = Vector3(radius,12.,radius)
+	front.show()
+	front.position = wave.position-Vector3.UP*.59
+	front.scale = Vector3(radius,1.72,radius)
+	front.material_override.set_shader_parameter("phase",run.pulse_progress())
 
 
 func update(run, cam: Camera3D, dt: float, aspect: float) -> void:
@@ -418,6 +511,9 @@ func update(run, cam: Camera3D, dt: float, aspect: float) -> void:
 		else:
 			unit.pose(u.pos,u.face,u.stride,u.wind <= 0,u.flash*4.,u.wind)
 			unit.position.y = run.height(u.pos)
+	_boost(run)
+	if not run.drops.is_empty() or not caches.is_empty():
+		_supplies(run)
 	_pulse_wave(run)
 	_beacon(run)
 	for cache in run.caches.values():

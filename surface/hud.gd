@@ -149,13 +149,30 @@ func _map() -> void:
 		var key: String = trip.Sortie.Atlas.stock_key(trip.body.id,zone.id)
 		var amount := "" if trip.practice else "  ×%d" % Game.sim.deposits.get(key,0)
 		_text(zone.name+amount,cell+Vector2(56,42),16,GOLD if active else DIM,false)
+	# Give the selected landing target its own readout over the globe.
+	if not tall or h>1030.:
+		var card := Rect2(32,h-153,minf(498.,x-91.),119) if not tall else Rect2(x,y-111,width,100)
+		var at := card.position
+		var tone := Color(selected.color).lightened(.4)
+		_plate(card,tone,"",true)
+		draw_texture_rect(SectorArt.texture(selected.id),Rect2(at+Vector2(13,15),Vector2(68,68)),false)
+		_text("LANDING ZONE    /    "+trip.body.name.to_upper(),at+Vector2(93,26),15,tone,false)
+		_text(selected.label.to_upper(),at+Vector2(93,54),20,WHITE,false,true)
+		_text(selected.name+"    ·    "+place,at+Vector2(93,78),16,DIM,false)
+		if not tall:
+			draw_line(at+Vector2(16,88),card.end-Vector2(16,31),Color(tone,.36))
+			_text("SELECT A BIOME OR PLACE A PIN ON THE MAP",at+Vector2(19,108),15,tone,false)
 	var warning: bool = trip.body.protected and not trip.practice
 	var species: Dictionary = trip.Sortie.Fauna.SPECIES[trip.body.id]
 	var extras: Array = trip.Sortie.Atlas.EXTRAS[trip.body.id]
 	_text("Green marker   /   "+extras[0].name,Vector2(center,y+448),16,MINT)
 	var hint: String = "Protected   /   Samples raise Compact heat" if warning else species.hunter+"   ·   "+extras[1].name
 	_text(hint,Vector2(center,y+469),16,GOLD if warning else DIM)
-	_button("land","Land in "+selected.label,Rect2(x,y+480,width,57),true)
+	zones.land = Rect2(x,y+480,width,57)
+	draw_rect(zones.land,CYAN)
+	draw_colored_polygon([Vector2(x+22,y+517),Vector2(x+34,y+495),Vector2(x+46,y+517),Vector2(x+34,y+512)],INK)
+	draw_string(ThemeKit.CONSOLE,Vector2(x+54,y+516),"Land in "+selected.label,HORIZONTAL_ALIGNMENT_LEFT,width-82,22,INK)
+	draw_polyline([Vector2(x+width-29,y+500),Vector2(x+width-21,y+508),Vector2(x+width-29,y+516)],INK,2.)
 	_button("reset","Default pad",Rect2(x,y+547,width*.57,51))
 	_button("exit","Back",Rect2(x+width*.57+9,y+547,width*.43-9,51))
 
@@ -173,11 +190,14 @@ func _pause() -> void:
 	var coords: Vector2 = run.coordinates()
 	_text("%.5f°     %.5f°     ·     %d m traveled" % [coords.y,coords.x,run.traveled],mid+Vector2(0,75),18,DIM)
 	var gear: bool = trip.gear_log
-	_button("cargo_log","Cargo",Rect2(a+Vector2(0,92),Vector2(155,48)),not gear)
-	_button("gear_log","Loadout",Rect2(a+Vector2(166,92),Vector2(155,48)),gear)
-	if not down:
-		_button("survey","Scanner",Rect2(a+Vector2(332,92),Vector2(158,48)))
-	if gear:
+	var orders: bool = trip.orders_open and not down
+	for i in (2 if down else 4):
+		var active: bool = (i==0 and not gear and not orders) or (i==1 and gear and not orders) or (i==2 and orders)
+		var label: String = ["Cargo","Loadout","Orders","Scanner"][i]
+		_button(["cargo_log","gear_log","missions","survey"][i],label,Rect2(a+Vector2(124*i,92),Vector2(118,48)),active)
+	if orders:
+		_orders(run,a)
+	elif gear:
 		var gear_rows := [
 			["Suit",("Heavy" if run.bay.plans.get("rig",0)==1 else "Scout")+"    /    %.1f m/s" % run.bay.speed()],
 			["Protection","%d HP    /    %d shield" % [run.hp,run.shield]],
@@ -230,7 +250,14 @@ func _pause() -> void:
 				if not selected:
 					_diamond(row+Vector2(395,20),5.,ink)
 			_text(cue,row+Vector2(441 if enabled and not selected else 433,25),16,ink if enabled else DIM)
-		_text("Pack   %d / %d      ·      Cargo space   %d" % [run.bay.pack_size(run),run.bay.capacity(),run.room-run.samples],mid+Vector2(0,439),18,CYAN)
+		var used: int = run.bay.pack_size(run)
+		_text("PACK   %d / %d    ·    %d HOLD FREE" % [used,run.bay.capacity(),maxi(0,run.room-run.samples)],a+Vector2(6,437),16,CYAN,false)
+		_gauge(Rect2(a+Vector2(6,445),Vector2(238,6)),float(used)/run.bay.capacity(),MINT,run.bay.capacity())
+		if not down:
+			var tag := "Send to locker  ×1" if run.courier_ready else "Courier used"
+			if used<=0 and run.courier_ready:
+				tag = "Pack empty"
+			_scanner_button("courier",tag,Rect2(a+Vector2(259,418),Vector2(231,40)),used>0 and run.courier_ready,true)
 	var info := "Practice only   /   Campaign unchanged" if trip.practice else "Return to orbit to keep survey data and samples"
 	if down:
 		info = "Rescue complete   /   Field pack lost"
@@ -244,8 +271,31 @@ func _pause() -> void:
 	else:
 		_button("exit","Back to title" if trip.practice else "Back to ship",Rect2(a+Vector2(239,495),Vector2(251,56)))
 		if not down:
-			var tip := "Select an equipped weapon to reload" if gear else "Tap a distance to track the nearest source"
+			var tip := "Tap a distance to track the nearest source"
+			if gear:
+				tip = "Time a green reload for +50% on the next shot"
+			elif orders:
+				tip = "One field order per landing"
 			_text(tip,mid+Vector2(0,599),18,DIM)
+
+
+func _orders(run, a: Vector2) -> void:
+	for i in run.ORDERS.size():
+		var job: Array = run.ORDERS[i]
+		var point := a+Vector2(0,156+i*92)
+		var active: bool = run.assignment==i
+		var ink := MINT if active else (CYAN if run.assignment<0 else DIM)
+		_plate(Rect2(point,Vector2(490,84)),ink)
+		_text(job[0].to_upper(),point+Vector2(15,26),17,ink,false,true)
+		_text(job[1]+"    /    "+job[3],point+Vector2(15,54),17,WHITE,false)
+		if run.assignment<0:
+			_button("take_"+str(i),"Accept",Rect2(point+Vector2(366,16),Vector2(110,52)))
+		elif active:
+			_gauge(Rect2(point+Vector2(15,65),Vector2(456,6)),float(run.progress())/job[2],ink,mini(15,job[2]))
+			_text("PAID" if run.completed else "%d / %d" % [run.progress(),job[2]],point+Vector2(420,36),18,ink)
+		else:
+			_text("LOCKED",point+Vector2(419,40),16,DIM)
+	_text("Progress starts on acceptance. Rewards apply automatically.",a+Vector2(245,448),16,GOLD)
 
 
 func _circle(p: Vector2, r: float, id: String, glyph: String, key: String, col: Color, wait := 0.) -> void:
@@ -339,6 +389,13 @@ func _walk() -> void:
 			draw_texture_rect(SectorArt.texture(region.resource.id),Rect2(tag.position+Vector2(3,-1),Vector2(30,30)),false)
 		_text(caption,p+Vector2(15 if icon else 0,0),18,col)
 		draw_polyline(PackedVector2Array([p+Vector2(-6,7),p+Vector2(0,13),p+Vector2(6,7)]),col,2,true)
+	for drop in run.drops:
+		var at: Vector2 = run.base+drop.at
+		var dist: float = run.pos.distance_to(at)
+		var mark := _project(at,1.35)
+		if dist<20. and Rect2(106,155,w-212,h-290).has_point(mark):
+			_plate(Rect2(mark-Vector2(95,22),Vector2(190,31)),GOLD)
+			_text("AMMO   /   %d m    ·    %ds" % [ceili(dist),ceili(drop.life)],mark,16,GOLD)
 	var threat := ""
 	var urgency := INF
 	for u in run.units:
@@ -364,14 +421,18 @@ func _walk() -> void:
 					var alert := "DODGE" if windup<=0. else "%.1f s" % windup
 					threat = "%s    /    %s    /    %s" % [u.species.attack.to_upper(),side,alert]
 			if p.y>=70. and p.y<h-85. and p.x>64. and p.x<w-64.:
-				var cue: String = u.species.hunter+("   %d / %d" % [ceili(u.hp),u.max] if u.alert>0. else "")
+				var metres := ceili(run.pos.distance_to(u.pos))
+				var cue: String = u.species.hunter+"   /   %d m" % metres
+				var reach: bool = metres<=run.GUN_RANGE[run.weapon]
+				draw_rect(Rect2(p-Vector2(92,28),Vector2(184,34)),Color("081121ec"))
+				draw_rect(Rect2(p-Vector2(92,28),Vector2(4,34)),RED if u.wind>0. else (GOLD if reach else DIM))
 				if goal.get("hunt")==u.tile:
 					_brackets(Rect2(p-Vector2(77,28),Vector2(154,36)),RED)
 				_text(cue.to_upper(),p-Vector2(0,7),16,RED if u.wind>0. else WHITE)
 		elif u.wind > 0:
 			_text("!",p+Vector2(0,-10),25,RED)
-		draw_rect(Rect2(p.x-20,p.y,40,4),INK)
-		draw_rect(Rect2(p.x-20,p.y,40.*u.hp/u.max,3),RED)
+		var span := 164. if u.has("species") else 70.
+		_gauge(Rect2(p.x-span*.5,p.y,span,5),float(u.hp)/u.max,RED,10 if u.has("species") else 5)
 	for item in trip.hits:
 		_text(str(item[1]),_project(item[0]+run.base,2.52-item[2]),23,WHITE)
 	_location(run)
@@ -458,6 +519,8 @@ func _walk() -> void:
 		label = "Route complete   /   Return to jumper" if left==0 else "Route   /   %d stops left" % left
 		if left>0 and goal.kind=="home":
 			label = "Route paused   /   Make cargo space"
+	elif run.assignment>=0 and not run.completed:
+		label = "%s    /    %d of %d" % [run.ORDERS[run.assignment][1],run.progress(),run.ORDERS[run.assignment][2]]
 	elif run.elapsed<6. and run.nearby.is_empty():
 		label = "Drag left to move   ·   Drag right to look" if mobile else "WASD   Move     /     Right drag   Look     /     Space   Fire"
 		if mobile and run.elapsed>3.:
@@ -576,16 +639,27 @@ func _suit(run) -> void:
 	var low: bool = run.hp<=30.
 	_plate(Rect2(a,Vector2(width,100)),RED if low else CYAN,"suit_log")
 	var suit := "HEAVY" if run.bay.plans.get("rig",0)==1 else "SCOUT"
-	_text("SUIT    /    "+suit,a+Vector2(14,23),15,DIM,false)
-	_text("%.1f m/s" % run.velocity.length(),a+Vector2(181,23),16,WHITE)
+	_text(suit+"   /   SUIT",a+Vector2(13,22),15,DIM,false)
+	var status := "%.1f m/s" % run.velocity.length()
+	if run.hurt>0.:
+		status = "Regen %.1fs" % run.hurt
+	elif run.shield<run.bay.shield_cap():
+		status = "+%d / s" % run.bay.recovery()
+	_text(status,a+Vector2(173,22),16,GOLD if run.hurt>0. else CYAN)
 	for i in 2:
-		var y := 46+i*30
+		var at := a+Vector2(12,30+i*32)
 		var value: float = run.hp if i else run.shield
 		var cap: float = 100. if i else run.bay.shield_cap()
 		var col := (RED if low else MINT) if i else (CYAN if value>0. else GOLD)
-		_text("HEALTH" if i else "SHIELD",a+Vector2(14,y),15,col,false)
-		_text("%d / %d" % [ceili(value),cap],a+Vector2(176,y),16,WHITE)
-		_gauge(Rect2(a+Vector2(14,y+6),Vector2(width-27,7)),value/cap,col,14)
+		var c := at+Vector2(10,13)
+		if i:
+			draw_line(c-Vector2(8,0),c+Vector2(8,0),col,5.)
+			draw_line(c-Vector2(0,8),c+Vector2(0,8),col,5.)
+		else:
+			draw_polyline([c+Vector2(-8,-7),c+Vector2(8,-7),c+Vector2(7,3),c+Vector2(0,10),c+Vector2(-7,3),c+Vector2(-8,-7)],col,2.)
+		_gauge(Rect2(at+Vector2(27,7),Vector2(115,13)),value/cap,col,10)
+		_text(str(ceili(value)),at+Vector2(157,20),20,WHITE)
+		_text("/"+str(int(cap)),at+Vector2(190,19),14,DIM)
 
 
 func _weapons(run) -> void:
@@ -595,8 +669,15 @@ func _weapons(run) -> void:
 		var active: bool = i==run.weapon
 		var low: bool = run.magazine[i]<=run.CLIPS[i]*.25
 		var col := (RED if low else GOLD) if active else DIM
+		if run.charged==i:
+			col = MINT
 		_plate(Rect2(a,Vector2(162,82)),col,"load" if active else ("one" if i==0 else "two"))
-		var caption := "1   CARBINE" if i==0 else "2   SCATTERGUN"
+		var caption := "CARBINE" if i==0 else "SCATTERGUN"
+		draw_rect(Rect2(a+Vector2(3,4),Vector2(149,22)),Color(col,.15))
+		var reach := "%dm" % run.GUN_RANGE[i]
+		if run.charged==i:
+			reach = "+50%"
+		_text(reach,a+Vector2(130,21),15,col)
 		if active and run.counter>0.:
 			caption = "2× HIT    %.1f s" % run.counter
 			col = MINT
@@ -613,11 +694,14 @@ func _weapons(run) -> void:
 		else:
 			_text("%02d" % run.magazine[i],a+Vector2(34,55),28,WHITE,true,true)
 			_text("/  %d" % run.reserve[i],a+Vector2(84,54),17,DIM)
+			if low:
+				_text("LOW" if run.magazine[i]>0 else "DRY",a+Vector2(131,53),16,RED)
 			var gun := a+Vector2(110,38)
-			draw_rect(Rect2(gun,Vector2(28,8)),col)
-			draw_line(gun+Vector2(18,3),gun+Vector2(41,3),col,3. if i==0 else 6.)
-			draw_line(gun+Vector2(6,4),gun+Vector2(2,17),col,5.)
-			draw_line(gun+Vector2(18,4),gun+Vector2(20,15),col,5.)
+			if not low:
+				draw_rect(Rect2(gun,Vector2(28,8)),col)
+				draw_line(gun+Vector2(18,3),gun+Vector2(41,3),col,3. if i==0 else 6.)
+				draw_line(gun+Vector2(6,4),gun+Vector2(2,17),col,5.)
+				draw_line(gun+Vector2(18,4),gun+Vector2(20,15),col,5.)
 		var fraction: float = 1.-run.loading/run.reload_duration() if loading else float(run.magazine[i])/run.CLIPS[i]
 		var bar := Rect2(a+Vector2(11,66),Vector2(141,6))
 		_gauge(bar,fraction,GOLD if loading else col,10 if i==0 else 8)
@@ -639,6 +723,8 @@ func _radar(p: Vector2, radius: float, expanded := false) -> void:
 	var north := Vector2.UP.rotated(yaw)
 	_text("N",p+north*(radius-12)+Vector2(0,5),15,WHITE)
 	for region in run.signals():
+		if expanded and trip.nav.filter_index and (region.done or not trip.nav.matches(run,region)):
+			continue
 		var offset: Vector2 = (region.pos-run.pos).rotated(yaw)*scale_m
 		if offset.length()>radius-3:
 			continue
@@ -765,7 +851,11 @@ func _survey() -> void:
 	_plate(box,CYAN,"",true)
 	var a := box.position
 	_text("FIELD SCANNER",a+Vector2(23,40),24,WHITE,false,true)
-	_text(trip.body.name.to_upper(),a+Vector2(box.size.x-145,39),17,CYAN)
+	if not nav.planning:
+		var rect := Rect2(a+Vector2(box.size.x-265,8),Vector2(179,44))
+		_button("filter",nav.FILTERS[nav.filter_index]+"   ›",rect,nav.filter_index!=0)
+	else:
+		_text(trip.body.name.to_upper(),a+Vector2(box.size.x-145,39),17,CYAN)
 	var pos := a+Vector2(box.size.x-46,30)
 	zones["resume"] = Rect2(pos-Vector2(32,27),Vector2(64,54))
 	for i in [-1.,1.]:
@@ -831,6 +921,9 @@ func _survey() -> void:
 		var dir: Vector2 = nav.delta(run,item)
 		_text("%03d°" % posmod(roundi(rad_to_deg(dir.angle())+90),360),row+Vector2(width-112,30),17,DIM)
 		_text("%d m" % ceili(dir.length()),row+Vector2(width-41,30),19,DIM if empty else ink)
+	if nav.signals.is_empty():
+		_text("No matching signals",b+Vector2(width*.5,201),19,DIM)
+		_text("Change the filter or explore farther",b+Vector2(width*.5,231),16,CYAN)
 	var footer := b+Vector2(0,370)
 	var left := Rect2(footer,Vector2(width*.47,51))
 	var right := Rect2(footer+Vector2(width*.5,0),Vector2(width*.5,51))

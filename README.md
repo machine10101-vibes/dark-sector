@@ -511,3 +511,19 @@ The title checks the HTTPS channel at startup and every five minutes while open.
 2. Increase both Android version fields in `export_presets.cfg`. Keep the package name and original release key. Set `DS_STORE` to the private PKCS12 path and `DS_PASSWORD_FILE` to its password file outside the project.
 3. Run `bash tools/android/build.sh`. This compiles the updater into a second DEX, aligns and signs the full game, checks the signer and reassembles the download for comparison. The editor-only APK lacks the updater and signature.
 4. Commit `web/android.json` and the corresponding `web/android/<sha256>/` directory together. Publish the same files at the root of the Pages branch. Keep the previous version available for cached clients. On main the release workflow independently verifies the APK and publishes the versioned GitHub download. Never put signing material in source control.
+
+### Planetfall field orders • 1.0.10
+
+From the title choose **Planetfall** to practice, or deploy the jumper from a campaign ship. Open **Field log → Orders** to accept one objective per landing. Progress starts when you accept, and the reward applies in the field.
+
+| Order | Objective | Reward |
+| --- | --- | --- |
+| Cartographer | Map four sites | One shield beacon |
+| Pathfinder | Travel 180 m | Two stun pulses |
+| Vanguard | Defeat three hostiles | 30 seconds of sprint |
+
+**Cargo → Send to locker** moves the current pack into the jumper once per landing. It frees pack slots while preserving the mothership hold limit. Return to orbit to keep samples. **Field scanner** cycles through all sites, available samples, new site types and utilities. Starting a route restores the full list. Harvest considers the return leg when selecting sites.
+
+Time a reload in the green band to charge the next shot by 50%. A miss spends the charge. Walk within 1.8 m of a fallen guard’s supply case within 45 seconds to refill carried weapons. Spare ammunition remains until the case expires. Switching to an empty gun starts a reload if you have reserves. Medkits resume shield recharge immediately. Stun pulses spare already stunned targets. Grenades reach a clear lock out to 10.75 m.
+
+Run `godot --headless --script tests/field_orders.gd` to check the orders, combat and collection rules, plus phone and tablet controls.

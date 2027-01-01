@@ -36,6 +36,7 @@ var pointer := Vector2.ZERO
 var touch := false
 var hits := []
 var gear_log := false
+var orders_open := false
 var nav := preload("res://surface/field_nav.gd").new()
 
 
@@ -170,6 +171,7 @@ func touchdown(animate := false) -> void:
 	cam.near = .06
 	cam.far = 150.
 	nav = preload("res://surface/field_nav.gd").new()
+	orders_open = false
 	run = Sortie.new(body,pin)
 	if not practice:
 		run.use_hold(Game.sim)
@@ -319,8 +321,23 @@ func _face(item: Dictionary) -> void:
 func command(action: String) -> void:
 	if screen=="closed":
 		return
+	if screen=="pause" and action=="missions":
+		orders_open = not orders_open
+		return
+	if screen=="pause" and orders_open and action.begins_with("take_"):
+		var index := action.trim_prefix("take_")
+		if index.is_valid_int():
+			run.take_order(index.to_int())
+		return
+	if screen=="pause" and not orders_open and action=="courier":
+		if run.send_pack():
+			audio.play("scan_done")
+		return
 	if screen=="survey":
 		match action:
+			"filter":
+				if not nav.planning:
+					nav.cycle_filter(run)
 			"survey","resume":
 				screen = "walk"
 			"range": nav.scale_index = (nav.scale_index+1)%nav.SCALES.size()
@@ -385,6 +402,7 @@ func command(action: String) -> void:
 		nav.select({})
 		return
 	if screen in ["pause","down"] and action in ["gear_log","cargo_log"]:
+		orders_open = false
 		gear_log = action=="gear_log"
 		return
 	if screen in ["walk","pause"] and action=="survey":
@@ -447,6 +465,7 @@ func command(action: String) -> void:
 		"retry": touchdown(true)
 		"reset": pin = Vector2.ZERO
 		"pause","suit_log":
+			orders_open = false
 			gear_log = action=="suit_log"
 			_release()
 			screen = "pause"
