@@ -70,6 +70,7 @@ var stage: Node3D
 func _ready() -> void:
 	layer = 30
 	stage_host = SubViewportContainer.new()
+	stage_host.size = get_viewport().get_visible_rect().size
 	stage_host.stretch = true
 	stage_host.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(stage_host)
@@ -79,7 +80,6 @@ func _ready() -> void:
 	stage_view.transparent_bg = false
 	stage_view.handle_input_locally = false
 	stage_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	stage_view.size = Vector2i(1280, 720)
 	stage_host.add_child(stage_view)
 	stage = Yard.new()
 	stage_view.add_child(stage)
@@ -189,6 +189,7 @@ func _ready() -> void:
 		box.minimum_size_changed.connect(_fit, CONNECT_DEFERRED)
 	_show_root()
 	get_viewport().size_changed.connect(_fit)
+	_fit()
 	call_deferred("_fit")
 
 
@@ -228,8 +229,9 @@ func _process(_delta: float) -> void:
 
 func _fit() -> void:
 	var screen := get_viewport().get_visible_rect().size
-	if screen.x < 64.0:
-		screen = Vector2(1280, 720)
+	# Android can briefly report an empty surface during launch or rotation.
+	if screen.x < 64.0 or screen.y < 64.0:
+		return
 	stage_host.position = Vector2.ZERO
 	stage_host.size = screen
 	backdrop.position = Vector2.ZERO
