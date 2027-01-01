@@ -63,16 +63,33 @@ func _init() -> void:
 			_armory(cabinet)
 		else:
 			_laboratory(cabinet)
-	var forge := Parts.new()
+	var forge := Parts.new(true)
 	for j in 5:
 		forge.box(Vector3(0,1.546,-1.89+j*.078),Vector3(.81,.017,.049),HOT)
 	for side in [-1,1]:
 		forge.pipe(Vector3(side*.48,1.58,-1.91),Vector3(side*.48,2.44,-1.91),.083,SKIN)
 		forge.box(Vector3(side*.48,1.8,-1.91),Vector3(.137,.19,.15),IRON)
+	# Twin hydraulic columns, ribbed heaters and a clamped die.
+	for s in [-1.,1.]:
+		var x: float = s*.835
+		forge.box(Vector3(x,1.91,-1.724),Vector3(.433,.76,.312),DARK)
+		forge.pipe(Vector3(x,1.606,-1.942),Vector3(x,2.222,-1.942),.198,"ab5323")
+		for i in 8:
+			var p := Vector3(x,1.636+i*.076,-1.942)
+			forge.pipe(p,p+Vector3.UP*.044,.244,HOT if i%2 else SKIN)
+		forge.box(Vector3(x,2.27,-1.905),Vector3(.318,.081,.41),IRON)
+		forge.pipe(Vector3(x,2.29,-1.934),Vector3(s*.497,2.389,-1.934),.071,TRIM)
+		forge.pipe(Vector3(.32*s,2.46,-1.85),Vector3(.32*s,1.91,-1.85),.109,SKIN)
+		forge.box(Vector3(.304*s,1.575,-1.845),Vector3(.111,.057,.3),IRON)
+		for j in 5:
+			forge.box(Vector3(.114*s,1.087+j*.071,-1.96),Vector3(.19,.037,.05),CYAN if j<3 else TRIM)
 	forge.build(self)
 	var head := Parts.new()
 	head.box(Vector3.ZERO,Vector3(.86,.16,.38),IRON)
 	head.box(Vector3(0,-.083,0),Vector3(.76,.042,.29),HOT)
+	head.box(Vector3(0,.106,0),Vector3(.52,.098,.278),SKIN)
+	for j in 9:
+		head.box(Vector3((j-4)*.086,0,-.196),Vector3(.047,.133,.024),TRIM if j%2 else DARK,Vector3(0,0,.37))
 	press = head.build(self,Vector3(0,1.98,-1.86))
 	add_child(bench_light)
 	bench_light.position = Vector3(0,1.73,-2.04)
@@ -90,7 +107,7 @@ func _armory(cabinet: Node3D) -> void:
 			rack.box(Vector3(x,y-.103,-.417),Vector3(.069,.064,.269),IRON)
 			rack.box(Vector3(x,y-.073,-.554),Vector3(.071,.095,.048),TRIM)
 		rack.box(Vector3(-.78,y,-.29),Vector3(.035,.12,.043),CYAN)
-		var gun := Parts.new()
+		var gun := Parts.new(true)
 		gun.box(Vector3.ZERO,Vector3(.67,.161,.123),SKIN if i==0 else TRIM)
 		gun.box(Vector3(.464,.031,0),Vector3(.32,.114,.145),IRON)
 		gun.box(Vector3(.63,0,0),Vector3(.065,.228,.155),DARK)
@@ -102,6 +119,25 @@ func _armory(cabinet: Node3D) -> void:
 		gun.pipe(Vector3(-.63,0,0),Vector3(-.781,0,0),.107 if i==0 else .173,DARK)
 		if i==1:
 			gun.pipe(Vector3(-.234,-.097,0),Vector3(-.589,-.097,0),.107,IRON)
+		# A long optic and finned barrel distinguish the carbine from
+		# the scattergun's two tubes, wrapped pump and round magazine.
+		for j in 7:
+			gun.box(Vector3(-.28+j*.07,.085,-.077),Vector3(.037,.056,.032),DARK)
+			gun.box(Vector3(-.278+j*.059,-.018,-.064),Vector3(.035,.053,.023),IRON)
+			var ring := Vector3(-.342-j*.044,0,0)
+			gun.pipe(ring,ring+Vector3.LEFT*.022,.113 if i==0 else .17,TRIM if i else IRON)
+		if i==0:
+			gun.pipe(Vector3(-.183,.17,0),Vector3(.197,.17,0),.098,IRON)
+			gun.pipe(Vector3(-.188,.17,0),Vector3(-.093,.17,0),.136,SKIN)
+			gun.pipe(Vector3(-.198,.17,0),Vector3(-.183,.17,0),.093,CYAN)
+			gun.box(Vector3(-.115,-.144,-.053),Vector3(.107,.155,.048),TRIM,Vector3(0,0,-.18))
+		else:
+			for spec in [[0.,.104,.304,DARK],[.104,.13,.246,SKIN],[.13,.142,.192,IRON],[.142,.15,.079,HOT]]:
+				gun.pipe(Vector3(-.075,-.084,-spec[0]),Vector3(-.075,-.084,-spec[1]),spec[2],spec[3])
+			for j in 6:
+				gun.box(Vector3(-.551+.04*j,-.1,0),Vector3(.024,.135,.145),"d59243")
+		for j in 4:
+			gun.box(Vector3(.342+j*.063,.037,-.082),Vector3(.026,.088,.024),SKIN,Vector3(0,0,.24))
 		cradles.append(gun.build(cabinet,Vector3(0,1.825-i*.56,-.413)))
 	rack.build(cabinet)
 	var box := Parts.new()
@@ -124,6 +160,16 @@ func _laboratory(cabinet: Node3D) -> void:
 		lab.box(Vector3(.555,1.74,-.51),span,"128974")
 	lab.pipe(Vector3(-.32,.81,-.519),Vector3(-.32,1.02,-.519),.739,IRON)
 	lab.pipe(Vector3(-.32,1.024,-.519),Vector3(-.32,1.054,-.519),.61,CYAN)
+	for j in 4:
+		var p := Vector3(.34+j*.146,.815,-.412)
+		for lift in [.02,.091,.41,.466]:
+			lab.pipe(p+Vector3.UP*lift,p+Vector3.UP*(lift+.034),.142,SKIN)
+		lab.box(p+Vector3(0,.208,-.071),Vector3(.034,.152,.018),DARK)
+	for i in 16:
+		var a := TAU*i/16.
+		var point := Vector3(-.32+.347*cos(a),.943,-.519+.347*sin(a))
+		lab.box(point,Vector3(.079,.14,.081),TRIM if i%4==0 else SKIN,Vector3(0,-a,0))
+		lab.box(point+Vector3.UP*.077,Vector3(.072,.025,.049),CYAN,Vector3(0,-a,0))
 	lab.build(cabinet)
 	var orb := Parts.new()
 	for i in 5:
@@ -132,6 +178,21 @@ func _laboratory(cabinet: Node3D) -> void:
 			var p := TAU*j/24.
 			var q := TAU*(j+1)/24.
 			orb.pipe(plane*Vector3(cos(p),sin(p),0)*.352,plane*Vector3(cos(q),sin(q),0)*.352,.009,CYAN)
+	# Render the globe as one rotating mesh, including orbital markers.
+	orb.oval(Vector3.ZERO,Vector3.ONE*.605,"134965a4")
+	for j in 5:
+		var latitude := (j-2)*.415
+		var radius := cos(latitude)*.334
+		for i in 32:
+			var p := Vector3(cos(i*TAU/32.)*radius,sin(latitude)*.334,sin(i*TAU/32.)*radius)
+			orb.pipe(p,p.rotated(Vector3.UP,-TAU/32.),.007,"52bcff32")
+	for i in 48:
+		var axis := Vector3(cos(i*TAU/48.),0,sin(i*TAU/48.))
+		if i%8!=0:
+			orb.pipe(axis*.449,axis.rotated(Vector3.UP,-TAU/48.)*.449,.012,"ffc44c14")
+		if i%16==0:
+			orb.oval(axis*.45,Vector3.ONE*.06,HOT)
+			orb.pipe(axis*.344,axis*.442,.009,TRIM)
 	projector = orb.build(cabinet,Vector3(-.32,1.553,-.594))
 
 

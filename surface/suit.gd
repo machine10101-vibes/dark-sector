@@ -194,6 +194,19 @@ func loadout(heavy: bool, scatter: bool) -> void:
 				m.box(Vector3(s*.46,.535,.119-j*.095),Vector3(.172,.053,.043),"a0a8ae",Vector3(0,0,-.29*s))
 			m.box(Vector3(.175*s,.418,-.319),Vector3(.224,.291,.067),"354358",Vector3(-.24,.41*s,.08*s))
 			m.box(Vector3(.175*s,.44,-.364),Vector3(.182,.043,.032),"e58933",Vector3(-.24,.41*s,.08*s))
+			# Layered shoulder guards and exposed shield cells.
+			var joint := Vector3(.396*s,.486,-.316)
+			for spec in [[0.,.033,.236,RUBBER],[.033,.052,.192,EDGE],[.052,.061,.144,"334661"],[.061,.069,.105,BLUE]]:
+				m.pipe(joint+Vector3.FORWARD*spec[0],joint+Vector3.FORWARD*spec[1],spec[2],spec[3])
+			for i in 6:
+				var axis := Vector3(cos(i*PI/3.),sin(i*PI/3.),0.)
+				m.box(joint+axis*.096+Vector3.FORWARD*.06,Vector3(.024,.022,.021),"ff9638")
+			for i in 3:
+				var plate := Vector3(.529*s,.538-.067*i,-.04)
+				m.box(plate,Vector3(.071,.086,.37-.043*i),EDGE if i==0 else STEEL,Vector3(0,0,-s*.26))
+				m.box(plate+Vector3.RIGHT*.039*s,Vector3(.02,.029,.217),BLUE if i==1 else RUBBER)
+			m.box(Vector3(s*.185,.094,-.154),Vector3(.13,.178,.09),STEEL)
+			m.box(Vector3(s*.185,.117,-.209),Vector3(.093,.04,.026),"fa9b46")
 		armor = m.build(body)
 		m = Parts.new(true)
 		m.box(Vector3(0,.086,-.172),Vector3(.186,.206,.932),RUBBER)

@@ -102,6 +102,17 @@ func _init() -> void:
 		door.box(Vector3(s*1.069,.088,-1.24),Vector3(.088,.047,2.48),TRIM)
 		for j in 5:
 			door.box(Vector3(s*.947,.102,-.247-j*.49),Vector3(.066,.022,.204),ICE)
+	# The guide strips and folding edge guards travel with the ramp.
+	for s in [-1.,1.]:
+		for j in 8:
+			var z := -.17-.306*j
+			door.box(Vector3(s*.71,.107,z),Vector3(.16,.027,.244),BLACK)
+			door.box(Vector3(s*.71,.126,z),Vector3(.096,.014,.163),ICE if j%2==0 else TRIM)
+			door.box(Vector3(s*.22,.108,z),Vector3(.446,.025,.068),TRIM if j%3==0 else PLATE,Vector3(0,-s*.47,0))
+		for z in [-.21,-1.26,-2.35]:
+			door.pipe(Vector3(s*1.04,.11,z),Vector3(s*1.04,.242,z),.084,BLACK)
+		door.pipe(Vector3(s*1.04,.242,-.21),Vector3(s*1.04,.242,-2.35),.069,PLATE)
+		door.box(Vector3(s*1.04,.24,-1.28),Vector3(.075,.075,.45),TRIM)
 	ramp = door.build(self,Vector3(0,.65,-2.36))
 	add_child(workshop)
 	add_child(lamp)
