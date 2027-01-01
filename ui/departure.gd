@@ -154,9 +154,8 @@ func _draw() -> void:
 		draw_rect(Rect2(-18,-14,516,556),Color("020c1ae8"))
 	else:
 		var mark_y := (minf(size.y * .065, 51 * unit) - origin.y) / unit
-		for i in 3:
-			draw_line(Vector2(i*10, mark_y+8), Vector2(i*10+8, mark_y-8), GOLD, 4., true)
-		_label(Vector2(46, mark_y+8),"DARK SECTOR", 22, WHITE, 264, true)
+		draw_texture_rect(preload("res://ui/brand/emblem.png"), Rect2(0, mark_y-21, 42, 42), false)
+		draw_texture_rect(preload("res://ui/brand/wordmark.png"), Rect2(52, mark_y-13, 204, 26), false)
 		if not tall:
 			_label(Vector2(280, mark_y+7),"A S H E N   R E A C H", 16, FAINT)
 	if not keyboard_open or origin.y >= visible_top:
