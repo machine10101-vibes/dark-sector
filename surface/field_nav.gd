@@ -11,6 +11,13 @@ var pin := {}
 var tracking := ""
 var signals := []
 var page := 0
+const SCALES := [64,32,96]
+var scale_index := 0
+var north_up := false
+var placing := false
+var saved := []
+var history := []
+var note := ""
 var _best := []
 var _length := 0.
 
@@ -39,6 +46,9 @@ func delta(run, item: Dictionary) -> Vector2:
 
 
 func open(run) -> void:
+	placing = false
+	history.clear()
+	note = ""
 	planning = false
 	draft.clear()
 	signals.clear()
@@ -49,11 +59,170 @@ func open(run) -> void:
 	signals.sort_custom(func(a,b): return delta(run,a).length_squared()<delta(run,b).length_squared())
 
 
+# Tile tokens outlive streamed terrain. Display labels and guard flags can change.
+func stop_index(stops: Array, item: Dictionary) -> int:
+	if not item.has("tile"):
+		return -1
+	for i in stops.size():
+		var tile = stops[i].get("tile")
+		if typeof(tile)==typeof(item.tile) and tile==item.tile:
+			return i
+	return -1
+
+
+func begin(run) -> void:
+	planning = true
+	placing = false
+	history.clear()
+	note = ""
+	draft = _pending(run,route)
+
+
+func _pending(run, stops: Array) -> Array:
+	var result := []
+	for stop in stops:
+		if stop.has("tile") and not run.mapped.has(stop.tile):
+			var index := stop_index(signals,stop)
+			result.append(signals[index] if index>=0 else stop)
+	return result
+
+
+func remember() -> void:
+	history.append(draft.duplicate())
+	if history.size()>24:
+		history.pop_front()
+	note = ""
+
+
+func undo() -> void:
+	if not history.is_empty():
+		draft = history.pop_back()
+		note = "Last edit undone"
+
+
 func toggle_stop(item: Dictionary) -> void:
-	if draft.has(item):
-		draft.erase(item)
+	var index := stop_index(draft,item)
+	if index>=0:
+		remember()
+		draft.remove_at(index)
 	elif draft.size()<MAX_STOPS:
+		remember()
 		draft.append(item)
+	else:
+		note = "Five stops max  /  Remove one first"
+
+
+func shorten(run) -> void:
+	if draft.size()<2:
+		return
+	var before := distance(run,draft)
+	var original := draft.duplicate()
+	optimize(run)
+	var gain := before-distance(run,draft)
+	if gain>.001:
+		draft = original
+		remember()
+		draft = _best
+		note = "Shorter by %.1f m" % gain
+	else:
+		note = "Already shortest"
+
+
+func skip_stop(run) -> void:
+	objective(run)
+	if route.size()>1:
+		var skipped: Dictionary = route.pop_front()
+		note = "Skipped  /  "+skipped.name
+
+
+func free_space(run) -> int:
+	return maxi(0,mini(run.room-run.samples,run.bay.capacity()-run.bay.pack_size(run)))
+
+
+func suggest(run, harvest: bool) -> void:
+	if not planning:
+		return
+	var stops := []
+	var seen: Dictionary = run.field_types.duplicate()
+	var stock := {}
+	var space := free_space(run)
+	for item in signals:
+		if item.kind=="guard":
+			continue
+		if harvest:
+			if stops.size()>=space:
+				break
+			if not item.has("material") or run.remaining(item.material)<=stock.get(item.material,0):
+				continue
+			stock[item.material] = stock.get(item.material,0)+1
+		else:
+			if seen.size()>=run.SURVEY_GOAL:
+				break
+			if seen.has(item.kind):
+				continue
+			if item.has("material") and run.remaining(item.material)>0:
+				if space<=0:
+					continue
+				space -= 1
+			seen[item.kind] = true
+		stops.append(item)
+		if stops.size()==MAX_STOPS:
+			break
+	if stops.is_empty():
+		note = "No eligible sites nearby"
+		if harvest and space==0:
+			note = "No cargo space"
+		elif not harvest and run.survey_paid:
+			note = "Survey already complete"
+		return
+	remember()
+	draft = stops
+	optimize(run)
+	note = ("Harvest  /  %d samples" if harvest else "Survey  /  %d new types") % draft.size()
+
+
+func save_route() -> void:
+	if planning and not draft.is_empty():
+		saved = draft.duplicate(true)
+		note = "Saved for this landing"
+
+
+func load_route(run) -> void:
+	var stops := _pending(run,saved)
+	if stops.is_empty():
+		note = "No saved stops left"
+		return
+	if not planning:
+		begin(run)
+	remember()
+	draft = stops
+	note = "Restored  /  %d stops" % draft.size()
+
+
+func place(run, offset: Vector2) -> void:
+	if not placing or not offset.is_finite() or offset.length()>SCALES[scale_index]+.01:
+		return
+	if offset.length()<=2.:
+		note = "Tap farther than 2 m away"
+		return
+	select({"name":"Field pin","kind":"pin","at":run.pos-run.base+offset})
+	note = "Field pin set"
+
+
+func threat(run) -> void:
+	var best := INF
+	var target := {}
+	for u in run.units:
+		var d: float = run.pos.distance_to(u.pos)
+		if u.hp>0 and d<=SCALES[scale_index] and d<best:
+			best = d
+			target = u
+	if target.is_empty():
+		note = "No hostiles in range"
+		return
+	var title: String = target.species.hunter if target.has("species") else "Ruin guard"
+	select({"name":title,"kind":"guard","enemy":target.id,"at":target.pos-run.base})
+	note = "Tracking  /  "+title
 
 
 func start_route(run) -> void:
@@ -99,6 +268,9 @@ func optimize(run, start := 0) -> void:
 
 
 func select(item: Dictionary) -> void:
+	placing = false
+	history.clear()
+	note = ""
 	detour = false
 	planning = false
 	draft.clear()
@@ -177,6 +349,14 @@ func objective(run) -> Dictionary:
 			if pin.is_empty():
 				tracking = ""
 
+	if pin.has("enemy"):
+		for unit in run.units:
+			if unit.id==pin.enemy and unit.hp>0:
+				pin.at = unit.pos-run.base
+				return pin
+		pin = {}
+	if pin.get("kind")=="pin" and delta(run,pin).length()<=2.:
+		pin = {}
 	if not pin.is_empty():
 		if pin.has("tile") and run.mapped.has(pin.tile):
 			pin = {}

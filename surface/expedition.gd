@@ -169,7 +169,7 @@ func touchdown(animate := false) -> void:
 	cam.v_offset = 0.
 	cam.near = .06
 	cam.far = 150.
-	nav.select({})
+	nav = preload("res://surface/field_nav.gd").new()
 	run = Sortie.new(body,pin)
 	if not practice:
 		run.use_hold(Game.sim)
@@ -323,11 +323,22 @@ func command(action: String) -> void:
 		match action:
 			"survey","resume":
 				screen = "walk"
-			"plan":
-				nav.planning = true
-				nav.draft.clear()
-			"optimize": nav.optimize(run)
+			"range": nav.scale_index = (nav.scale_index+1)%nav.SCALES.size()
+			"north": nav.north_up = not nav.north_up
+			"waypoint":
+				nav.placing = not nav.placing
+				nav.note = ""
+			"threat": nav.threat(run)
+			"survey_run": nav.suggest(run,false)
+			"haul": nav.suggest(run,true)
+			"save_route": nav.save_route()
+			"load_route": nav.load_route(run)
+			"skip_stop": nav.skip_stop(run)
+			"plan": nav.begin(run)
+			"undo": nav.undo()
+			"optimize": nav.shorten(run)
 			"cancel_plan":
+				nav.note = ""
 				nav.planning = false
 				nav.draft.clear()
 			"start_route":
@@ -339,8 +350,9 @@ func command(action: String) -> void:
 			"clear_pin":
 				nav.select({})
 				screen = "walk"
-			"more":
-				nav.page = (nav.page+1)%maxi(1,ceili(nav.signals.size()/float(nav.PAGE)))
+			"more","previous":
+				var pages := maxi(1,ceili(nav.signals.size()/float(nav.PAGE)))
+				nav.page = posmod(nav.page+(1 if action=="more" else -1),pages)
 			_:
 				if action=="home":
 					if nav.planning:
@@ -482,6 +494,12 @@ func _key(code: Key) -> void:
 func _press(id: int, p: Vector2) -> void:
 	if not overlay.drawn_screen.is_empty() and overlay.drawn_screen != screen:
 		return
+	if screen=="survey" and nav.placing:
+		var d: Vector2 = p/overlay.k-overlay.scope_center
+		if d.length()<=overlay.scope_radius:
+			var yaw: float = 0. if nav.north_up else yard.yaw
+			nav.place(run,d.rotated(-yaw)*nav.SCALES[nav.scale_index]/overlay.scope_radius)
+			return
 	var action: String = overlay.pick(p)
 	if action == "pin":
 		if id>=0 and chart_id<0:
