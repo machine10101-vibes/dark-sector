@@ -13,7 +13,9 @@ signal quit_game
 signal chart_changed
 
 var root_box: VBoxContainer
-var mast: Label
+var mast := BoxContainer.new()
+var crest := TextureRect.new()
+var wordmark := TextureRect.new()
 var preview: HBoxContainer
 var preview_label: Label
 var preview_stats: Label
@@ -93,10 +95,16 @@ func _ready() -> void:
 	root_box = VBoxContainer.new()
 	root_box.add_theme_constant_override("separation", 10)
 	root.add_child(root_box)
-	mast = ThemeKit.heading("DARK\nSECTOR", 78)
-	mast.add_theme_constant_override("line_spacing", -18)
-	mast.add_theme_color_override("font_shadow_color", Color("0b1d35"))
-	mast.add_theme_constant_override("shadow_offset_y", 4)
+	crest.texture = preload("res://ui/brand/emblem.png")
+	wordmark.texture = preload("res://ui/brand/wordmark.png")
+	mast.accessibility_name = "Dark Sector"
+	mast.add_theme_constant_override("separation", 10)
+	for image in [crest, wordmark]:
+		image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		image.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		mast.add_child(image)
+	wordmark.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	root_box.add_child(mast)
 	var space := Control.new()
 	space.custom_minimum_size.y = 14
@@ -236,9 +244,11 @@ func _fit() -> void:
 	var menu_w := screen.x * .86 if portrait else 374.0
 	if compact:
 		menu_w = minf(screen.x * .36, 249. * ScreenKit.view_per_window())
-	mast.text = "DARK SECTOR" if portrait or compact else "DARK\nSECTOR"
-	mast.add_theme_font_size_override("font_size", int(menu_w * (.116 if portrait or compact else .201)))
-	mast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if portrait else HORIZONTAL_ALIGNMENT_LEFT
+	mast.vertical = not (portrait or compact)
+	# Keep the title on one line when the touch controls need the space.
+	var side := menu_w * (.30 if mast.vertical else .16)
+	crest.custom_minimum_size = Vector2(side, side)
+	wordmark.custom_minimum_size.y = menu_w / wordmark.texture.get_size().aspect()
 	var menu_h := root_box.get_combined_minimum_size().y
 	var fit := minf(1., screen.y * .95 / maxf(menu_h, 1.))
 	root_box.scale = Vector2.ONE * fit

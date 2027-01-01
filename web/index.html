@@ -64,7 +64,7 @@ body {
 	text-decoration:none;
 }
 #android-link:hover,#android-link:focus-visible { background:#173c55; color:white }
-#status img, #status::after {
+#status picture img, #status::after {
 	position: absolute;
 	inset: 0;
 	width: 100%;
@@ -89,11 +89,14 @@ body {
 
 #flight-deck h1 {
 	margin: 0;
-	font: normal min(8.2vw, 4.8vh)/1.18 Orbitron, sans-serif;
-	letter-spacing: .025em;
-	white-space: nowrap;
-	text-shadow: 0 2px 16px #020813;
+	display: flex;
+	align-items: center;
+	flex-direction: column;
+	gap: min(1.6vh, 12px);
+	filter: drop-shadow(0 2px 10px #020813);
 }
+#flight-deck h1 img:first-child { width: min(32%, 18vh, 164px); }
+#flight-deck h1 img:last-child { width: 100%; }
 
 #sector-name {
 	color: #8fe5fa;
@@ -154,7 +157,6 @@ body {
 
 @media (min-aspect-ratio: 7/10) and (max-aspect-ratio: 5/4) {
 	#flight-deck { bottom: 5%; width: 55vw; }
-	#flight-deck h1 { font-size: 5vw; }
 	#readout { margin-top: 3vh; }
 }
 
@@ -167,7 +169,6 @@ body {
 		transform: translateY(-50%);
 		width: 33%;
 	}
-	#flight-deck h1 { font-size: 3.25vw; }
 	#readout { margin-top: 9vh; }
 }
 
@@ -187,8 +188,8 @@ body {
 	z-index: 1;
 }
 		</style>
-		<link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
-<link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
+		<link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png?v=eclipse" />
+<link rel="apple-touch-icon" href="index.apple-touch-icon.png?v=eclipse"/>
 <base href="/dark-sector/">
 <meta name="theme-color" content="#07080c">
 	</head>
@@ -209,7 +210,7 @@ body {
 				<img src="berth-desktop.webp" alt="" fetchpriority="high">
 			</picture>
 			<div id="flight-deck">
-				<h1>DARK SECTOR</h1>
+				<h1><img src="emblem.png" alt=""><img src="wordmark.png" alt="Dark Sector"></h1>
 				<div id="sector-name">ASHEN REACH</div>
 				<div id="readout"><label for="status-progress" id="phase">Loading flight systems</label><span id="amount"></span></div>
 				<progress id="status-progress" max="100" value="0"></progress>
@@ -218,7 +219,7 @@ body {
 		</div>
 
 		<script src="index.js"></script>
-		<script src="pack-loader.js?v=d2a0e922389e76de"></script>
+		<script src="pack-loader.js?v=9100be4dad948198"></script>
 		<script>
 const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":false,"executable":"index","experimentalVK":true,"fileSizes":{"index.pck":101612872,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 // Use a fresh cache key for the pack rebuilt with the deployed 4.7.2 runtime.
