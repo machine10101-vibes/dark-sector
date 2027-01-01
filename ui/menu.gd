@@ -31,6 +31,9 @@ var fly: Button
 var commission: Button
 var sign_out: Button
 var world_back: Button
+var retry_ships := ThemeKit.primary("Retry loading ships")
+var refresh_worlds := ThemeKit.button("Refresh")
+var reveal := ThemeKit.button("Show")
 var register: Control
 var chart: Control
 var continue_button: Button
@@ -453,13 +456,10 @@ func _show_select() -> void:
 
 
 func _enter_reach() -> void:
-	if Online.signed_in():
-		waiting = "/api/session"
-		auth_status.text = "Checking the account…"
-		Online.refresh_session()
-		_show_login()
-		return
 	_show_login()
+	if Online.signed_in():
+		_auth_pending("/api/session", "Checking your session…")
+		Online.refresh_session()
 
 
 func _build_login() -> void:
@@ -469,7 +469,10 @@ func _build_login() -> void:
 	confirm_edit = _field("Confirm password", true)
 	email_edit.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_EMAIL_ADDRESS
 	dock.put(login_plate, email_edit, Rect2(0, 146, 480, 54), 22)
-	dock.put(login_plate, password_edit, Rect2(0, 245, 480, 54), 22)
+	dock.put(login_plate, password_edit, Rect2(0, 245, 384, 54), 22)
+	dock.put(login_plate, reveal, Rect2(392, 245, 88, 54), 19)
+	reveal.toggle_mode = true
+	reveal.toggled.connect(_reveal_password)
 	dock.put(login_plate, confirm_edit, Rect2(0, 344, 480, 54), 22)
 	auth_status = ThemeKit.label("", 16, Color("ffbe9c"))
 	auth_status.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -519,6 +522,9 @@ func _build_ships() -> void:
 
 	sign_out = ThemeKit.button("Sign out")
 	sign_out.pressed.connect(_sign_out)
+	retry_ships.pressed.connect(_show_ships)
+	dock.put(ships_box, retry_ships, Rect2(0, 149, 304, 50), 20)
+	retry_ships.hide()
 	_ship_layout(0)
 
 
@@ -542,6 +548,7 @@ func _build_worlds() -> void:
 	worlds_status = ThemeKit.label("", 18, Color("ffbe9c"))
 	world_back = ThemeKit.button("Back to motherships")
 	world_back.pressed.connect(_show_ships)
+	refresh_worlds.pressed.connect(_show_worlds)
 	_world_layout(0)
 
 
@@ -549,7 +556,8 @@ func _world_layout(count: int) -> void:
 	dock.put(worlds_box, worlds_list.get_parent(), Rect2(0, 155, 480, _list_height(count)))
 	var y := 155 + mini(3, count)*86
 	dock.put(worlds_box, worlds_status, Rect2(0, y, 480, 54), 18)
-	dock.put(worlds_box, world_back, Rect2(0, y+58, 480, 53), 21)
+	dock.put(worlds_box, world_back, Rect2(0, y+58, 313, 53), 21)
+	dock.put(worlds_box, refresh_worlds, Rect2(325, y+58, 155, 53), 21)
 
 
 func _primary_icon(button: Button) -> void:
@@ -678,7 +686,7 @@ func _preview_ship(id: String) -> void:
 func _show_login() -> void:
 	_open_step(login_plate, 0)
 	_set_create_mode(false)
-	auth_status.text = ""
+	_auth_pending("", "")
 	password_edit.clear()
 	confirm_edit.clear()
 
@@ -687,6 +695,8 @@ func _show_ships() -> void:
 	creating_ship = false
 	_clear_choices(ships_list)
 	fly.hide()
+	retry_ships.hide()
+	sign_out.disabled = true
 	commission.hide()
 	_ship_layout(0)
 	_open_step(ships_box, 1)
@@ -700,6 +710,8 @@ func _show_worlds() -> void:
 		chosen_ship = Online.mothership_id
 	_clear_choices(worlds_list)
 	_world_layout(0)
+	refresh_worlds.disabled = true
+	world_back.disabled = false
 	_open_step(worlds_box, 2)
 	worlds_status.text = "Loading worlds…"
 	waiting = "/api/worlds"
@@ -713,27 +725,70 @@ func _clear_choices(list: VBoxContainer) -> void:
 	list.get_parent().scroll_vertical = 0
 
 
+func _reveal_password(show_text: bool) -> void:
+	password_edit.secret = not show_text
+	confirm_edit.secret = not show_text
+	reveal.text = "Hide" if show_text else "Show"
+
+
+func _auth_pending(path: String, message: String) -> void:
+	waiting = path
+	var pending := path != ""
+	for button in [sign_in_button, create_button, login_back, reveal]:
+		button.disabled = pending
+	for field in [email_edit, password_edit, confirm_edit]:
+		field.editable = not pending
+	if pending:
+		reveal.button_pressed = false
+		get_viewport().gui_release_focus()
+	auth_status.text = message
+	auth_status.add_theme_color_override("font_color", Departure.ICE if pending else Color("ffbe9c"))
+
+
+func _valid_credentials() -> bool:
+	if waiting != "" or not login_plate.is_visible_in_tree():
+		return false
+	var email := email_edit.text.strip_edges()
+	var at := email.find("@")
+	if at < 1 or email.rfind("@") != at or email.find(".", at + 2) < 0 or email.ends_with(".") or email.contains(" "):
+		auth_status.text = "Enter a valid email address."
+		email_edit.grab_focus()
+		return false
+	if password_edit.text.is_empty() or (creating_account and password_edit.text.length() < 8):
+		auth_status.text = "Use at least 8 characters." if creating_account else "Enter your password."
+		password_edit.grab_focus()
+		return false
+	return true
+
+
 func _submit_login() -> void:
-	auth_status.text = "Signing in…"
-	waiting = "/api/login"
-	Online.login(email_edit.text, password_edit.text)
+	if creating_account or not _valid_credentials():
+		return
+	_auth_pending("/api/login", "Signing in…")
+	Online.login(email_edit.text.strip_edges(), password_edit.text)
 
 
 func _submit_register() -> void:
+	if not creating_account or not _valid_credentials():
+		return
 	if password_edit.text != confirm_edit.text:
 		auth_status.text = "The passwords do not match."
+		confirm_edit.grab_focus()
 		return
-	auth_status.text = "Creating the account…"
-	waiting = "/api/register"
-	Online.register(email_edit.text, password_edit.text)
+	_auth_pending("/api/register", "Creating your account…")
+	Online.register(email_edit.text.strip_edges(), password_edit.text)
 
 
-func _sign_out() -> void:
-	Online.logout()
+func _clear_selection() -> void:
 	chosen_ship = ""
 	dock.ship_name = ""
 	selected_id = ""
 	selected_class = "kestrel"
+
+
+func _sign_out() -> void:
+	Online.logout()
+	_clear_selection()
 	_show_root()
 
 
@@ -741,14 +796,22 @@ func _on_online(path: String, ok: bool, data: Dictionary) -> void:
 	if path in ["/api/login", "/api/register", "/api/session"]:
 		if path != waiting:
 			return
+		_auth_pending("", "")
 		if not ok:
 			auth_status.text = str(data.get("error", "Sign in failed."))
-			if path == "/api/session":
-				_show_login()
 			return
 		password_edit.text = ""
 		confirm_edit.text = ""
 		_show_ships()
+		return
+	if not ok and data.get("expired", false):
+		_clear_selection()
+		if not dock.is_visible_in_tree() and not select_box.pending:
+			return
+		if select_box.pending:
+			select_box.set_pending(false)
+		_show_login()
+		auth_status.text = "Session expired. Sign in again."
 		return
 	if path == "/api/motherships":
 		if select_box.pending:
@@ -766,7 +829,9 @@ func _on_online(path: String, ok: bool, data: Dictionary) -> void:
 	if path == "/api/worlds" and worlds_box.visible:
 		_fill_worlds(ok, data)
 		return
-	if path.ends_with("/enter"):
+	if path.ends_with("/enter") and path == waiting and worlds_box.is_visible_in_tree():
+		waiting = ""
+		_join_pending(false)
 		if not ok:
 			worlds_status.text = str(data.get("error", "World 1 did not open."))
 			return
@@ -774,6 +839,9 @@ func _on_online(path: String, ok: bool, data: Dictionary) -> void:
 
 
 func _fill_ships(ok: bool, data: Dictionary) -> void:
+	waiting = ""
+	sign_out.disabled = false
+	retry_ships.visible = not ok
 	_clear_choices(ships_list)
 	fly.hide()
 	commission.hide()
@@ -781,7 +849,7 @@ func _fill_ships(ok: bool, data: Dictionary) -> void:
 		ships_status.text = str(data.get("error","Could not load motherships."))
 		return
 	var rows: Array = data.get("motherships", [])
-	ships_status.text = Online.email if Online.email != "" else "Select a ship to preview its hull."
+	ships_status.text = "%d / 8 ships    ·    %s" % [rows.size(), Online.email if Online.email != "" else "Select a hull to preview"]
 	_ship_layout(rows.size())
 	commission.visible = rows.size() < 8
 	if rows.is_empty():
@@ -847,14 +915,18 @@ func _login_back() -> void:
 		auth_status.text = ""
 		confirm_edit.text = ""
 		return
+	password_edit.clear()
+	reveal.button_pressed = false
 	_show_root()
 
 
 func _set_create_mode(on: bool) -> void:
+	reveal.button_pressed = false
 	creating_account = on
 	dock.creating = on
 	dock.queue_redraw()
 	dock.put(login_plate, auth_status, Rect2(0, 401 if on else 304, 480, 57), 17)
+	create_button.text = "Create account" if not on else "Create my account"
 	dock.put(login_plate, create_button, Rect2(0, 465, 302, 59), 21)
 	dock.put(login_plate, login_back, Rect2(314, 465, 166, 59), 20)
 	confirm_edit.visible = on
@@ -874,18 +946,20 @@ func _set_create_mode(on: bool) -> void:
 
 func _pick_ship(ship_id: String) -> void:
 	chosen_ship = ship_id
-	Online.mothership_id = ship_id
 	_show_worlds()
 
 
 func _fill_worlds(ok: bool, data: Dictionary) -> void:
+	waiting = ""
+	refresh_worlds.disabled = false
 	_clear_choices(worlds_list)
 	if not ok:
 		worlds_status.text = str(data.get("error", "Could not load worlds."))
 		return
 	var rows: Array = data.get("worlds", [])
 	_world_layout(rows.size())
-	worlds_status.text = "No worlds available." if rows.is_empty() else ""
+	worlds_status.text = "No worlds available. Refresh to check again."
+	worlds_status.add_theme_color_override("font_color", Color("ffbe9c"))
 	for world in rows:
 		var id := str(world.get("id",""))
 		var status := str(world.get("status",""))
@@ -897,13 +971,27 @@ func _fill_worlds(ok: bool, data: Dictionary) -> void:
 		button.badge = status.to_upper()
 		button.art = SectorArt.texture("vellum")
 		button.disabled = status != "available" or chosen_ship == "" or id == ""
+		button.set_meta("available", not button.disabled)
+		if not button.disabled:
+			worlds_status.text = "Select an available world to join."
+			worlds_status.add_theme_color_override("font_color", Departure.FAINT)
 		button.fit(dock.unit)
 		button.pressed.connect(_enter_listed.bind(id))
 		worlds_list.add_child(button)
 
 
+func _join_pending(active: bool) -> void:
+	world_back.disabled = active
+	refresh_worlds.disabled = active
+	for row in worlds_list.get_children():
+		row.disabled = active or not row.get_meta("available", false)
+
+
 func _enter_listed(world_id: String) -> void:
-	worlds_status.text = "Entering %s…" % world_id
+	if waiting != "" or chosen_ship.is_empty() or not worlds_box.is_visible_in_tree():
+		return
+	_join_pending(true)
+	worlds_status.text = "Joining with %s…" % dock.ship_name
 	waiting = "/api/worlds/%s/enter" % world_id
 	Online.enter_world(world_id, chosen_ship)
 

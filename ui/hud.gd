@@ -19,6 +19,12 @@ var flight_log := ThemeKit.label("", 15, Color("ffcd94"))
 var bay_box: VBoxContainer
 var pause_box: PanelContainer
 var dead_box: PanelContainer
+var modal_shade := ColorRect.new()
+var pause_stats := ThemeKit.label("", 18, Color("94eafa"))
+var log_status := ThemeKit.label("", 16, Color("b9d4e7"))
+var load_log := ThemeKit.button("Load checkpoint")
+var recover_log := ThemeKit.primary("Load checkpoint")
+var recovery_note := ThemeKit.label("", 17)
 var panel_kind := ""
 var hangar_rows: Dictionary:
 	get: return fleet_bay.rows
@@ -100,7 +106,7 @@ func _ready() -> void:
 	hint.add_theme_stylebox_override("normal", _scrim())
 	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(hint)
-	hold_button = ThemeKit.button("Hold")
+	hold_button = ThemeKit.button("Pause")
 	hold_button.pressed.connect(_toggle_pause)
 	root.add_child(hold_button)
 	add_child(camera_angle)
@@ -130,6 +136,19 @@ func _ready() -> void:
 	root.add_child(strip)
 	root.move_child(strip, battle.get_index() + 1)
 	_build_results()
+	modal_shade.color = Color("010915ad")
+	modal_shade.mouse_filter = Control.MOUSE_FILTER_STOP
+	modal_shade.hide()
+	root.add_child(modal_shade)
+	modal_shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	for card in [pause_box, options_box, dead_box]:
+		root.move_child(card, -1)
+		card.visibility_changed.connect(_sync_shade)
+		if ScreenKit.wants_touch():
+			for button in card.find_children("*", "Button", true, false):
+				button.custom_minimum_size.y = 62
+				button.add_theme_font_size_override("font_size", 19)
+	Online.finished.connect(_save_response)
 	get_viewport().size_changed.connect(_fit)
 	call_deferred("_fit")
 
@@ -150,12 +169,6 @@ func _fit() -> void:
 		cluster.size = Vector2(screen.x - 16, 188)
 	if panel != null:
 		_place_panel()
-	if pause_box != null:
-		pause_box.position = screen * 0.5 - Vector2(220, 160)
-		pause_box.size = Vector2(440, 390)
-	if dead_box != null:
-		dead_box.position = screen * 0.5 - Vector2(220, 160)
-		dead_box.size = Vector2(440, 330)
 	full_button.text = ScreenKit.fullscreen_label()
 	battle.fit(screen)
 	battle.visible = Game.combat
@@ -185,8 +198,8 @@ func _fit() -> void:
 	results.fit(screen, scale)
 	if results.visible:
 		battle.hide()
-	pause_box.scale = Vector2.ONE * minf(scale, (screen.y - 30.0) / pause_box.size.y)
-	pause_box.position = (screen - pause_box.size * pause_box.scale) * 0.5
+	for card in [pause_box, dead_box, options_box]:
+		_center_dialog(card)
 	if touch_pad != null:
 		var show_touch := ScreenKit.wants_touch()
 		touch_pad.visible = show_touch
@@ -198,10 +211,6 @@ func _fit() -> void:
 				touch_pad.fit(screen, floor_y if Game.combat else cluster.position.y, Game.combat)
 		elif not show_touch:
 			touch_pad.clear_helm()
-	if options_box != null:
-		options_box.custom_minimum_size = Vector2(520, 248)
-		options_box.size = Vector2(520, 248)
-		options_box.position = (screen - options_box.size) * 0.5
 	if hail_box != null:
 		hail_box.custom_minimum_size = Vector2(460, 0)
 		hail_box.size = Vector2(460, 156)
@@ -417,7 +426,11 @@ func _process(_delta: float) -> void:
 		ribbon.fit(root.size,helm_readout.get_rect().end.x+10.,combat_button.position.x-10.,strip,log_label.get_rect())
 	_refresh_hail()
 	if not Game.sim.player.alive:
-		dead_box.show()
+		if not dead_box.visible:
+			options_box.hide()
+			recover_log.disabled = not Game.has_save()
+			recovery_note.text = "Restore the last checkpoint for this ship." if not recover_log.disabled else "No local checkpoint exists for this ship."
+			dead_box.show()
 		pause_box.hide()
 		Game.paused = true
 	elif dead_box.visible and Game.sim.player.alive:
@@ -483,6 +496,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	if Game.mode != "sector" or not (event is InputEventKey) or not event.pressed or event.echo:
 		return
 	var key: Key = (event as InputEventKey).keycode
+	if modal_shade.visible and key != KEY_ESCAPE:
+		if key == KEY_O and options_box.visible:
+			options_box.hide()
+		get_viewport().set_input_as_handled()
+		return
 	if dock != null:
 		if key == KEY_ESCAPE or key == KEY_B:
 			_close_panel()
@@ -715,45 +733,50 @@ func _toggle_deck() -> void:
 
 
 func _build_pause() -> void:
-	pause_box = _center_card("Paused")
+	pause_box = _center_card("Flight paused")
 	pause_box.visible = false
-	var resume := ThemeKit.button("Resume the helm")
+	var resume := ThemeKit.primary("Resume flight")
 	resume.pressed.connect(_toggle_pause)
-	var save := ThemeKit.button("Write the log")
+	var save := ThemeKit.button("Save checkpoint")
 	save.pressed.connect(_save)
-	var load := ThemeKit.button("Read the log")
-	load.pressed.connect(_load)
-	campaign_actions.assign([save, load])
+	load_log.pressed.connect(_load)
+	var checkpoints := HBoxContainer.new()
+	checkpoints.add_theme_constant_override("separation", 10)
+	checkpoints.add_child(save)
+	checkpoints.add_child(load_log)
+	campaign_actions.assign([save, load_log])
 	var full := ThemeKit.button("Full screen")
 	full.pressed.connect(_toggle_fullscreen)
 	var menu := ThemeKit.button("Leave the Reach")
 	menu.pressed.connect(_menu)
 	var box := pause_box.get_child(0)
+	box.add_child(pause_stats)
 	box.add_child(resume)
-	var deck := ThemeKit.button("Deck camera   [P]")
+	var deck := ThemeKit.button("Deck camera")
 	deck.pressed.connect(func():
 		_toggle_pause()
 		_toggle_deck()
 	)
-	box.add_child(deck)
-	box.add_child(save)
-	box.add_child(load)
-	box.add_child(full)
+	var cameras := HBoxContainer.new()
+	cameras.add_theme_constant_override("separation", 10)
+	cameras.add_child(deck)
+	cameras.add_child(full)
+	box.add_child(cameras)
+	box.add_child(checkpoints)
+	log_status.custom_minimum_size.y = 26
+	box.add_child(log_status)
 	box.add_child(menu)
 
 
 func _build_dead() -> void:
-	dead_box = _center_card("The keel is a wreck")
+	dead_box = _center_card("Ship destroyed")
 	dead_box.visible = false
-	var note := ThemeKit.label("Your agent id is still on the wreck. Load an earlier log, or leave and take a new keel. The Reach keeps the wreck either way.", 14)
-	note.custom_minimum_size = Vector2(360, 0)
-	var load := ThemeKit.button("Read the log")
-	load.pressed.connect(_load)
+	recover_log.pressed.connect(_load)
 	var menu := ThemeKit.button("Leave the Reach")
 	menu.pressed.connect(_menu)
 	var box := dead_box.get_child(0)
-	box.add_child(note)
-	box.add_child(load)
+	box.add_child(recovery_note)
+	box.add_child(recover_log)
 	box.add_child(menu)
 
 
@@ -877,11 +900,11 @@ func _galaxy() -> void:
 
 
 func _build_options() -> void:
-	options_box = _center_card("Options")
+	options_box = _center_card("Camera controls")
 	options_box.visible = false
 	options_box.custom_minimum_size = Vector2(520, 260)
 	var box: VBoxContainer = options_box.get_child(0)
-	box.add_child(ThemeKit.label("View", 16, Color("8ec4d4")))
+	box.add_child(ThemeKit.label("VIEW MODE", 16, Color("8ec4d4")))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	box.add_child(row)
@@ -899,7 +922,7 @@ func _build_options() -> void:
 	view_extra.autowrap_mode = TextServer.AUTOWRAP_OFF
 	view_extra.custom_minimum_size = Vector2(460, 22)
 	box.add_child(view_extra)
-	var close := ThemeKit.button("Close")
+	var close := ThemeKit.primary("Return to flight")
 	close.pressed.connect(func(): options_box.hide())
 	box.add_child(close)
 	_plain(options_box)
@@ -931,8 +954,11 @@ func _view_choice(label: String) -> Button:
 
 
 func _toggle_options() -> void:
+	if Game.paused or Game.sim == null or not Game.sim.player.alive:
+		return
 	options_box.visible = not options_box.visible
 	if options_box.visible:
+		_close_panel()
 		_paint_views()
 
 
@@ -948,25 +974,48 @@ func _paint_views() -> void:
 	if classic_button == null:
 		return
 	galaxy.visible = not Game.combat
-	galaxy.text = "Return to ship" if Game.zoom < .01 else "Galaxy  [N]"
+	galaxy.text = "Return to ship" if Game.zoom < .01 else ("Galaxy" if ScreenKit.wants_touch() else "Galaxy  [N]")
 	classic_button.set_pressed_no_signal(Game.view != "free")
 	free_button.set_pressed_no_signal(Game.view == "free")
 	if Game.view == "free":
 		view_note.text = "Drag to turn and tilt."
 		view_extra.text = "Zoom out past the belts to see the spiral arms."
 	else:
-		view_note.text = "Published helm. Backtick cycles orbit, chase and tactical."
-		view_extra.text = "Zoom past the sector or press N for the galaxy."
+		view_note.text = "The camera follows your ship." if ScreenKit.wants_touch() else "Press the backtick key to cycle orbit, chase and tactical views."
+		view_extra.text = "Zoom out past the sector to see the galaxy."
+
+
+func _center_dialog(card: PanelContainer) -> void:
+	var screen := root.size
+	card.reset_size()
+	var limit := minf((screen.x - 40.) / card.size.x, (screen.y - 40.) / card.size.y)
+	var desired := minf(2.4, ScreenKit.view_per_window()) if ScreenKit.wants_touch() else 1.
+	card.scale = Vector2.ONE * clampf(desired, .1, maxf(.1, limit))
+	card.position = ((screen - card.size * card.scale) * .5).round()
+
+
+func _sync_shade() -> void:
+	modal_shade.visible = pause_box.visible or dead_box.visible or options_box.visible
+	if modal_shade.visible:
+		touch_pad.clear_helm()
+		for card in [pause_box, dead_box, options_box]:
+			if card.visible:
+				_center_dialog(card)
 
 
 func _center_card(title: String) -> PanelContainer:
 	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(440, 300)
+	card.custom_minimum_size = Vector2(500, 0)
+	var skin := ThemeKit.login_panel()
+	skin.border_color = Color("6addf8")
+	skin.corner_radius_bottom_right = 16
+	card.add_theme_stylebox_override("panel", skin)
 	root.add_child(card)
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 8)
+	box.add_theme_constant_override("separation", 12)
 	card.add_child(box)
-	box.add_child(ThemeKit.label(title, 22, Color("e7f7ff")))
+	box.add_child(ThemeKit.heading(title, 24, Color("e7f7ff")))
+	card.minimum_size_changed.connect(_center_dialog.bind(card), CONNECT_DEFERRED)
 	return card
 
 
@@ -1232,7 +1281,13 @@ func _close_panel() -> void:
 func _toggle_pause() -> void:
 	if Game.sim == null or not Game.sim.player.alive or finish_at >= 0:
 		return
+	options_box.hide()
 	Game.paused = not Game.paused
+	if Game.paused:
+		var ship: Dictionary = Game.sim.player
+		pause_stats.text = "%s    /    HULL %d of %d    /    %d SCRIP" % [str(Game.defs.ships[ship.class_id].callsign).to_upper(), ship.hp, ship.max_hp, ship.scrip]
+		load_log.disabled = not Game.has_save()
+		log_status.text = "Practice flight. Campaign progress is unchanged." if Game.duel else ("Saving to World 1…" if Online.in_world() else "Checkpoints are stored on this device.")
 	pause_box.visible = Game.paused
 	if Game.paused:
 		_close_panel()
@@ -1544,13 +1599,28 @@ func _boat_id() -> String:
 
 func _save() -> void:
 	var message := Game.write_save()
+	load_log.disabled = not Game.has_save()
+	log_status.text = message
+	if message == "Log written.":
+		log_status.text = "Checkpoint saved on this device."
+		if Online.in_world():
+			log_status.text += " Syncing…"
 	if Game.sim != null and message != "Log written.":
 		Game.sim.say(message)
+
+
+func _save_response(path: String, ok: bool, _data: Dictionary) -> void:
+	if not pause_box.visible or not path.ends_with("/save") or Game.duel:
+		return
+	if path == "/api/motherships/%s/save" % Game._log_ship:
+		log_status.text = "Progress saved to World 1." if ok else "World save failed. Save a local checkpoint before leaving."
 
 
 func _load() -> void:
 	var message := Game.try_load()
 	if message != "":
+		log_status.text = message
+		recovery_note.text = message
 		if Game.sim != null:
 			Game.sim.say(message)
 		return
