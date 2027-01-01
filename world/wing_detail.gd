@@ -3,7 +3,7 @@ extends RefCounted
 ## Detail in the GLB's local frame. One shared mesh per type, including the
 ## left and right assemblies, so an entire squad can reuse the same surfaces.
 const Parts := preload("res://surface/parts.gd")
-const TYPES := ["fighter","picket","maul","mender","survey_probe"]
+const TYPES := ["fighter","picket","maul","mender","survey_probe","harvest_drone","salvage_tender","away_shuttle","pathfinder","prospector"]
 const GRAPHITE := "172435"
 const TITANIUM := "718297"
 const SHELL := "dbe2da"
@@ -27,6 +27,11 @@ func fit(ship: MeshInstance3D, hull: String) -> void:
 				"maul": _torpedo(m,side)
 				"mender": _welder(m,side)
 				"survey_probe": _scanner(m,side)
+				"harvest_drone": _grapple(m,side)
+				"salvage_tender": _winch(m,side)
+				"away_shuttle": _airlock(m,side)
+				"pathfinder": _array(m,side)
+				"prospector": _extractor(m,side)
 		models[hull] = m.draft.commit()
 	var hardware := MeshInstance3D.new()
 	hardware.mesh = models[hull]
@@ -135,3 +140,107 @@ static func _scanner(m, side: float) -> void:
 	m.box(Vector3(-1.41,.28,side*5.48),Vector3(5.,.31,.25),BRASS)
 	for x in [-3.47,.65]:
 		m.oval(Vector3(x,.51,side*5.48),Vector3.ONE*.42,ARC)
+
+
+static func _grapple(m, s: float) -> void:
+	var root := Vector3(-2.,1.39,3.32*s)
+	m.box(root,Vector3(5.2,1.05,1.13),GRAPHITE)
+	for j in 5:
+		m.box(root+Vector3(j*.89-1.82,.6,0),Vector3(.52,.33,1.22),BRASS,Vector3(0,0,.26))
+	var elbow := Vector3(2.75,2.47,4.32*s)
+	var wrist := Vector3(6.86,1.41,3.8*s)
+	m.pipe(root,elbow,.84,RED)
+	m.pipe(root+Vector3.UP*.55,elbow+Vector3.UP*.52,.3,SHELL)
+	m.pipe(elbow,wrist,.66,TITANIUM)
+	m.pipe(elbow,elbow.lerp(wrist,.55),.93,BRASS)
+	for p in [elbow,wrist]:
+		var axis := Vector3(0,0,s)
+		m.pipe(p-axis*.74,p+axis*.77,1.51,GRAPHITE)
+		m.pipe(p+axis*.77,p+axis*.84,1.16,BRASS)
+		m.pipe(p+axis*.84,p+axis*.91,.69,GREEN)
+	m.box(wrist+Vector3(.99,-.34,0),Vector3(2.52,.56,.86),GRAPHITE,Vector3(0,0,-.42))
+	for i in 3:
+		m.box(wrist+Vector3(1.3+.31*i,-.82-.13*i,0),Vector3(.21,.57,.69),SHELL,Vector3(0,0,-.42))
+
+
+static func _winch(m, s: float) -> void:
+	var hub := Vector3(-.96,2.66,s*4.45)
+	var axis := Vector3(0,0,s)
+	m.box(hub-Vector3.UP,Vector3(4.3,.85,2.68),RED)
+	m.pipe(hub-axis*1.3,hub+axis*1.3,1.94,GRAPHITE)
+	for j in 9:
+		var c := hub+axis*(j*.24-1.)
+		m.pipe(c,c+axis*.15,2.13,TITANIUM)
+	for z in [-1.27,1.27]:
+		var c: Vector3 = hub+axis*z
+		m.pipe(c-axis*.13,c+axis*.13,2.76,BRASS)
+		m.pipe(c+axis*.13,c+axis*.21,2.1,GRAPHITE)
+		m.pipe(c+axis*.21,c+axis*.3,.83,FIRE)
+		for i in 8:
+			var bolt := c+Vector3(cos(TAU*i/8),sin(TAU*i/8),0)*.8
+			m.pipe(bolt+axis*.2,bolt+axis*.27,.23,SHELL)
+	var boom := Vector3(5.4,3.74,4.31*s)
+	m.pipe(hub+Vector3.UP,boom,.18,SHELL)
+	m.pipe(boom,boom-Vector3.UP*2.39,.51,GRAPHITE)
+	m.box(boom,Vector3(1.26,.74,1.55),BRASS)
+	m.box(boom+Vector3.UP*.45,Vector3(.73,.21,.96),ARC)
+
+
+static func _airlock(m, s: float) -> void:
+	var p := Vector3(-1.,1.41,s*3.29)
+	m.box(p,Vector3(6.39,1.52,1.62),GRAPHITE)
+	for j in 3:
+		var c := p+Vector3(1.99*j-2.,0,0)
+		m.box(c,Vector3(1.84,1.32,1.89),SHELL)
+		m.box(c+Vector3(0,.02,s*.97),Vector3(1.57,1.11,.15),RED)
+		m.box(c+Vector3(0,.04,s*1.07),Vector3(1.17,.49,.09),GRAPHITE)
+		m.box(c+Vector3(0,.04,s*1.13),Vector3(.93,.22,.06),ARC)
+		m.box(c+Vector3(0,.71,0),Vector3(.42,.17,1.8),RED)
+	var hatch := Vector3(-3.12,2.08,0)
+	if s>0.:
+		m.pipe(hatch,hatch+Vector3.UP*.73,3.29,GRAPHITE)
+		m.pipe(hatch+Vector3.UP*.72,hatch+Vector3.UP*.85,2.88,BRASS)
+		m.pipe(hatch+Vector3.UP*.85,hatch+Vector3.UP*.93,2.41,TITANIUM)
+		for i in 2:
+			m.box(hatch+Vector3.UP*.99,Vector3(1.83,.14,.55),SHELL,Vector3(0,i*PI*.5,0))
+
+
+static func _array(m, s: float) -> void:
+	var p := Vector3(-.28,1.48,3.31*s)
+	m.pipe(p-Vector3.UP,p+Vector3.UP*1.35,1.02,GRAPHITE)
+	m.pipe(p+Vector3.UP*1.35,p+Vector3.UP*1.74,1.37,BRASS)
+	var center := p+Vector3(0,2.48,s*.66)
+	var normal := Vector3(.39,.71,.58*s).normalized()
+	var across := normal.cross(Vector3.UP).normalized()
+	var along := normal.cross(across)
+	m.pipe(p+Vector3.UP,center,.52,TITANIUM)
+	var tip := center+normal*2.35
+	for i in 16:
+		var a := TAU*i/16
+		var dir := across*cos(a)+along*sin(a)
+		var rim := center+dir*2.1+normal*.6
+		m.pipe(center,rim,.32,BRASS if i%4==0 else TITANIUM)
+		m.pipe(rim,center+(across*cos(a+TAU/16)+along*sin(a+TAU/16))*2.1+normal*.6,.18,ARC)
+		if i%4==0:
+			m.pipe(rim,tip,.11,SHELL)
+	m.pipe(center,tip,.32,GRAPHITE)
+	m.oval(tip,Vector3.ONE*.65,ARC)
+
+
+static func _extractor(m, s: float) -> void:
+	var p := Vector3(-1.2,1.56,s*2.72)
+	m.box(p,Vector3(5.5,1.33,1.54),GRAPHITE)
+	m.pipe(p-Vector3.RIGHT*2.3+Vector3.UP*.72,p+Vector3.RIGHT*3.1+Vector3.UP*.72,1.41,TITANIUM)
+	for i in 7:
+		var c := p+Vector3(i*.65-1.95,.72,0)
+		m.pipe(c,c+Vector3.RIGHT*.39,1.65,BRASS if i%2 else RED)
+	var bearing := Vector3(3.29,1.59,s*3.21)
+	m.pipe(p+Vector3.RIGHT*2.,bearing,1.18,GRAPHITE)
+	m.pipe(bearing-Vector3(0,0,.54),bearing+Vector3(0,0,.54),3.29,GRAPHITE)
+	var face := bearing+Vector3(0,0,.57*s)
+	m.pipe(face,face+Vector3(0,0,.07*s),2.83,BRASS)
+	m.pipe(face+Vector3(0,0,.07*s),face+Vector3(0,0,.23*s),1.84,TITANIUM)
+	m.pipe(face+Vector3(0,0,.23*s),face+Vector3(0,0,.28*s),.93,FIRE)
+	for j in 12:
+		var a := TAU*j/12
+		m.box(bearing+Vector3(cos(a),sin(a),0)*1.74,Vector3(.71,.53,1.06),SHELL,Vector3(0,0,a+.42))
