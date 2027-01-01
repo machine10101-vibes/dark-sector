@@ -203,6 +203,9 @@ func _run() -> void:
 		for id in trip.overlay.zones:
 			if id!="pulse":
 				check(not trip.overlay.zones.pulse.intersects(trip.overlay.zones[id]),"Pulse clear of "+id)
+		# Each screen-size trial needs an eligible target while simulation time is frozen.
+		for unit in run.units:
+			unit.stun = 0.
 		await tap("pulse")
 		check(run.pulses==0,"Touch pulse")
 	check(trip.yard.wave!=null and trip.yard.wave.visible,"Pulse wave rendered")

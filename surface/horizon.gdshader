@@ -37,6 +37,28 @@ void fragment() {
 		sky += mix(vec3(.04,.64,.48),vec3(.38,.13,.61),smoothstep(0.,.14,curtain))*
 			smoothstep(-.015,.008,curtain)*exp(-max(0.,curtain)*10.)*filament*(.62+.69*habitat.a);
 	}
+	// Project a distant banded planet and inclined ring through the same sky ray.
+	vec3 orbit = normalize(vec3(.315,.221,-1.));
+	vec3 east = normalize(cross(orbit,vec3(0.,1.,0.)));
+	vec2 uv = vec2(dot(d,east),dot(d,cross(east,orbit)))/.113;
+	float r = length(uv);
+	if(dot(d,orbit)>.95 && r<2.27){
+		vec2 plane = mat2(vec2(.944,-.33),vec2(.33,.944))*uv;
+		float orbit_r = length(plane*vec2(1.,4.2));
+		float rings = smoothstep(1.22,1.26,orbit_r)*(1.-smoothstep(2.02,2.11,orbit_r));
+		rings *= .54+.34*sin(orbit_r*84.)+.12*sin(orbit_r*205.);
+		rings *= smoothstep(.012,.048,abs(orbit_r-1.72));
+		float z = sqrt(max(0.,1.-r*r));
+		float light = max(0.,dot(vec3(uv,z),normalize(vec3(-1.,.43,.21))));
+		float noise = texture(grain,uv*vec2(.53,1.6)).r;
+		float bands = sin(plane.y*33.+noise*3.)*.12 + noise*.38;
+		vec3 body = mix(zenith, mix(haze,sunlight,.38),(.43+bands)*light);
+		body += sunlight*.48*pow(1.-z,3.)*(.18+light);
+		float atmosphere = (.89-.46*cloud)*smoothstep(.04,.19,up);
+		sky = mix(sky,body,atmosphere*(1.-smoothstep(.985,1.,r)));
+		if(plane.y<0. || r>1.) sky = mix(sky,sunlight,rings*atmosphere);
+		sky += sunlight*.095*exp(-abs(r-1.)*32.)*atmosphere;
+	}
 	// Wrap both ridgelines around the compass. Their character follows local climate.
 	float coarse = texture(grain,arc*.63+vec2(.11,.28)).r;
 	float crest = texture(grain,arc*2.62).r;

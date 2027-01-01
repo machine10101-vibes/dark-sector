@@ -10,6 +10,8 @@ var draft := []
 var pin := {}
 var tracking := ""
 var signals := []
+const FILTERS := ["All sites","Samples","New types","Utilities"]
+var filter_index := 0
 var page := 0
 const SCALES := [64,32,96]
 var scale_index := 0
@@ -51,10 +53,30 @@ func open(run) -> void:
 	note = ""
 	planning = false
 	draft.clear()
+	filter_index = 0
+	_refresh(run)
+
+
+func matches(run, entry: Dictionary) -> bool:
+	match filter_index:
+		1: return entry.has("resource") and run.remaining(entry.resource.id)>0
+		2: return not run.field_types.has(entry.kind)
+		3: return entry.kind in ["relay","ruin","vent"]
+	return true
+
+
+func cycle_filter(run) -> void:
+	filter_index = (filter_index+1)%FILTERS.size()
+	_refresh(run)
+	note = "%s   /   %d signals" % [FILTERS[filter_index],signals.size()]
+
+
+func _refresh(run) -> void:
+	page = 0
 	signals.clear()
 	page = 0
 	for entry in run.signals():
-		if not entry.done:
+		if not entry.done and matches(run,entry):
 			signals.append(mark(run,entry))
 	signals.sort_custom(func(a,b): return delta(run,a).length_squared()<delta(run,b).length_squared())
 
@@ -71,6 +93,9 @@ func stop_index(stops: Array, item: Dictionary) -> int:
 
 
 func begin(run) -> void:
+	if filter_index:
+		filter_index = 0
+		_refresh(run)
 	planning = true
 	placing = false
 	history.clear()
@@ -139,35 +164,53 @@ func free_space(run) -> int:
 	return maxi(0,mini(run.room-run.samples,run.bay.capacity()-run.bay.pack_size(run)))
 
 
+# Choose a full bag by added round-trip distance, accounting for the flight home.
+# The existing five-stop optimizer then finds the best order for those sites.
+func _haul(run, space: int) -> Array:
+	var stops := []
+	var reserved := {}
+	while stops.size()<mini(space,MAX_STOPS):
+		var best := INF
+		var next := []
+		var material := ""
+		for item in signals:
+			if not item.has("material") or item.kind=="guard" or stop_index(stops,item)>=0:
+				continue
+			if run.remaining(item.material)<=reserved.get(item.material,0):
+				continue
+			for i in stops.size()+1:
+				var option := stops.duplicate()
+				option.insert(i,item)
+				var metres := distance(run,option)
+				if metres<best:
+					best = metres
+					next = option
+					material = item.material
+		if next.is_empty():
+			break
+		stops = next
+		reserved[material] = reserved.get(material,0)+1
+	return stops
+
+
 func suggest(run, harvest: bool) -> void:
 	if not planning:
 		return
-	var stops := []
-	var seen: Dictionary = run.field_types.duplicate()
-	var stock := {}
 	var space := free_space(run)
-	for item in signals:
-		if item.kind=="guard":
-			continue
-		if harvest:
-			if stops.size()>=space:
-				break
-			if not item.has("material") or run.remaining(item.material)<=stock.get(item.material,0):
-				continue
-			stock[item.material] = stock.get(item.material,0)+1
-		else:
+	var stops := _haul(run,space) if harvest else []
+	if not harvest:
+		var seen: Dictionary = run.field_types.duplicate()
+		for item in signals:
 			if seen.size()>=run.SURVEY_GOAL:
 				break
-			if seen.has(item.kind):
+			if item.kind=="guard" or seen.has(item.kind):
 				continue
 			if item.has("material") and run.remaining(item.material)>0:
 				if space<=0:
 					continue
 				space -= 1
 			seen[item.kind] = true
-		stops.append(item)
-		if stops.size()==MAX_STOPS:
-			break
+			stops.append(item)
 	if stops.is_empty():
 		note = "No eligible sites nearby"
 		if harvest and space==0:

@@ -44,6 +44,21 @@ var counter := 0.
 var pulses := 0
 var field_types := {}
 var survey_paid := false
+# Field orders and their bonuses last for one landing, including a trip to the bay.
+const ORDERS := [
+	["Cartographer","Map 4 sites",4,"+1 shield beacon"],
+	["Pathfinder","Travel 180 m",180,"+2 stun pulses"],
+	["Vanguard","Defeat 3 hostiles",3,"+30 s sprint"]
+]
+var assignment := -1
+var order_start := 0.
+var completed := false
+var defeats := 0
+var courier_ready := true
+var charged := -1
+var drops := []
+const SUPPLY_LIFE := 45.
+const THROW_RANGE := 10.75
 var beacons := 0
 var beacon_at := Vector2.ZERO
 var beacon_time := 0.
@@ -303,6 +318,7 @@ func scan() -> void:
 		pulses += 1
 		beacons += 1
 		notify("Survey complete   /   +1 pulse   +1 beacon")
+	_check_order()
 
 
 func deploy() -> void:
@@ -367,14 +383,77 @@ func nearest(reach := 32.) -> Vector2:
 	return aim
 
 
+func order_stat(index: int) -> float:
+	return [float(mapped.size()), traveled, float(defeats)][index]
+
+
+func take_order(index: int) -> void:
+	if assignment != -1 or index<0 or index>=ORDERS.size() or result!="":
+		return
+	assignment = index
+	order_start = order_stat(index)
+	notify("Order accepted   /   "+ORDERS[index][1])
+
+
+func progress() -> int:
+	return 0 if assignment<0 else clampi(floori(order_stat(assignment)-order_start),0,ORDERS[assignment][2])
+
+
+func _check_order() -> void:
+	if assignment<0 or completed or result!="" or progress()<ORDERS[assignment][2]:
+		return
+	completed = true
+	match assignment:
+		0: beacons += 1
+		1: pulses += 2
+		2: overdrive += 30.
+	events.append(["scan",pos])
+	notify("Order complete   /   "+ORDERS[assignment][3])
+
+
+func send_pack() -> bool:
+	if not courier_ready or pack.is_empty() or result!="" or hp<=0.:
+		return false
+	courier_ready = false
+	bay.store_pack(self)
+	notify("Courier delivered samples to the jumper locker")
+	return true
+
+
+func _collect_supplies(dt: float) -> void:
+	for i in range(drops.size()-1,-1,-1):
+		var drop: Dictionary = drops[i]
+		drop.life -= dt
+		if drop.life<=0.:
+			drops.remove_at(i)
+			continue
+		var offset: Vector2 = drop.at+base-pos
+		if offset.length()>1.8 or _distance(pos,offset.normalized(),offset.length())<offset.length()-.01:
+			continue
+		var total := 0
+		for slot in 2:
+			if not bay.stowed[slot]:
+				var take := clampi(bay.reserve_cap(slot)-reserve[slot],0,drop.ammo[slot])
+				reserve[slot] += take
+				drop.ammo[slot] -= take
+				total += take
+		if total>0:
+			notify("Guard supplies   /   +%d rounds" % total)
+			events.append(["scan",pos])
+		if drop.ammo==[0,0]:
+			drops.remove_at(i)
+
+
 func swap(slot: int) -> void:
-	if bay.stowed[slot]:
+	if slot not in [0,1] or bay.stowed[slot]:
 		notify("Weapon stored at the jumper")
 		return
 	if slot != weapon:
 		weapon = slot
 		loading = 0.
 		cooldown = maxf(.18, cooldown)
+		if magazine[slot]==0 and reserve[slot]>0:
+			reload_clip()
 
 
 func reload_duration() -> float:
@@ -397,7 +476,8 @@ func reload_clip() -> void:
 	if loading>0.:
 		if snap_ready():
 			_finish_reload()
-			notify("Quick reload")
+			charged = weapon
+			notify("Quick reload   /   Next shot +50%")
 		snap_attempted = true
 		return
 	if reserve[weapon]<=0:
@@ -425,6 +505,7 @@ func medkit() -> void:
 		shield += gain
 		if gain>0.:
 			notify("Medkit   /   Surplus restored %.0f shield" % gain)
+		hurt = 0.
 		meds -= 1
 		events.append(["heal",pos])
 
@@ -435,6 +516,9 @@ func _damage(u: Dictionary, amount: int) -> void:
 	events.append(["hit",u.pos,amount])
 	if u.hp <= 0:
 		units.erase(u)
+		defeats += 1
+		if not u.has("species") and u.slot in [0,1]:
+			drops.append({"at":u.pos-base,"life":SUPPLY_LIFE,"ammo":[18,4]})
 		cleared[[u.tile,u.slot]] = true
 		if u.slot in [0,1] and cleared.has([u.tile,1-u.slot]) and regions.has(u.tile):
 			regions[u.tile].guarded = false
@@ -443,6 +527,7 @@ func _damage(u: Dictionary, amount: int) -> void:
 		if u.has("species"):
 			surveyed["biosign"] = true
 			_trophy(u)
+		_check_order()
 
 
 func _trophy(u: Dictionary) -> void:
@@ -468,7 +553,7 @@ func pulse() -> void:
 	var count := 0
 	for u in units:
 		var dist := pos.distance_to(u.pos)
-		if dist>PULSE_RANGE or _distance(pos,pos.direction_to(u.pos),dist)<dist-.01:
+		if u.get("stun",0.)>0. or dist>PULSE_RANGE or _distance(pos,pos.direction_to(u.pos),dist)<dist-.01:
 			continue
 		u.wind = 0.
 		u.wait = .5
@@ -479,7 +564,7 @@ func pulse() -> void:
 			u.connected = true
 		count += 1
 	if count==0:
-		notify("No exposed enemies within %d m" % PULSE_RANGE)
+		notify("No active targets within %d m" % PULSE_RANGE)
 		return
 	pulses -= 1
 	pulse_at = pos-base
@@ -491,13 +576,14 @@ func pulse() -> void:
 func grenade() -> void:
 	if grenade_cd > 0:
 		return
-	var dir := nearest(10.75)
-	if dir == Vector2.ZERO:
+	var dir := nearest(THROW_RANGE)
+	var locked := dir != Vector2.ZERO
+	if not locked:
 		dir = face
-	var reach := _distance(pos,dir,7.)
+	var reach := _distance(pos,dir,THROW_RANGE if locked else 7.)
 	for u in units:
-		if dir.dot(pos.direction_to(u.pos)) > .99:
-			reach = minf(reach,pos.distance_to(u.pos)+.8)
+		if locked and dir.dot(pos.direction_to(u.pos)) > .9999:
+			reach = minf(reach,pos.distance_to(u.pos)+.015)
 	# Keep the detonation on the near face when a throw clips cover.
 	var center := pos+dir*maxf(0.,reach-.015)
 	grenade_cd = bay.grenade_delay()
@@ -513,7 +599,7 @@ func _empty_clip() -> void:
 	if reserve[weapon]==0 and not bay.stowed[other] and magazine[other]+reserve[other]>0:
 		swap(other)
 		notify("Out of ammo   /   Switched to "+("carbine" if weapon==0 else "scattergun"))
-	if magazine[weapon]==0:
+	if magazine[weapon]==0 and loading<=0.:
 		reload_clip()
 
 
@@ -536,6 +622,9 @@ func _shoot() -> void:
 			victims.append(u)
 	events.append(["gun" if weapon == 0 else "flak",pos,pos+face*end])
 	var damage: int = (24 if weapon==0 else 78) if bay.plans.has("barrel") else (19 if weapon==0 else 62)
+	if charged==weapon:
+		charged = -1
+		damage = roundi(damage*1.5)
 	if counter>0. and not victims.is_empty():
 		damage *= 2
 		counter = 0.
@@ -676,6 +765,10 @@ func tick(dt: float, move: Vector2, aim: Vector2, fire: bool) -> void:
 		_enemy(unit,dt)
 	if hp <= 0:
 		result = "down"
+		return
+	if not drops.is_empty():
+		_collect_supplies(dt)
+	_check_order()
 
 
 func _hit(rect: Rect2, from: Vector2, to: Vector2):

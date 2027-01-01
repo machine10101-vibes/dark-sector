@@ -182,6 +182,8 @@ func _rack(run, i: int) -> void:
 	else:
 		run.swap(1-i)
 		stowed[i] = true
+		if run.charged==i:
+			run.charged = -1
 		ammo[i] += run.reserve[i]+run.magazine[i]
 		run.reserve[i] = 0
 		run.magazine[i] = 0
@@ -253,6 +255,12 @@ func _pay(run, id: String) -> bool:
 	return true
 
 
+func store_pack(run) -> void:
+	for key in run.pack:
+		locker[key] = int(locker.get(key,0))+int(run.pack[key])
+	run.pack.clear()
+
+
 func operate(run, action: String) -> void:
 	if not accessible(run):
 		return
@@ -275,9 +283,7 @@ func operate(run, action: String) -> void:
 		"store","withdraw":
 			_transfer(run,id,action=="store")
 		"store_all":
-			for key in run.pack.keys():
-				locker[key] = int(locker.get(key,0))+int(run.pack[key])
-			run.pack.clear()
+			store_pack(run)
 			note = "Field pack emptied into the locker."
 		"scout","guard":
 			plans.rig = 0 if action=="scout" else 1
