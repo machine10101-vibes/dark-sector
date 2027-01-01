@@ -33,6 +33,14 @@ cat "$temp/check"
 grep -Fq 'Signer #1 certificate SHA-256 digest: 5d4640e358569c74c0a54e406c41f9c33d1a54f1106a23c480c6349eeebaf708' "$temp/check"
 aapt2 dump badging "$apk" > "$temp/meta"
 grep -Fq "package: name='online.darksector.ashenreach'" "$temp/meta"
+# Check the launch activity before publishing. Android reads this before Godot starts.
+aapt2 dump xmltree "$apk" --file AndroidManifest.xml > "$temp/manifest"
+awk '
+    /E: activity / { launch = 0 }
+    /android:name\(.*="com.godot.game.GodotApp"/ { launch = 1 }
+    launch && /android:screenOrientation\(.*\)=13$/ { ok = 1 }
+    END { exit !ok }
+' "$temp/manifest" || { echo "Expected Android fullUser orientation on GodotApp" >&2; exit 1; }
 grep -Fq 'android.permission.REQUEST_INSTALL_PACKAGES' "$temp/meta"
 grep -Fq 'android.permission.INTERNET' "$temp/meta"
 version=$(sed -n "s/^package: .*versionName='\([^']*\)'.*/\1/p" "$temp/meta")
