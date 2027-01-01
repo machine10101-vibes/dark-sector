@@ -83,7 +83,9 @@ godot --headless --path . --script res://tests/fleet_combat.gd
 godot --headless --path . --script res://tests/command_view.gd
 ```
 
-Signed-in mothership logs are stored on the account server. A local copy can still be written to `user://dark_sector_save.json`.
+Each signed-in mothership has a server log and its own device checkpoint in `user://dark_sector_<mothership-id>.json`. New ships start with a checkpoint. **Pause** shows sync status and lets you save or load a checkpoint for that ship. A destroyed ship cannot overwrite the last playable checkpoint. Offline campaigns continue using `user://dark_sector_save.json`.
+
+Run `godot --headless --path . --script res://tests/flight_session.gd` to check account entry, joining, hangar layouts, ship switching and checkpoint recovery without contacting the server.
 
 ## Browser
 
@@ -246,7 +248,7 @@ save and reload, and hangar controls in both orientations.
 | Wheel, = / - | Zoom from hull detail out to the sector |
 | 1 / 2 / 3 | Launch probe / harvester / boat |
 | B H I F J K | Bay, hangar, dossier, heat, quests, homestead |
-| Hold, or Esc | Pause. Write or read the log from that card |
+| Pause, or Esc | Pause flight and save or load a checkpoint |
 | F5 / F9 | Write / read the log without pausing |
 
 ### Gathering and shipbuilding

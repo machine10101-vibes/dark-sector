@@ -25,6 +25,7 @@ func _ready() -> void:
 	var root := Control.new()
 	root.name = "hangar"
 	root.theme = ThemeKit.build()
+	root.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
@@ -33,11 +34,12 @@ func _ready() -> void:
 	viewport.msaa_3d = Viewport.MSAA_2X
 	viewport.transparent_bg = false
 	viewport.handle_input_locally = false
-	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	viewport.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
 	viewport.size = Vector2i(1280, 720)
 	root.add_child(viewport)
 	world = Yard.new()
 	viewport.add_child(world)
+	visibility_changed.connect(func(): world.set_process(visible))
 	var plate := TextureRect.new()
 	plate.name = "plate"
 	plate.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
@@ -47,18 +49,19 @@ func _ready() -> void:
 	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(plate)
 	var shade := Control.new()
+	shade.name = "shade"
 	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	shade.draw.connect(_shade.bind(shade))
 	root.add_child(shade)
-	var brand := ThemeKit.label("DARK SECTOR", 28, Color("f2fcff"))
+	var brand := Control.new()
 	brand.name = "brand"
-	brand.autowrap_mode = TextServer.AUTOWRAP_OFF
+	brand.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	brand.draw.connect(func():
+		brand.draw_texture_rect(preload("res://ui/brand/emblem.png"), Rect2(0, 0, 48, 48), false)
+		brand.draw_texture_rect(preload("res://ui/brand/wordmark.png"), Rect2(58, 10, 220, 28), false)
+	)
 	root.add_child(brand)
-	var sub := ThemeKit.label("SHIPYARD    /    Choose a keel", 14, Silhouette.CYAN)
-	sub.name = "sub"
-	sub.autowrap_mode = TextServer.AUTOWRAP_OFF
-	root.add_child(sub)
 	var leave := ThemeKit.button("Back")
 	leave.name = "back"
 	leave.pressed.connect(func() -> void: back.emit())
@@ -73,7 +76,7 @@ func _ready() -> void:
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 12)
 	panel.add_child(column)
-	var heading := ThemeKit.label("KEEL ROSTER", 16, Silhouette.CYAN)
+	var heading := ThemeKit.label("SHIPYARD     /     CHOOSE A HULL", 16, Silhouette.CYAN)
 	heading.autowrap_mode = TextServer.AUTOWRAP_OFF
 	column.add_child(heading)
 	list = VBoxContainer.new()
@@ -83,10 +86,12 @@ func _ready() -> void:
 	readings.custom_minimum_size.y = 118
 	readings.draw.connect(_readings)
 	column.add_child(readings)
-	loadout = ThemeKit.label("", 14)
+	loadout = ThemeKit.label("", 17)
+	loadout.clip_text = true
+	loadout.max_lines_visible = 3
 	loadout.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	column.add_child(loadout)
-	var footer := ThemeKit.label("A log holds one Reach and every keel you commission.", 13, Silhouette.STEEL)
+	var footer := ThemeKit.label("Each hull keeps its own cargo and fittings.", 16, Silhouette.STEEL)
 	footer.custom_minimum_size = Vector2(280, 36)
 	column.add_child(footer)
 	var enter := VBoxContainer.new()
@@ -99,7 +104,7 @@ func _ready() -> void:
 	callsign.autowrap_mode = TextServer.AUTOWRAP_OFF
 	callsign.custom_minimum_size = Vector2(480, 40)
 	enter.add_child(callsign)
-	detail = ThemeKit.label("", 14, Color("8aecff"))
+	detail = ThemeKit.label("", 17, Color("8aecff"))
 	detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	detail.autowrap_mode = TextServer.AUTOWRAP_OFF
 	detail.custom_minimum_size = Vector2(480, 20)
@@ -109,7 +114,7 @@ func _ready() -> void:
 	blurb.custom_minimum_size = Vector2(480, 52)
 	enter.add_child(blurb)
 	launch_button = ThemeKit.primary("Launch")
-	launch_button.custom_minimum_size = Vector2(280, 48)
+	launch_button.custom_minimum_size = Vector2(300, 60)
 	launch_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	launch_button.pressed.connect(func() -> void: launch.emit())
 	enter.add_child(launch_button)
@@ -127,6 +132,7 @@ func open() -> void:
 
 func _fill() -> void:
 	for child in list.get_children():
+		list.remove_child(child)
 		child.queue_free()
 	rows.clear()
 	var owned: Dictionary = {}
@@ -160,10 +166,11 @@ func _row(button: Button, id: String, ship: Dictionary) -> void:
 	var health := float(ship.get("hp", 1)) / maxf(1.0, float(ship.get("max_hp", 1)))
 	Silhouette.preview(button, id, shapes, health, Vector2.ZERO, region.grow(-3))
 	var status := "Commission  +" if ship.is_empty() else "Hull  %d%%" % roundi(health * 100)
+	var extra := 4 if button.size.x > 420. else 0
 	var color := Silhouette.AMBER if ship.is_empty() or health < 0.72 else Silhouette.CYAN
-	button.draw_string(font, Vector2(138, 30), hull.callsign, HORIZONTAL_ALIGNMENT_LEFT, -1, 18)
-	button.draw_string(font, Vector2(138, 51), hull.class_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Silhouette.STEEL)
-	button.draw_string(font, Vector2(138, 74), status, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, color)
+	button.draw_string(font, Vector2(138, 30), hull.callsign, HORIZONTAL_ALIGNMENT_LEFT, -1, 18 + extra)
+	button.draw_string(font, Vector2(138, 51), hull.class_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 13 + extra, Silhouette.STEEL)
+	button.draw_string(font, Vector2(138, 74), status, HORIZONTAL_ALIGNMENT_LEFT, -1, 14 + extra, color)
 
 
 func _readings() -> void:
@@ -177,8 +184,8 @@ func _readings() -> void:
 	for key in values:
 		var p := Vector2(cell * (i % 2), 53 * floori(i / 2.0))
 		readings.draw_rect(Rect2(p, Vector2(cell - 2, 51)), Color("102638"))
-		readings.draw_string(font, p + Vector2(12, 18), key, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Silhouette.STEEL)
-		readings.draw_string(font, p + Vector2(12, 42), "%.0f" % values[key], HORIZONTAL_ALIGNMENT_LEFT, -1, 19)
+		readings.draw_string(font, p + Vector2(12, 18), key, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Silhouette.STEEL)
+		readings.draw_string(font, p + Vector2(12, 42), "%.0f" % values[key], HORIZONTAL_ALIGNMENT_LEFT, -1, 21)
 		i += 1
 	readings.draw_line(Vector2(0, 117), Vector2(readings.size.x, 117), Color("2c576b"))
 
@@ -189,6 +196,7 @@ func _show_keel(class_id: String) -> void:
 	shown = class_id
 	var hull: Dictionary = Game.sim.defs.ships[class_id]
 	callsign.text = str(hull.callsign).to_upper()
+	launch_button.text = "Launch " + str(hull.callsign)
 	detail.text = str(hull.get("class_name", ""))
 	blurb.text = str(hull.get("select_blurb", ""))
 	var parts: Array = []
@@ -228,35 +236,46 @@ func _commission(class_id: String) -> void:
 
 func _fit() -> void:
 	var screen := get_viewport().get_visible_rect().size
-	if screen.x < 32:
+	if screen.x < 32 or screen.y < 32:
 		return
 	var root := get_node("hangar")
-	var stage := Vector2(screen.x - 388, screen.y - 202)
-	viewport.size = Vector2i(stage * minf(1.0, minf(1600 / stage.x, 900 / stage.y)))
-	_frame_loadout()
-	var plate: TextureRect = root.get_node("plate")
-	plate.size = stage
-	root.get_node("brand").position = Vector2(28, 22)
-	root.get_node("sub").position = Vector2(30, 56)
-	root.get_node("back").position = Vector2(28, screen.y - 64)
-	root.get_node("back").size = Vector2(120, 40)
 	var roster: Control = root.get_node("roster")
-	roster.position = Vector2(stage.x, 16)
-	roster.size = Vector2(372, screen.y - 32)
 	var enter: Control = root.get_node("enter")
-	enter.position = Vector2(stage.x * 0.5 - 260, screen.y - 202)
-	enter.size = Vector2(520, 196)
+	var plate: TextureRect = root.get_node("plate")
+	var stacked := screen.aspect() < 1.22
+	var unit := minf((screen.x - 64.) / 520., screen.y / 1300.) if stacked else minf(1.45, minf(screen.x / 940., screen.y / 720.))
+	var side := 0. if stacked else 400. * unit
+	var width := screen.x - side
+	var header := 90. * unit
+	var footer := 218. * unit
+	var panel_height := 656. * unit if stacked else screen.y - 32.
+	var bottom := screen.y - footer
+	roster.scale = Vector2.ONE * unit
+	roster.size = Vector2(520. if stacked else 372., panel_height / unit)
+	roster.position = Vector2((width - 520. * unit) * .5, bottom - panel_height) if stacked else Vector2(width + 12. * unit, 16.)
+	enter.scale = Vector2.ONE * unit
+	enter.size = Vector2(520, 210)
+	enter.position = Vector2((width - 520. * unit) * .5, bottom)
+	var brand: Control = root.get_node("brand")
+	brand.position = Vector2(24, 21) * unit
+	brand.scale = Vector2.ONE * unit
+	var back: Button = root.get_node("back")
+	back.scale = Vector2.ONE * unit
+	back.position = Vector2(width - 160. * unit, 16. * unit)
+	back.size = Vector2(136, 58)
+	plate.position = Vector2(0, header)
+	plate.size = Vector2(width, (roster.position.y if stacked else bottom) - header)
+	viewport.size = Vector2i(plate.size * minf(1., minf(1600. / width, 900. / plate.size.y)))
+	_frame_loadout()
+	root.get_node("shade").queue_redraw()
 
 
 func _shade(node: Control) -> void:
-	var size := node.size
-	var edge := size.x - 388
-	node.draw_rect(Rect2(edge, 0, 388, size.y), Color("040c14"))
-	node.draw_rect(Rect2(0, 0, edge, 88), Color("04101cb8"))
-	node.draw_rect(Rect2(0, size.y - 202, edge, 202), Color("071320"))
-	node.draw_line(Vector2(24, 88), Vector2(edge - 24, 88), Color("36697b"))
-	node.draw_line(Vector2(24, size.y - 202), Vector2(edge - 24, size.y - 202), Color("36697b"))
-	Silhouette.corners(node, Rect2(24, 88, edge - 48, size.y - 290), Silhouette.CYAN, 16)
+	var stage: Rect2 = get_node("hangar/plate").get_rect()
+	node.draw_rect(Rect2(0, 0, node.size.x, stage.position.y), Color("04101c"))
+	node.draw_rect(Rect2(0, stage.end.y, node.size.x, node.size.y - stage.end.y), Color("071320"))
+	node.draw_rect(Rect2(stage.end.x, 0, node.size.x - stage.end.x, node.size.y), Color("040c14"))
+	Silhouette.corners(node, stage.grow(-12), Silhouette.CYAN, 16)
 
 
 func _row_style(on: bool) -> StyleBoxFlat:

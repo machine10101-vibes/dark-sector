@@ -524,9 +524,8 @@ async function api(req, res, url) {
        LIMIT 40`,
       [worldId, account.id, since],
     );
-    const seq = await pool.query("SELECT COALESCE(MAX(id), 0)::bigint AS seq FROM world_events WHERE world_id = $1", [
-      worldId,
-    ]);
+    // Advance only through effects this pilot received, including when the page is full.
+    const seq = events.rows.length ? Number(events.rows.at(-1).id) : since;
     const pilots = await pool.query(
       `SELECT account_id, mothership_id, callsign, class_id, x, y, rot, vx, vy, hp, thrusting, shield
        FROM presence
@@ -537,7 +536,7 @@ async function api(req, res, url) {
     );
     await pool.query("DELETE FROM world_events WHERE created_at < now() - interval '8 seconds'");
     send(res, 200, {
-      seq: Number(seq.rows[0].seq),
+      seq,
       pilots: pilots.rows,
       events: events.rows,
     });
