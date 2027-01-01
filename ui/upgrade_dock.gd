@@ -52,6 +52,11 @@ var pin: Button
 var buy: Button
 var repair: Button
 var inspect: Button
+var stats_view: Button
+var recall: Button
+var hardpoints: Array[Button] = []
+var pin_id := ""
+var handling := false
 
 
 func open(foundry, stage) -> void:
@@ -82,6 +87,10 @@ func open(foundry, stage) -> void:
 	buy = _button("",_buy)
 	repair = _button("",_repair)
 	inspect = _button("",_inspect)
+	stats_view = _button("",_toggle_stats)
+	recall = _button("",_recall)
+	for i in ship.slots.size():
+		hardpoints.append(_button("",_mount_at.bind(i)))
 	confirm = _button("", _apply)
 	restore = _button("Restore", _restore)
 	exit = _button("Exit", yard.close_requested.emit)
@@ -96,7 +105,7 @@ func _add(id: String) -> void:
 	var item: Dictionary = Game.defs.modules[id]
 	var group: String = {"Weapon":"Weapons", "S":"Weapons", "Drive":"Engines", "Plate":"Defense",
 		"Hangar":"Hangar"}.get(item.slot, "Systems")
-	if id in ["hold_net","cargo_blister"]:
+	if id in ["hold_net","cargo_blister","survey_pod"]:
 		group = "Cargo"
 	elif id == "bond_plate":
 		group = "Defense"
@@ -158,6 +167,7 @@ func _layout() -> void:
 		b.text = ("−    " if active else "+    ") + group
 		_place(b, left+Vector2(0,line), WIDTH, 39, active, true)
 		line += 42
+		var step := 28 if groups[group].size() > 5 else 34
 		for id in groups[group]:
 			var choice: Button = choices[id]
 			choice.visible = active
@@ -167,13 +177,13 @@ func _layout() -> void:
 					var item: Dictionary = Game.defs.modules[id]
 					choice.text = item.name
 				var tint: Color = LIVERY.get(id, WHITE)
-				_place(choice, left+Vector2(10,line), WIDTH-10., 32, false, true, GOLD if selected else tint)
+				_place(choice, left+Vector2(10,line), WIDTH-10., step-2, false, true, GOLD if selected else tint)
 				if selected:
 					var box := choice.get_theme_stylebox("normal") as StyleBoxFlat
 					box.bg_color = Color("423425f2")
 					box.border_color = GOLD
 					box.border_width_left = 4
-				line += 34
+				line += step
 		if active:
 			line += 3
 	_place(restore, left+Vector2(0,624), 91, 46)
@@ -211,6 +221,7 @@ func _next_ready() -> void:
 
 func _pin() -> void:
 	if pinned.is_empty():
+		pin_id = current
 		pinned = compare
 		pin_name = Game.defs.modules[current].name
 	else:
@@ -218,6 +229,23 @@ func _pin() -> void:
 		pin_name = ""
 	last_state.clear()
 	refresh()
+
+
+func _recall() -> void:
+	if not pinned.is_empty() and pin_id in choices:
+		_choose(pin_id)
+
+
+func _toggle_stats() -> void:
+	handling = not handling
+	_controls()
+	queue_redraw()
+
+
+func _mount_at(index: int) -> void:
+	var id: String = hardpoints[index].get_meta("target","")
+	if not id.is_empty():
+		_choose(id)
 
 
 func _buy() -> void:
@@ -245,7 +273,7 @@ func _inspect() -> void:
 		world.focus = current
 		world.zoom = 1.
 		world.elevation = .51
-		world.yaw = .57
+		world.yaw = 2.57 if world.vessel.get_node(current).position.z < -3. else .57
 		world.frame()
 		reset_camera.show()
 		queue_redraw()
@@ -265,8 +293,14 @@ func _badge(b: Button, text: String, ink: Color) -> void:
 		b.add_child(badge)
 	badge.text = text
 	badge.add_theme_color_override("font_color",ink)
-	badge.position = Vector2(b.size.x-101,0)
-	badge.size = Vector2(89,b.size.y)
+	var chip := StyleBoxFlat.new()
+	chip.bg_color = Color(ink,.14)
+	chip.border_color = Color(ink,.56)
+	chip.border_width_left = 3
+	chip.content_margin_right = 6
+	badge.add_theme_stylebox_override("normal",chip)
+	badge.position = Vector2(b.size.x-99,roundf((b.size.y-21.)*.5))
+	badge.size = Vector2(90,21)
 
 
 func _status(id: String) -> Array:
@@ -303,6 +337,14 @@ func _controls() -> void:
 				_badge(choices[id],status[0],status[1])
 		available += ready
 		_badge(headers[group],"%d READY" % ready if ready else "—",Color("17120b") if category == group else (MINT if ready else MUTED))
+	recall.visible = not pinned.is_empty()
+	if recall.visible:
+		_place(recall,right+Vector2(0,35),180,31,false,false,GOLD)
+		recall.text = "Recall  ·  "+pin_name
+		recall.add_theme_font_size_override("font_size",15)
+	_place(stats_view,right+Vector2(185,35),125,31,handling,false,ICE)
+	stats_view.text = "Hull stats" if handling else "Handling"
+	_mounts(ship,sim.defs.modules[current],not fitting)
 	_place(next_ready,Vector2(center-204,17),150,42,false,false,MINT)
 	_place(pin,Vector2(center-48,17),118,42,not pinned.is_empty())
 	_place(inspect,Vector2(center+76,17),128,42,false,false,ICE)
@@ -318,6 +360,9 @@ func _controls() -> void:
 		_place(buy,Vector2(center-150,y),300,42,false,false,MINT)
 		buy.text = "Buy missing  ·  %d scrip" % order.total if order.fits else "Not enough cargo space"
 		buy.disabled = not order.fits or ship.scrip < order.total
+		if order.fits:
+			var balance := int(ship.scrip-order.total)
+			buy.text = "Buy for %d  ·  %d left" % [order.total,balance] if balance >= 0 else "%d scrip  ·  Short by %d" % [order.total,-balance]
 	repair.visible = fitting and current in ship.sheared
 	if repair.visible:
 		_place(repair,Vector2(center-150,y),300,42,false,false,MINT)
@@ -341,7 +386,8 @@ func _choose(id: String) -> void:
 
 
 func select_module(id: String) -> void:
-	if not world.focus.is_empty():
+	var inspecting := not world.focus.is_empty()
+	if inspecting:
 		_reset()
 	current = id
 	for group in groups:
@@ -353,6 +399,8 @@ func select_module(id: String) -> void:
 	original = false
 	last_state.clear()
 	refresh()
+	if inspecting and world.vessel.has_node(current):
+		_inspect()
 
 
 func _preview_color(color: String) -> void:
@@ -438,7 +486,12 @@ func refresh() -> void:
 					model.modules.erase(mounted)
 					break
 		model.modules.append(current)
-	compare = Fit.stats(sim.defs,model)
+	# Repaired stats are a prediction. Keep the broken part off the live deck.
+	var prediction := model.duplicate()
+	if fitting and current in ship.sheared:
+		prediction.sheared = ship.sheared.duplicate()
+		prediction.sheared.erase(current)
+	compare = Fit.stats(sim.defs,prediction)
 	shapes = Silhouette.shapes_of(sim.defs, Fit.live_modules(model))
 	world.preview(ship.class_id, shapes, paint, fitting and category == "Engines", Fit.live_modules(model))
 	if not world.focus.is_empty() and not world.vessel.has_node(world.focus):
@@ -555,6 +608,8 @@ func _draw() -> void:
 	var tag := "PREVIEW"
 	if not fitted:
 		tag = "RESERVED" if paid else _status(current)[0]
+	if not fitted and current in recipes and tag in ["READY","MATERIALS"] and displaced.is_empty():
+		tag = "%s  /  %ss" % ["NEED" if tag=="MATERIALS" else "READY",String.num(yard.bill.seconds,1)] if yard.bill.seconds>0 else tag
 	_text(left+Vector2(202,536),tag,15,ICE,108,end)
 	var guide := ""
 	if fitted:
@@ -578,8 +633,9 @@ func _draw() -> void:
 	_text(right+Vector2(1,28),str(ship.class_id).to_upper(),23,GOLD,172,0,true)
 	_text(right+Vector2(174,27),"%d SCRIP" % ship.scrip,18,WHITE,136,end)
 	var baseline := quote if pinned.is_empty() else pinned
-	_text(right+Vector2(0,56),"VS  "+(pin_name if not pinned.is_empty() else "CURRENT HULL"),16,ICE,188)
-	_text(right+Vector2(188,56),"VALUE       DELTA",15,MUTED,122,end)
+	if pinned.is_empty():
+		var title := "AFTER REPAIR" if repair.visible else ("FLIGHT" if handling else "HULL")
+		_text(right+Vector2(0,56),title+"  /  CHANGE",16,ICE,180)
 	_line(right+Vector2(0,68),WIDTH)
 	var rows := [
 		["Power reserve",baseline.power_spare,compare.power_spare],
@@ -591,27 +647,45 @@ func _draw() -> void:
 		["Sensor range",baseline.sensor,compare.sensor],
 		["Yaw  °/s",baseline.yaw_deg,compare.yaw_deg],
 	]
-	if (current == "ready_rack" and not fitted) or baseline.rearm != compare.rearm:
-		rows.append(["Rearm bonus",baseline.rearm,compare.rearm])
+	if handling:
+		rows = [
+			["Mass",baseline.mass,compare.mass],
+			["Forward accel.",baseline.accel,compare.accel],
+			["Lateral accel.",baseline.strafe_accel,compare.strafe_accel],
+			["Yaw  °/s",baseline.yaw_deg,compare.yaw_deg],
+			["Signature %",baseline.signature*100,compare.signature*100],
+			["Power draw",baseline.power_draw,compare.power_draw],
+			["Hit radius",baseline.hit_radius,compare.hit_radius],
+			["Rearm cut %",baseline.rearm*100,compare.rearm*100],
+		]
+	elif (current in ["ready_rack","tender_bay"] and not fitted) or baseline.rearm != compare.rearm:
+		rows.append(["Rearm cut %",baseline.rearm*100,compare.rearm*100])
 	for i in rows.size():
 		var row: Array = rows[i]
 		var at := right+Vector2(0,90+i*(26 if rows.size()==8 else 23))
 		var diff := snappedf(row[2]-row[1],.1)
-		var ink := MINT if diff>0 else GOLD
+		var lower_is_better: bool = row[0] in ["Mass","Power draw","Signature %","Hit radius"]
+		var ink := MINT if (diff < 0 if lower_is_better else diff > 0) else GOLD
 		if diff != 0:
 			draw_rect(Rect2(at-Vector2(0,17),Vector2(WIDTH,22)),Color(ink,.1))
 			draw_rect(Rect2(at-Vector2(0,17),Vector2(3,22)),ink)
 		_text(at+Vector2(9,0),row[0],17,WHITE if diff != 0 else MUTED,151)
 		_text(at+Vector2(152,0),String.num(row[2],1),18,WHITE,73,end)
 		_text(at+Vector2(229,0),"%+.1f" % diff if diff else "—",17,ink if diff else LINE,74,end)
-	_mounts(ship,item,fitted)
+	_mount_header(ship)
 	var frame := Rect2(right+Vector2(0,454),Vector2(WIDTH,119))
 	Silhouette.drafting_grid(self,frame,24)
 	Silhouette.preview(self,ship.class_id,shapes,1.,Vector2.ZERO,frame.grow(-9),"" if fitted else item.shape)
 	var used := Fit.cargo_used(ship)
-	_text(right+Vector2(0,599),"CARGO HOLD",16,MUTED,175)
-	_text(right+Vector2(180,599),"%d / %d" % [used,quote.cargo_cap],18,WHITE,130,end)
-	_meter(right+Vector2(0,607),WIDTH,used,quote.cargo_cap,ICE)
+	var free := int(compare.cargo_cap)-used
+	var changed_hold: bool = compare.cargo_cap != quote.cargo_cap
+	var hold := "PREVIEW" if changed_hold else "HOLD"
+	_text(right+Vector2(0,599),hold+"  /  %d FREE" % free,16,GOLD if free<0 else ICE,185)
+	_text(right+Vector2(186,599),"%d / %d" % [used,compare.cargo_cap],18,WHITE,124,end)
+	_meter(right+Vector2(0,607),WIDTH,used,compare.cargo_cap,ICE)
+	if compare.cargo_cap > quote.cargo_cap:
+		var gain: float = WIDTH*(1.-float(quote.cargo_cap)/compare.cargo_cap)
+		draw_rect(Rect2(right+Vector2(WIDTH-gain,607),Vector2(gain,4)),MINT)
 	if not reset_camera.visible:
 		_text(Vector2(mid-200,84),"DRAG TO ORBIT   /   PINCH OR SCROLL TO ZOOM",15,WHITE,400,center)
 	var top := left.y-66 if tall else size.y-134
@@ -641,27 +715,36 @@ func _materials(ship: Dictionary, paid: bool) -> void:
 		var have := need if paid else int(ship.cargo.get(id,0))
 		var ink := MINT if have>=need else GOLD
 		draw_texture_rect(SectorArt.texture(id),Rect2(p,Vector2(21,21)),false)
-		_text(p+Vector2(25,15),Game.sim.resource_name(id),16,WHITE,w-70)
+		if have < need:
+			draw_rect(Rect2(p+Vector2(24,0),Vector2(w-24,21)),Color(GOLD,.13))
+			if w == WIDTH:
+				_text(p+Vector2(167,15),"NEED %d" % (need-have),15,GOLD,83,HORIZONTAL_ALIGNMENT_RIGHT)
+		_text(p+Vector2(25,15),Game.sim.resource_name(id),16,WHITE,w-70 if have>=need or w<WIDTH else 143)
 		_text(p+Vector2(w-47,15),"%d/%d" % [have,need],16,ink,47,HORIZONTAL_ALIGNMENT_RIGHT)
 		_meter(p+Vector2(25,18),w-25,have,need,ink)
 		i += 1
+
+
+func _mount_header(ship: Dictionary) -> void:
+	_line(right+Vector2(0,289),WIDTH)
+	_text(right+Vector2(0,313),"TAP HARDPOINT",17,ICE,190)
+	_text(right+Vector2(184,313),"%d / %d FITTED" % [ship.modules.size(),ship.slots.size()],16,WHITE,126,HORIZONTAL_ALIGNMENT_RIGHT)
 
 
 func _mounts(ship: Dictionary, item: Dictionary, fitted: bool) -> void:
 	var slots: Array = ship.slots
 	var ids: Array = ship.modules.duplicate()
 	var pending: bool = not fitted and not current in ids
-	_line(right+Vector2(0,289),WIDTH)
-	_text(right+Vector2(0,313),"HARDPOINTS",17,ICE,190)
-	_text(right+Vector2(184,313),"%d / %d FITTED" % [ids.size(),slots.size()],16,WHITE,126,HORIZONTAL_ALIGNMENT_RIGHT)
 	for i in slots.size():
 		var slot: String = slots[i]
 		var index := ids.find_custom(func(id): return Game.defs.modules[id].slot == slot)
 		var p := right+Vector2(158*(i%2),322+32*floori(i*.5))
+		var target := ""
 		var title := slot + "  /  Free"
 		var ink := MUTED
 		if index >= 0:
 			var id: String = ids.pop_at(index)
+			target = id if id in choices else ""
 			title = Game.defs.modules[id].name
 			ink = MINT
 			if id in ship.sheared:
@@ -674,6 +757,22 @@ func _mounts(ship: Dictionary, item: Dictionary, fitted: bool) -> void:
 			title = slot + "  /  Preview"
 			ink = ICE
 			pending = false
-		draw_rect(Rect2(p,Vector2(152,28)),Color(ink,.125))
-		draw_rect(Rect2(p,Vector2(3,28)),ink if ink != MUTED else LINE)
-		_text(p+Vector2(8,19),title,16,ink,141)
+		if index < 0:
+			for id in starter + recipes.keys():
+				if Game.defs.modules[id].slot != slot or id in ship.modules:
+					continue
+				if target.is_empty():
+					target = id
+				if _available(id):
+					target = id
+					break
+		var b := hardpoints[i]
+		b.text = title
+		b.set_meta("target",target)
+		b.disabled = target.is_empty()
+		_place(b,p,152,28,false,false,ink)
+		b.add_theme_font_size_override("font_size",16)
+		var background := b.get_theme_stylebox("normal") as StyleBoxFlat
+		background.border_width_left = 3
+		background.border_color = ink if not target.is_empty() else LINE
+		background.bg_color = Color("081720").lerp(ink,.11)
