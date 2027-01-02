@@ -34,10 +34,7 @@ var bay_detail: Label
 var camera_angle := ThemeKit.button("View   [V]")
 var return_view := ThemeKit.button("Instruments   [P]")
 var hold_button: Button
-var claim_box: VBoxContainer
-var claim_status: Label
-var claim_board: Label
-var claim_buttons: Dictionary = {}
+var homestead := preload("res://ui/homestead.gd").new()
 var dock: Control
 var foundry := preload("res://ui/foundry.gd").new()
 var sheet: MarginContainer
@@ -440,8 +437,6 @@ func _process(_delta: float) -> void:
 			_place_panel()
 		else:
 			fleet_bay.refresh()
-	elif panel_kind == "claim":
-		_refresh_claim()
 	elif panel_kind == "bay":
 		_refresh_bay_text()
 
@@ -465,6 +460,9 @@ func menu_wheel(screen_pos: Vector2, up: bool) -> bool:
 		return true
 	if not _over(panel, screen_pos):
 		return false
+	if homestead.visible:
+		homestead.browse(homestead.page+(-1 if up else 1))
+		return true
 	if spindle.visible:
 		spindle.step(-1 if up else 1)
 		return true
@@ -655,6 +653,9 @@ func _build_panel() -> void:
 	margin.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	sheet = margin
 	panel.add_child(margin)
+	panel.add_child(homestead)
+	homestead.hide()
+	homestead.close_requested.connect(_close_panel)
 	panel.add_child(spindle)
 	spindle.hide()
 	spindle.close_requested.connect(_close_panel)
@@ -706,7 +707,7 @@ func _build_panel() -> void:
 	inner.add_child(bay_box)
 	flight_box.hide()
 	inner.add_child(flight_box)
-	_build_claim_box(inner)
+
 
 
 func _next_shot() -> void:
@@ -1164,14 +1165,14 @@ func _craft_line(sim) -> String:
 
 
 func _touch_sheet() -> bool:
-	return (panel_kind in ["bay", "hangar", "flight", "city"] or panel_kind in ship_log.PAGES) and ScreenKit.wants_touch()
+	return (panel_kind in ["bay", "hangar", "flight", "city", "claim"] or panel_kind in ship_log.PAGES) and ScreenKit.wants_touch()
 
 
 func _place_panel() -> void:
 	var screen := root.size
 	var touch := _touch_sheet()
 	var floor_y: float = screen.y if touch and screen.x > screen.y else cluster.position.y
-	var instrument = spindle if spindle.visible else ship_log
+	var instrument = homestead if homestead.visible else spindle if spindle.visible else ship_log
 	var wide: bool = foundry.visible or fleet_bay.visible or instrument.visible
 	var frame := Vector2(584, 442) if wide else Vector2(420, maxf(400., cluster.position.y - 72.))
 	var k := 1.
@@ -1225,13 +1226,16 @@ func _sync_dock() -> void:
 
 func _show_foundry(show_plans: bool, opening := false) -> void:
 	fleet_bay.visible = panel_kind == "hangar"
+	homestead.visible = panel_kind == "claim"
+	if homestead.visible:
+		homestead.open()
 	spindle.visible = panel_kind == "city"
 	if spindle.visible:
 		spindle.open()
 	ship_log.visible = panel_kind in ship_log.PAGES
 	if ship_log.visible:
 		ship_log.open(panel_kind)
-	sheet.visible = not show_plans and not fleet_bay.visible and not ship_log.visible and not spindle.visible
+	sheet.visible = not show_plans and not fleet_bay.visible and not ship_log.visible and not spindle.visible and not homestead.visible
 	foundry.visible = show_plans
 	panel_scroll.scroll_vertical = 0
 	_place_panel()
@@ -1254,7 +1258,6 @@ func _toggle(kind: String) -> void:
 	_show_foundry(kind == "bay", true)
 	bay_box.visible = kind == "bay"
 	flight_box.visible = kind == "flight"
-	claim_box.visible = kind == "claim"
 	match kind:
 		"bay":
 			panel_title.text = "Outfit"
@@ -1267,9 +1270,7 @@ func _toggle(kind: String) -> void:
 		"flight":
 			panel_title.text = "Flight details"
 			_refresh_helm()
-		"claim":
-			panel_title.text = "Homestead"
-			_refresh_claim()
+
 
 
 func _close_panel() -> void:
@@ -1474,76 +1475,6 @@ func _refresh_hail() -> void:
 	if hail_pay != null:
 		hail_pay.disabled = purse < fine
 		hail_pay.text = "Pay %d scrip  (5)" % fine
-
-
-func _build_claim_box(parent: Node) -> void:
-	claim_box = VBoxContainer.new()
-	claim_box.visible = false
-	claim_box.add_theme_constant_override("separation", 6)
-	parent.add_child(claim_box)
-	claim_board = ThemeKit.label("", 13, Color("d7e6c8"))
-	claim_box.add_child(claim_board)
-	claim_status = ThemeKit.label("", 14)
-	var sections := {
-		"print_core": "Stake",
-		"sow": "Cinder-heat",
-		"sow_shade": "Ash-shade",
-		"sow_kiln": "Kiln-glass",
-		"sow_rime": "Rime-cold",
-		"ward": "Defense and vault",
-	}
-	for spec in [
-		["print_core", "Print a Claim Core", "claim_core"],
-		["plant", "Plant the core", "claim_core"],
-		["dome", "Raise the ash dome", "dome"],
-		["sow", "Sow ember kale", "ember_kale"],
-		["harvest", "Take the kale aboard", "ember_kale"],
-		["stock", "Stock an ash hen", "ash_hen"],
-		["feed", "Feed the hen", "ash_hen"],
-		["sow_shade", "Sow lamp lichen", "lamp_lichen"],
-		["harvest_shade", "Take the lichen aboard", "lamp_lichen"],
-		["stock_moth", "Stock a lamp moth", "lamp_moth"],
-		["feed_moth", "Feed the moth", "lamp_moth"],
-		["sow_kiln", "Sow glasswheat", "glasswheat"],
-		["harvest_kiln", "Take the wheat aboard", "glasswheat"],
-		["stock_newt", "Stock a cinder newt", "cinder_newt"],
-		["feed_newt", "Feed the newt", "cinder_newt"],
-		["sow_rime", "Sow rime reed", "rime_reed"],
-		["harvest_rime", "Take the reed aboard", "rime_reed"],
-		["stock_hare", "Stock a rime hare", "rime_hare"],
-		["feed_hare", "Feed the hare", "rime_hare"],
-		["ward", "Light a lamp ward", "ash_lamp"],
-		["turret", "Stake a turret", "sentinel"],
-		["patch", "Patch the core", "claim_core"],
-		["store_seed", "Vault a kale", "ember_kale"],
-		["take_seed", "Take kale from the vault", "ember_kale"],
-	]:
-		if sections.has(str(spec[0])):
-			claim_box.add_child(ThemeKit.label(str(sections[str(spec[0])]), 15, Color("5ad7f0")))
-		var button := _goods_button(spec[1], spec[2])
-		button.pressed.connect(_claim_act.bind(str(spec[0])))
-		claim_box.add_child(button)
-		claim_buttons[str(spec[0])] = button
-	claim_box.add_child(claim_status)
-
-
-func _refresh_claim() -> void:
-	if claim_status == null or Game.sim == null:
-		return
-	if claim_board != null:
-		claim_board.text = PocketRules.board(Game.sim)
-	claim_status.text = PocketRules.describe(Game.sim)
-	var gates: Dictionary = PocketRules.availability(Game.sim)
-	for action in claim_buttons.keys():
-		var button: Button = claim_buttons[action]
-		button.disabled = not bool(gates.get(action, false))
-
-
-func _claim_act(action: String) -> void:
-	if Game.sim == null:
-		return
-	PocketRules.act(Game.sim, action)
-	_refresh_claim()
 
 
 func reset_overlays() -> void:

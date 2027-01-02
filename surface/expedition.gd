@@ -432,7 +432,7 @@ func command(action: String) -> void:
 		if before!=run.bay.used.hash() or prior!=run.bay.paid.hash():
 			yard.jumper.workshop.cycle = 1.
 			audio.play("scan_done")
-		elif action in ["supply","top_up","unload","rack0","rack1","treat","convert","prep"]:
+		elif (action in run.bay.OPS and run.bay.note.begins_with("Ready")) or action in ["supply","top_up","unload","rack0","rack1","treat","convert","prep"]:
 			audio.play("aegis",.13,-10.)
 		return
 	if screen == "walk" and action == "jumper":
@@ -491,7 +491,7 @@ func _key(code: Key) -> void:
 			command("resume")
 		return
 	if screen == "jumper":
-		if code>=KEY_1 and code<=KEY_5:
+		if code>=KEY_1 and code<=KEY_6:
 			command(run.bay.TABS[code-KEY_1])
 		elif code in [KEY_ESCAPE,KEY_J]:
 			command("leave")

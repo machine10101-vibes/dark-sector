@@ -13,6 +13,8 @@ var leave := ThemeKit.button("Return to title")
 var unit := 1.0
 var won := false
 var mode := ""
+var combat := ""
+var risks := []
 var times := []
 var awards := []
 var marks := []
@@ -54,6 +56,8 @@ func fit(screen: Vector2, preferred: float) -> void:
 
 func present(sim, elapsed: float) -> void:
 	var run: Dictionary = sim.gauntlet
+	combat = ""
+	risks = run.get("risks", []).duplicate()
 	times = run.get("times",[]).duplicate()
 	awards = run.get("marks",[]).duplicate()
 	marks = sim.trial_marks()
@@ -78,9 +82,10 @@ func present(sim, elapsed: float) -> void:
 		note.text = "%d kills    /    %d of %d craft    /    Best chain ×%d" % [run.kills,home,sim.craft.size(),run.best]
 		var earned := awards.count(true)
 		mode += "    /    1 BONUS" if earned == 1 else "    /    %d BONUSES" % earned
-	var clock := int(elapsed if duel else run.time)
+		combat = "%d s total   ·   %d s prep" % [roundi(run.time), roundi(run.time - Gauntlet.combat_time(run))]
+	var clock := roundi(elapsed if duel else Gauntlet.combat_time(run))
 	var hull := ceilf(100. * sim.player.hp / sim.player.max_hp)
-	values = ["%d:%02d" % [clock / 60, clock % 60], "%d%%" % hull, str(sim.salvo.flak_kills + sim.salvo.arc_kills)]
+	values = ["%d:%02d" % [clock / 60, clock % 60], "%d%%" % hull, str(sim.salvo.flak_kills + sim.salvo.arc_kills + run.get("intercepts", 0))]
 	show()
 	queue_redraw()
 
@@ -110,7 +115,9 @@ func _draw() -> void:
 			var done := i<times.size()
 			var ink := (Color("7ef1c7") if awards[i] else Color("ffbd77")) if done else QUIET
 			draw_rect(Rect2(x,42,86,51),Color(ink,.1))
-			_line("WAVE %d" % (i+1),Vector2(x,61),86,13,ink)
+			var reward := "+2" if i < risks.size() and risks[i] else "+1"
+			var tag := ("W%d   " % (i+1)) + (reward if awards[i] else "MISS") if done else "WAVE %d" % (i+1)
+			_line(tag, Vector2(x,61),86,13,ink)
 			_line("%.1f s" % times[i] if done else "—",Vector2(x,82),86,16,PALE if done else QUIET)
 			if done:
 				draw_rect(Rect2(x,90,86,3),ink)
@@ -149,6 +156,8 @@ func _score() -> void:
 		var x := 26. + i * 148.
 		if i > 0:
 			draw_line(Vector2(x,204),Vector2(x,254),Color("254259"))
-		_line(["TIME","HULL","INTERCEPTS"][i],Vector2(x,216),148.,15,QUIET)
+		_line(["COMBAT" if combat != "" else "TIME","HULL","INTERCEPTS"][i],Vector2(x,216),148.,15,QUIET)
 		_line(values[i],Vector2(x,251),148.,30,PALE if i != 2 else ICE)
+	if combat != "":
+		_line(combat,Vector2(0,281),FRAME.x,14,ICE)
 	_line("Practice only    /    Campaign unchanged",Vector2(0,417),FRAME.x,14,QUIET)

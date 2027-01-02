@@ -15,7 +15,8 @@ var director
 var slots := {}
 var pins := {}
 var commands := {}
-const HOTKEYS := {KEY_B:"pulse",KEY_N:"next",KEY_J:"patch",KEY_K:"reserve"}
+const HOTKEYS := {KEY_B:"pulse",KEY_N:"next",KEY_J:"patch",KEY_K:"reserve",
+	KEY_H:"extend",KEY_I:"risk",KEY_M:"rescue",KEY_O:"overdrive"}
 var radar := Vector2.ZERO
 var unit := 1.0
 var touch := false
@@ -85,7 +86,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if not is_visible_in_tree() or Game.sim==null or Game.sim.gauntlet.is_empty():
 		return
 	if event is InputEventKey and event.pressed and not event.echo and HOTKEYS.has(event.keycode):
-		order(HOTKEYS[event.keycode])
+		order("chaff" if event.keycode==KEY_K and Game.sim.gauntlet.state=="fight" else HOTKEYS[event.keycode])
 		get_viewport().set_input_as_handled()
 
 
@@ -465,21 +466,85 @@ func _service(sim) -> void:
 	var run: Dictionary = sim.gauntlet
 	var ready := 0
 	for item in sim.craft:
-		if item.state!="lost":
+		if item.state != "lost":
 			ready += 1
 	_glass(Rect2(14,12,234,96),CYAN)
-	_text(Vector2(27,35),"DECK SERVICE" if run.wave>0 else "LAUNCH CHECK",CYAN,14)
-	_text(Vector2(27,58),"WING   %d / %d" % [ready,sim.craft.size()],PALE,13)
-	_text(Vector2(154,58),"EMP   ×%d" % run.pulse,PALE,13)
-	_text(Vector2(27,81),"HULL  %d%%" % ceilf(sim.player.hp*100./sim.player.max_hp),PALE,13)
-	_text(Vector2(150,81),"GUN READY" if sim.player.fire_cd<=0. else "LOADING",CYAN,11)
-	_gauge(Vector2(27,94),207,sim.player.hp/sim.player.max_hp,CYAN)
+	_text(Vector2(27,34),"DECK SERVICE" if run.wave>0 else "LAUNCH CHECK",CYAN,14)
+	_text(Vector2(171,34),"EMP  ×%d" % run.pulse,PALE,12)
+	var fraction: float = sim.player.hp / sim.player.max_hp
+	_text(Vector2(27,56),"HULL  %d%%" % roundi(100.*fraction),PALE,13)
+	_text(Vector2(146,56),"WING  %d / %d" % [ready,sim.craft.size()],WARN if ready < sim.craft.size() else PALE,12)
+	_gauge(Vector2(27,66),207,fraction,CYAN)
+	var status := "GUN READY" if sim.player.fire_cd<=0. else "LOADING"
+	if run.rebuilt != "":
+		status = "REBUILT   " + str(run.rebuilt).to_upper()
+	_text(Vector2(27,92),status,CYAN,11)
+	if ready < sim.craft.size():
+		_text(Vector2(180,92),"%d LOST" % (sim.craft.size()-ready),WARN,11)
 
 
-func _chip(action: String, rect: Rect2, caption: String, key: String, ink: Color) -> void:
-	commands[action] = rect
-	_glass(rect,ink,true)
-	_text(rect.get_center()+Vector2(0,5),caption if touch else key+"   "+caption,ink,13,true)
+func _chip(action: String, rect: Rect2, caption: String, key: String, ink: Color, hint := "", enabled := true) -> void:
+	if enabled:
+		commands[action] = rect
+	else:
+		ink = MUTED
+	_glass(rect,ink,enabled)
+	var line := caption if touch or not enabled else key+"  "+caption
+	_text(rect.get_center()+Vector2(0,5 if hint=="" else -3),line,ink,12,true)
+	if hint != "":
+		_text(rect.get_center()+Vector2(0,14),hint,PALE if enabled else MUTED,10,true)
+
+
+func _options(sim, slot: Vector2, span: float) -> void:
+	var run: Dictionary = sim.gauntlet
+	var counts := {}
+	for pair in Gauntlet.manifest(run):
+		counts[pair[0]] = counts.get(pair[0],0) + 1
+	_glass(Rect2(slot,Vector2(span,42)),CYAN)
+	var step := span/counts.size()
+	var left := slot.x
+	for hull in counts:
+		var center := Vector2(left+step*.5,slot.y+21)
+		if step > 121.:
+			Art.hull(self,hull,Rect2(center-Vector2(57,18),Vector2(44,36)))
+			center.x += 20.
+		_text(center+Vector2(0,5),"%s ×%d" % [str(hull).to_upper(),counts[hull]],PALE,11,true)
+		left += step
+	var cell := Vector2((span-5.)*.5,44.)
+	var col := Vector2(cell.x+5.,0)
+	slot.y += 47
+	_chip("extend",Rect2(slot,cell),"EXTENDED" if run.extended else "TIME  +5 s","H",CYAN,"",not run.extended)
+	_chip("risk",Rect2(slot+col,cell),"RISK ON" if run.risk else "ADD SKIFF","I",WARN,"CANCEL RISK" if run.risk else "2 EMP BONUS")
+	if run.wave == 0:
+		return
+	slot.y += 49
+	var previous := "W%d  /  MISSED" % run.wave
+	var earned: bool = run.marks.back()
+	if earned:
+		previous = "W%d  /  +%d EMP" % [run.wave, 2 if not run.risks.is_empty() and run.risks.back() else 1]
+	_glass(Rect2(slot,Vector2(span,26)),MUTED)
+	_text(slot+Vector2(cell.x*.5,18),previous,CYAN if earned else WARN,11,true)
+	_text(slot+Vector2(span-cell.x*.5,18),"PICK ONE" if run.choice == "" else "CONFIRMED",PALE,11,true)
+	slot.y += 30
+	if run.choice != "":
+		var labels := {"patch":"HULL PATCHED","reserve":"EMP LOADED","rescue":"CRAFT REBUILT","overdrive":"OVERDRIVE READY"}
+		_glass(Rect2(slot,Vector2(span,44)),CYAN)
+		_text(slot+Vector2(span*.5,27),labels[run.choice],CYAN,14,true)
+		return
+	var ship: Dictionary = sim.player
+	var projected := Gauntlet.patched_hp(ship)
+	var gain: float = 100.*(projected-ship.hp)/ship.max_hp
+	var patch := "+%d%% HULL" % roundi(gain) if gain >= .5 else "+<1% HULL"
+	_chip("patch",Rect2(slot,cell),patch if gain>0 else "FULL HULL","J",Color("83ffcc"),"TO %d%%" % roundi(100.*projected/ship.max_hp) if gain>0 else "",gain>0)
+	_chip("reserve",Rect2(slot+col,cell),"+1 EMP","K",CYAN,"TO %d CHARGES" % (run.pulse+1))
+	slot.y += 49
+	var lost := ""
+	for item in sim.craft:
+		if item.state == "lost":
+			lost = str(item.name).to_upper()
+			break
+	_chip("rescue",Rect2(slot,cell),"REBUILD" if lost!="" else "WING FULL","M",WARN,lost,lost!="")
+	_chip("overdrive",Rect2(slot+col,cell),"OVERDRIVE","O",CYAN,"GUNS +35%  12 s")
 
 
 func _waves(sim, viewport: Vector2) -> void:
@@ -487,18 +552,16 @@ func _waves(sim, viewport: Vector2) -> void:
 	var rest: bool = run.state=="lull"
 	var index := clampi(run.wave-(0 if rest else 1),0,Gauntlet.WAVES.size()-1)
 	var small := touch and not tall
-	var width := 376. if small else 418.
-	var start := (viewport.x-width)*.5
-	if small:
-		start = minf(start,viewport.x-width-289.)
-	var at := Vector2(start,113. if tall else 9.)
-	var panel := width-106.
+	var width := minf(452.,viewport.x-545.) if small else minf(452.,viewport.x-(32. if tall else 506.))
+	var at := Vector2(252. if small else (viewport.x-width)*.5,113. if tall else 9.)
+	var shots := Gauntlet.chaff_targets(sim).size() if not rest else 0
+	var panel := width - (192. if shots > 0 else 111.)
 	_glass(Rect2(at,Vector2(panel,55)),CYAN)
 	var time: float = run.time-run.started
 	var line := "%02d   %s" % [index+1,str(Gauntlet.WAVES[index].name).to_upper()]
-	_text(at+Vector2(11,21),line,PALE,14)
+	_text(at+Vector2(10,20),line,PALE,12 if panel<270. else 14)
 	var right := "%.1f s" % maxf(0.,run.clock) if rest else "%d LEFT" % Gauntlet.left(sim)
-	_text(at+Vector2(panel-39,21),right,WARN,13,true)
+	_text(at+Vector2(panel-35,20),right,WARN,12,true)
 	var task: String = Gauntlet.TASKS[index]
 	if not rest:
 		if index in [0,4]:
@@ -507,45 +570,30 @@ func _waves(sim, viewport: Vector2) -> void:
 			task = "CHAIN   %d / 3" % mini(3,run.wave_best)
 		elif (index==2 and run.damaged) or (index==3 and run.loss):
 			task = "BONUS MISSED"
-	_text(at+Vector2(11,43),task.to_upper(),MUTED,11)
-	var x := panel-112.
-	if not rest and run.chain>1:
-		_text(at+Vector2(x+47,43),"×%d   %.1f s" % [run.chain,run.chain_left],WARN,12,true)
-	else:
-		for i in Gauntlet.WAVES.size():
-			var tint := CYAN if i<index else (WARN if i==index else Color("31495e"))
-			draw_rect(Rect2(at+Vector2(x+i*20,35),Vector2(16,5)),tint)
-	var action := Rect2(at+Vector2(panel+4,0),Vector2(102,55))
+	_text(at+Vector2(10,42),task.to_upper(),MUTED,11)
+	var tag := "+2 EMP" if run.risk else "+1 EMP"
+	if not rest:
+		tag = "%d FLYING" % Wing.flying(sim).size()
+		if run.surge>0.:
+			tag = "GUNS +35%%  %.1f s" % run.surge if panel>252. else "+35%%  %.1f s" % run.surge
+	_text(at+Vector2(panel-57,42),tag,WARN if run.risk or run.surge>0 else CYAN,11,true)
+	var action := Rect2(at+Vector2(panel+4,0),Vector2(width-panel-4,55))
 	if rest:
 		_chip("next",action,"START","N",CYAN)
-		var slot := Vector2(at.x,at.y+61)
-		if tall:
-			slot.y = 265.
-		if small:
-			slot.x = maxf(252.,minf(slot.x,viewport.x-711.))
-		var span := minf(277.,viewport.x-slot.x-435.) if small else 277.
-		if run.wave==0:
-			_glass(Rect2(slot,Vector2(span,46)),MUTED)
-			_text(slot+Vector2(span*.5,28),"BONUS OBJECTIVE    /    +1 EMP",CYAN,13,true)
-		elif run.choice=="":
-			if sim.player.hp<sim.player.max_hp:
-				_chip("patch",Rect2(slot,Vector2(141,46)),"+20% HULL","J",Color("83ffcc"))
-			else:
-				_glass(Rect2(slot,Vector2(141,46)),MUTED)
-				_text(slot+Vector2(70,28),"FULL HULL",MUTED,13,true)
-			_chip("reserve",Rect2(slot+Vector2(145,0),Vector2(span-145.,46)),"+1 EMP","K",CYAN)
-		else:
-			_glass(Rect2(slot,Vector2(span,46)),CYAN)
-			_text(slot+Vector2(span*.5,28),"HULL PATCHED" if run.choice=="patch" else "EMP LOADED",CYAN,14,true)
-		if not run.marks.is_empty():
-			var bonus: bool = run.marks.back()
-			var text := "BONUS   +1 EMP" if bonus else "BONUS MISSED"
-			_text(slot+Vector2(span*.5,66),"WAVE %d    /    %s" % [run.wave,text],CYAN if bonus else WARN,13,true)
-	elif run.pulse>0:
-		_chip("pulse",action,"EMP ×%d" % run.pulse,"B",CYAN)
-	else:
-		_glass(action,MUTED)
-		_text(action.get_center()+Vector2(0,5),"EMP   0",MUTED,13,true)
+		var slot := Vector2(at.x,265. if tall else at.y+61.)
+		_options(sim,slot,minf(width,viewport.x-687.) if small else width)
+		return
+	if shots>0:
+		action.size.x = 91.
+		_chip("chaff",Rect2(action.position+Vector2(96,0),Vector2(92,55)),"CHAFF","K",WARN,"%d  /  1 EMP" % shots,run.pulse>0)
+	var targets := Gauntlet.pulse_targets(sim).size()
+	var hint := "%d IN RANGE" % targets if targets>0 else "NONE  550 m"
+	_chip("pulse",action,"EMP ×%d" % run.pulse,"B",CYAN if targets else MUTED,hint,run.pulse>0)
+	if run.chain > 0:
+		var p := Vector2((viewport.x-184.)*.5 if small else viewport.x*.5,335. if tall else 147.)
+		_glass(Rect2(p-Vector2(125,19),Vector2(250,38)),WARN)
+		_text(p-Vector2(0,1),"×%d   /   %.1f s   /   %d TO BOOST" % [run.chain,run.chain_left,3-run.chain%3],WARN,12,true)
+		_gauge(p+Vector2(-112,9),224,run.chain_left/Gauntlet.CHAIN_WINDOW,WARN)
 
 
 func _gauge(at: Vector2, width: float, level: float, ink: Color) -> void:

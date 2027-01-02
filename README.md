@@ -2,11 +2,23 @@
 
 Third-person 3D spaceflight in Ashen Reach. The online game opens on the landing page, then email and password, then the motherships saved on that account, then **World 1**. Open **Fleet register** from the landing page for annotated three-quarter portraits and overhead views of all eighteen vessel types. Use **Next hull** under Local Traffic to inspect both Vellum cutters and all three Red Keel skiffs.
 
+## Spindle market and forge
+
+Dock at the Spindle and open **Buy**, **Sell** or **Forge**. Use **−**, **+** or **Max** to set the order. Buying accounts for the available scrip and reserves space for pending forge or refining output. Selling starts with the available stack. Cargo that arrives after selection stays out of the order. If a price changes during a press, review the new total and confirm again.
+
+Select a recipe and choose **Protect** to keep its ingredients out of sales during this market visit. One recipe can be protected at a time. Use **Release** to make its stock available again. **Buy inputs** purchases only the missing materials at the displayed cost. Starting a forge job pays for all batches up front and delivers all output together. Tap the active forge shortcut to check progress.
+
+Tap the preview of iron, steel, aluminum, platinum or titanium to open the 3D viewer. Drag to rotate the model, then choose **Return** to continue the order.
+
 ## Shipyard upgrades
 
 At the Spindle, select **Upgrades**. You can also open **Build** at the helm or press **B** and choose **Upgrades**. Drag the ship to orbit it and pinch or scroll to zoom. **Reset view** returns to the starting angle.
 
 Choose a category and a part to compare its effect on the current ship. **Restore** clears the preview. **Forge and fit** spends the listed materials and installs a permanent module. **Find ore** helps locate missing materials. In **Paint**, choose a finish and press **Apply paint** to keep it on that ship. Paint is free. **Outfit** still handles repairs and trading.
+
+**Inspect** zooms in on the selected part. For offline equipment it shows how the part would look after repair. **Restore** and **Resume** preserve the inspection angle and zoom. Use **View** to cycle through bow, deck and stern angles. With several offline parts, select one at the Spindle to repair it or choose **Repair all** for 4 scrip per part.
+
+Use **+ Plan** to preview compatible parts together. **Plan** shows their combined stats, materials and fabrication time. **Open next part** selects the first ready part, or the first planned part if you still need supplies. Install each part separately. The plan spends nothing and clears when you leave Upgrades.
 
 **Exit** or Escape returns to flight. Fabrication and flight continue during inspection. The ship brakes when docked at the Spindle. Hull damage closes the preview.
 
@@ -159,14 +171,15 @@ Choose **Quick duel** to fly Beak against Violet Fang without touching the campa
 
 ### Gauntlet controls
 
-The wave card tracks the next enemy group, its bonus objective and your kill chain. Use the on-screen controls or the following keys.
+The Gauntlet card previews the incoming ships and the objective. Tap a control or use its key.
 
-- **N** starts the next wave early. Wait for the countdown if you want the full break.
-- **J** repairs up to another 20% of maximum hull. **K** loads one extra EMP charge. Choose one service between waves before starting the next fight.
-- **B** interrupts nearby Red Keel ships for two seconds. EMP reaches 550 m, starts with one charge and spends nothing if the pulse misses. **Q** and **E** still strafe.
-- Keep kills within five seconds of each other to refresh boost on every third kill. A new wave starts a fresh chain.
+- **N** launches the wave early. **H** adds five seconds once per countdown.
+- **I** toggles a risk contract for the next wave. Black Talon joins as an extra skiff. Meeting the objective earns two EMP charges instead of one. You can cancel before launch.
+- Between waves the crew patches the hull, rearms the wing and replaces one lost craft for free. Choose one extra service. **J** patches up to 20% of maximum hull, **K** adds one EMP, **M** rebuilds a second lost craft and **O** speeds gun reloads by 35% for the first 12 seconds of the next fight. Replacement craft launch on a skipped break unless recalled.
+- During combat **B** spends one charge to disable active Red Keel ships within 550 m for two seconds. **K** spends one charge on chaff when hostile seekers or torpedoes come within 350 m. Both actions keep your charge if there are no eligible targets. **Q** and **E** still strafe.
+- Chain kills less than five seconds apart to refresh boost on every third kill. When a locked ship dies, the next lock favors charging enemies. A live manual lock stays put.
 
-Each completed objective earns one EMP charge. Clear the first wave in 30 seconds, chain three kills in the second, avoid hull damage in the third, keep the wing alive in the fourth and clear the last wave in 75 seconds. The report shows each wave's combat time and the best chain for the run. Rematching resets all bonuses.
+Clear the first wave in 30 seconds, chain three kills in the second, avoid hull damage in the third, start and finish the fourth with the whole wing intact and clear the last wave in 75 seconds. The report separates combat from preparation time and shows the EMP earned on each wave. Rematching resets all bonuses.
 
 ### Flight and weapons
 
@@ -214,11 +227,15 @@ A boat that runs short of hull, battery or torpedoes comes home, rearms, and goe
 ### Fleet orders
 
 Open **Hangar → Orders** at the helm. Press **H** to reach the hangar on desktop.
+Use **Hangar → Dispatch** to send ready Fighters and Mauls with **Launch strike**, or Pickets and Menders with **Launch guard**. **Queue all** schedules unqueued escorts that are still being serviced. **Stay in** cancels one launch. **Recall low** ends active trips and brings home craft at or below 25% charge, including civilian workers. **Use diamond** places escorts at the bow, flanks and stern when they form up.
+
+The hangar checks the nearest available wreck, surveyed seam or unclaimed meteor before offering a worker launch. Return times are estimates based on current motion.
+
 Choose **Roster** to return to individual craft. Your campaign saves the settings and ongoing assignments.
 
 | Control | Effect |
 | --- | --- |
-| Escort formation | Cycle between Vee on the flanks, Vanguard ahead of the bow and Orbit around the mothership. Menders stay close. |
+| Escort formation | Cycle through Vee, Vanguard, Orbit, Trail, Broadside, Bow arc and Diamond. |
 | Target priority | Pick the nearest enemy, the heaviest hull or the enemy with the least combined hull and screen. A direct Attack order takes priority. |
 | Automatic retreat | Armed ships return at 25% hull by default. Choose 50% for an earlier retreat or Off to keep them fighting. They repair and rejoin unless recalled. |
 | Survey sweep | Send available probes and Pathfinders to different unfinished worlds in range. Each checks for another assignment when it docks. |
@@ -271,7 +288,14 @@ Jobs use stored billets, lace and resin first. If short, the yard includes the r
 
 A captain or wing kill unlocks the boss's rare blueprint permanently in that campaign. Each of these limited encounters guarantees its own plan. Previous saves with a surviving boss wreck recover its blueprint once on load. Practice fights give no campaign unlocks. Rare ships gain 12 hull and 15% speed. The fighter and picket also gain two damage per shot. The Rust Loom accelerates the plasma cutter by 50% while operational.
 
-Homestead (K), inside Hollow Latch: print a Claim Core from cinder-ore, plant it, raise the ash dome, sow ember kale, stock an ash hen and feed her kale. A stake turret wants keel salvage. If a Red Keel sits on an undefended core, the homestead freezes and the ship stays.
+### Hollow Latch homestead
+
+Open **Home** on the helm or press **K**. The tabs also respond to the mouse wheel.
+
+- **Core** shows health and defenses. Print a core for two cinder ore, plant it inside Hollow Latch, then raise the ash dome. Patch spends one alloy billet. Repair applies several patches up to the available stock and damage. If a Red Keel cracks the core, the homestead freezes. Inside the ring use **Wake** with two ore or plant a spare core to resume.
+- **Beds** shows each climate and its harvest timer. **Sow empty** leaves existing plants alone. The bottom **Harvest** button collects ripe crops in row order until the available space runs out. Harvesting and vault withdrawals leave space for pending refining and forge output.
+- **Pens** shows seconds until starvation. Manual feeding uses the matching food aboard or, if none is aboard, a ripe bed. **Feed urgent** serves pens with a quarter of their time or less left. **Auto** is optional for each pen and starts off. It feeds at that same threshold from the matching bed first and then the vault. It never consumes ship cargo. A pen with no food can still starve.
+- **Vault** stores all four foods separately. Stored food and feeder settings survive saving, loading and a core freeze. Existing saves retain the original kale count.
 
 Some window managers bind Esc and F5. The **Hold** button on the helm opens the same card.
 
@@ -394,7 +418,7 @@ area and returning during the same outing does not refill it.
 The jumper leaves its cradle, lands at your pin, spreads its engines and lowers
 its ramp. As the two service cabinets slide out, their covers rise and the
 pilot walks down the ramp. Press **J** or tap **Open jumper** within 3.6
-metres of the ramp. Tap a tab or use **1–5** to focus on a station.
+metres of the ramp. Tap a tab or use **1–6** to focus on a station.
 Away from the ramp the same control turns the camera toward the cyan radar
 diamond. Walk forward to return. Surface combat pauses inside the bay.
 
@@ -403,8 +427,15 @@ diamond. Walk forward to return. Surface combat pauses inside the bay.
 | Storage | Select a local material, store or take one, or store the entire field pack. Pack and locker share the available cargo capacity. Hold shows previously banked local stock. |
 | Gear | Choose the faster Scout suit or 25 extra shield with Heavy. Treat wounds, recharge shields and refill from the four stored medkits. |
 | Armory | Equip a weapon or store it with its ammunition. Carrying just one weapon adds 0.4 m/s. Transfer one clip of the active weapon or resupply all carried weapons from the finite locker. |
-| Forge | Select a local material and use one unit to fabricate ammunition, three kits or a permanent barrel upgrade. |
+| Forge | Cycle batches of one, three or five. Each unit buys ammunition, three kits or a shield beacon. The barrel kit always costs one. |
 | R&D | Spend one local material to unlock faster reloads on Cinder, stronger medkits on Mire or 20 extra shield on Vellum. Each unlock works on every planet. |
+| Ops | Manage pack space, restock field equipment, prime a weapon or install a supply magnet and beacon cell. |
+
+**Ops** uses the resources shown on each control. Stow duplicates leaves one sample of each type in the pack. Fill pack takes samples from the locker starting with the selected type. Reset courier uses two locker kits to restore a spent pickup. Sprint dose uses one locker kit for 20 seconds at +35% movement speed.
+
+Prime shot spends 15 Carbine rounds or four Scattergun rounds from the locker for +50% damage on the active weapon’s next shot. Cross-load trades one spare locker clip for a full magazine in a carried weapon with no ammunition in the gun, reserve or locker.
+
+The last four Ops orders spend the selected material and honor Keep 1. One unit buys a stun pulse. Two buy a field kit with one locker medkit, one pulse and one beacon. Three install a supply magnet that doubles guard supply pickup range to 3.6 metres while respecting cover. Four install a beacon cell that extends shield fields from 12 to 18 seconds. Both installations carry across planets after successful extraction.
 
 After the first project, develop a second upgrade using one local outcrop
 sample and one predator drop. Bring both ingredients to the jumper.
@@ -415,8 +446,7 @@ sample and one predator drop. Bring both ingredients to the jumper.
 | Mire | Field panniers | Increase field pack capacity from 8 to 12 |
 | Vellum | Dash regulator | Shorten dash cooldown from 2.7 to 1.8 seconds |
 
-Crafting uses the selected material from the locker, field pack or ship hold,
-in that order. Stored samples and carried samples go into ship cargo on
+Crafting normally draws from the locker, field pack and ship hold in order. A full pack gets first priority when it contains the selected material. Stored samples and carried samples go into ship cargo on
 **Return to orbit**. The jumper seals its cabinets and lifts off. Press
 **Enter** to skip the flight. Suit choice, barrel upgrades, research and their costs
 are committed at that point. Ammo and medical supplies reset on each launch.

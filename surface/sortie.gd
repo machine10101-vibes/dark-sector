@@ -321,12 +321,16 @@ func scan() -> void:
 	_check_order()
 
 
+func beacon_duration() -> float:
+	return BEACON_LIFE + (6. if bay.plans.has("anchor") else 0.)
+
+
 func deploy() -> void:
 	if beacons<=0 or beacon_time>0. or result!="" or hp<=0.:
 		return
 	beacons -= 1
 	beacon_at = pos-base
-	beacon_time = BEACON_LIFE
+	beacon_time = beacon_duration()
 	events.append(["scan",pos])
 	notify("Shield beacon   /   Stay within 4 m")
 
@@ -421,6 +425,7 @@ func send_pack() -> bool:
 
 
 func _collect_supplies(dt: float) -> void:
+	var pickup := 3.6 if bay.plans.has("magnet") else 1.8
 	for i in range(drops.size()-1,-1,-1):
 		var drop: Dictionary = drops[i]
 		drop.life -= dt
@@ -428,7 +433,7 @@ func _collect_supplies(dt: float) -> void:
 			drops.remove_at(i)
 			continue
 		var offset: Vector2 = drop.at+base-pos
-		if offset.length()>1.8 or _distance(pos,offset.normalized(),offset.length())<offset.length()-.01:
+		if offset.length()>pickup or _distance(pos,offset.normalized(),offset.length())<offset.length()-.01:
 			continue
 		var total := 0
 		for slot in 2:

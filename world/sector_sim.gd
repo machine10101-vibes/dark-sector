@@ -1473,7 +1473,11 @@ func _berths_in(data: Dictionary) -> void:
 
 func _step(dt: float, cmd: Dictionary) -> void:
 	time += dt
-	salvo.cool(dt, HelmAssist.POWER[str(helm.power)])
+	var rates: Dictionary = HelmAssist.POWER[str(helm.power)]
+	if gauntlet.get("surge", 0.) > 0.:
+		rates = rates.duplicate()
+		rates.guns = HelmAssist.rate(self, "guns")
+	salvo.cool(dt, rates)
 	_step_player(dt, cmd)
 	salvo.remaining.pivot = player.fire_cd
 	for item in craft:

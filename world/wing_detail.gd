@@ -58,6 +58,23 @@ static func _cannon(m, side: float) -> void:
 	m.box(Vector3(-5.16,1.89,6.39*side),Vector3(2.49,.2,.29),SHELL,Vector3(.32*side,0,-.47))
 
 
+	# Swept wingtip rails with a shielded outboard navigation strip.
+	var rail := Vector3(-2.8,.57,side*7.34)
+	var rake := Vector3(0,side*.34,0)
+	m.box(rail,Vector3(7.4,.48,1.49),GRAPHITE,rake)
+	m.box(rail+Vector3.UP*.33,Vector3(6.9,.33,1.28),RED,rake)
+	m.box(rail+Vector3(-.6,.54,.21*side),Vector3(4.95,.12,.86),SHELL,rake)
+	m.box(rail+Vector3(-.52,.43,.95*side),Vector3(5.33,.16,.19),ARC,rake)
+	for i in 5:
+		m.box(rail+Vector3(-2.4+i*.45,.65,(.84-.16*i)*side),Vector3(.21,.12,.77),GRAPHITE,rake)
+	var tip := Vector3(-5.95,.72,side*8.56)
+	m.pipe(tip-Vector3.RIGHT*.78,tip+Vector3.RIGHT*1.24,.78,TITANIUM)
+	m.pipe(tip-Vector3.RIGHT*.91,tip-Vector3.RIGHT*.76,.63,FIRE)
+	m.box(p+Vector3(.35,.09,1.45*side),Vector3(3.32,.47,1.98),TITANIUM,Vector3(0,side*.25,0))
+	for j in 4:
+		m.box(p+Vector3(j*.54-.7,.39,(1.46-j*.13)*side),Vector3(.26,.17,1.23),ARC if j==3 else GRAPHITE,Vector3(0,side*.25,0))
+
+
 static func _defense(m, side: float) -> void:
 	var p := Vector3(.56,1.25,side*3.55)
 	m.pipe(p,p+Vector3.UP*.53,2.95,GRAPHITE)
@@ -77,6 +94,20 @@ static func _defense(m, side: float) -> void:
 			m.pipe(b,b+Vector3.RIGHT*.23,.58,BRASS)
 	for i in 6:
 		m.box(p+Vector3(-.7+i*.25,1.18,side*1.09),Vector3(.12,.49,.1),GRAPHITE)
+
+
+	# Protected tracking optics on the turret and an outboard louver array.
+	var lens := p+Vector3(0,1.97,0)
+	m.pipe(lens-Vector3.UP*.37,lens+Vector3.UP*.11,1.32,GRAPHITE)
+	m.pipe(lens+Vector3.UP*.09,lens+Vector3.UP*.24,1.07,BRASS)
+	m.oval(lens+Vector3.UP*.23,Vector3(.88,.77,.88),ARC)
+	for j in 5:
+		var tab := Vector3(j*.63-2.1,.78,(5.46+.22*j)*side)
+		m.box(tab,Vector3(.57,1.83,1.92),GRAPHITE,Vector3(side*.52,0,-.24))
+		m.box(tab+Vector3(.2,.75,.44*side),Vector3(.57,.29,1.98),BRASS,Vector3(side*.52,0,-.24))
+		m.box(tab+Vector3(.2,.36,1.19*side),Vector3(.44,.18,.12),ARC)
+	m.pipe(Vector3(-2.6,.54,5.1*side),Vector3(.68,.54,6.26*side),.53,TITANIUM)
+	m.box(Vector3(-1.8,.32,side*4.65),Vector3(1.95,.43,2.4),TITANIUM)
 
 
 static func _torpedo(m, side: float) -> void:
@@ -99,6 +130,23 @@ static func _torpedo(m, side: float) -> void:
 		m.box(p+Vector3(i*.54-.91,1.08,0),Vector3(.27,.08,.26),FIRE)
 
 
+	# Paired banks of recessed launch cells and reinforced torpedo saddles.
+	var rack := Vector3(-2.3,2.74,1.82*side)
+	m.box(rack,Vector3(6.,1.55,2.41),GRAPHITE)
+	m.box(rack+Vector3.UP*.79,Vector3(6.17,.24,2.57),RED)
+	for j in 3:
+		var cell := rack+Vector3(j*1.95-1.95,.87,0)
+		m.pipe(cell,cell+Vector3.UP*.29,1.79,TITANIUM)
+		m.pipe(cell+Vector3.UP*.27,cell+Vector3.UP*.4,1.48,GRAPHITE)
+		m.oval(cell+Vector3.UP*.36,Vector3(1.06,1.36,1.06),RED)
+		m.pipe(cell+Vector3.UP*.92,cell+Vector3.UP*1.04,.52,FIRE)
+		m.box(cell+Vector3(0,-.44,1.23*side),Vector3(1.62,.28,.16),BRASS)
+	for x in [-2.55,1.27]:
+		m.box(p+Vector3(x,.18,-1.49*side),Vector3(1.04,.78,2.15),TITANIUM)
+		m.box(p+Vector3(x,.99,0),Vector3(.91,.36,1.83),BRASS)
+		m.box(p+Vector3(x,1.21,0),Vector3(.55,.13,1.57),GRAPHITE)
+
+
 static func _welder(m, side: float) -> void:
 	var p := Vector3(-1.,1.28,side*3.68)
 	m.box(p,Vector3(5.5,.89,1.82),GRAPHITE)
@@ -115,6 +163,29 @@ static func _welder(m, side: float) -> void:
 		m.box(a+Vector3.UP*2.,Vector3(.18,.06,.6),GREEN)
 	m.pipe(p+Vector3(2,.87,0),p+Vector3(4.7,1.7,0),.3,BRASS)
 	m.pipe(p+Vector3(4.7,1.7,0),p+Vector3(7,.47,0),.24,GREEN)
+
+
+	# Hydraulic wrists and a split welding head around the original beam.
+	var elbow := p+Vector3(4.7,1.7,0)
+	var tool := p+Vector3(7,.47,0)
+	var axis := Vector3(0,0,side)
+	m.pipe(elbow-axis*.58,elbow+axis*.58,1.12,GRAPHITE)
+	m.pipe(elbow+axis*.57,elbow+axis*.71,.78,BRASS)
+	m.pipe(elbow+axis*.7,elbow+axis*.77,.47,GREEN)
+	m.pipe(elbow,tool,.61,SHELL)
+	m.pipe(elbow+Vector3.UP*.42,tool+Vector3.UP*.38,.2,BRASS)
+	m.pipe(tool-Vector3.RIGHT*.51,tool+Vector3.RIGHT*.44,1.14,GRAPHITE)
+	m.pipe(tool+Vector3.RIGHT*.42,tool+Vector3.RIGHT*.59,.86,GREEN)
+	for k in [-1.,1.]:
+		var joint := tool+Vector3(1.26,.78*k,0)
+		var end := joint+Vector3(1.22,-.36*k,0)
+		m.pipe(tool,joint,.36,BRASS)
+		m.pipe(joint,end,.31,TITANIUM)
+		m.pipe(end,end+Vector3.RIGHT*.33,.22,GREEN)
+	for j in 3:
+		var a := p+Vector3(j*1.64-1.63,.97,side*.83)
+		m.pipe(a-Vector3.UP*.7,a+Vector3.UP*.8,.21,BRASS)
+		m.pipe(a+Vector3.UP*.78,a+Vector3(.05,.82,-side*.54),.19,BRASS)
 
 
 static func _scanner(m, side: float) -> void:
@@ -140,6 +211,25 @@ static func _scanner(m, side: float) -> void:
 	m.box(Vector3(-1.41,.28,side*5.48),Vector3(5.,.31,.25),BRASS)
 	for x in [-3.47,.65]:
 		m.oval(Vector3(x,.51,side*5.48),Vector3.ONE*.42,ARC)
+
+
+	# Two articulated photovoltaic wings, with independent cell strings.
+	var hinge := Vector3(-1.39,.37,side*5.49)
+	m.pipe(hinge-Vector3.RIGHT*1.44,hinge+Vector3.RIGHT*1.44,.64,TITANIUM)
+	m.pipe(hinge,hinge+Vector3(0,.77,2.24*side),.52,BRASS)
+	var wing := hinge+Vector3(0,.78,3.28*side)
+	m.box(wing,Vector3(5.74,.24,4.88),BRASS)
+	for x in 4:
+		for z in 4:
+			var tile := wing+Vector3((x-1.5)*1.38,.16,(z-1.5)*1.17)
+			m.box(tile,Vector3(1.31,.13,1.09),"113376" if (x+z)%2 else "194b95")
+			m.box(tile+Vector3.UP*.074,Vector3(1.24,.023,.043),"549bdf")
+	m.box(wing+Vector3(0,.18,2.44*side),Vector3(5.8,.17,.16),ARC)
+	if side>0:
+		m.pipe(c+n*.47,c+n*2.01,.19,BRASS)
+		m.pipe(c+n*1.88,c+n*2.31,.46,ARC)
+	for j in [-1.,1.]:
+		m.pipe(c+Vector3(-n.y*j,n.x*j,side)*1.64,c+n*1.94,.096,TITANIUM)
 
 
 static func _grapple(m, s: float) -> void:

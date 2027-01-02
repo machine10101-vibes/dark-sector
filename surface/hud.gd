@@ -994,29 +994,81 @@ func _research_rows(run, origin: Vector2) -> void:
 	var bay = run.bay
 	var site: String = run.site
 	var tiers := [bay.TECH[site],bay.PROJECTS[site],bay.MASTERY[site]]
+	var keys := [site,site+"_2",site+"_3"]
 	for i in 3:
-		var at := origin+Vector2(0,i*100)
-		var done: bool = bay.plans.has(site+["","_2","_3"][i])
-		var locked: bool = i>0 and not bay.plans.has(site+["","_2"][i-1])
-		var ready := true
-		var costs := PackedStringArray()
-		if i>0:
-			for part in bay.recipe(site,i==2):
-				var qty: int = bay.spendable(run,part[0].id)
-				ready = ready and qty>=part[1]
-				costs.append("%s  %d/%d" % [part[0].name,qty,part[1]])
-		else:
-			var choice: Dictionary = bay.items(site)[bay.selection]
-			ready = bay.spendable(run,choice.id)>0
-			costs.append("1 × "+choice.name)
-		var ink := MINT if done else (DIM if locked else (CYAN if ready else GOLD))
-		var status := "INSTALLED" if done else ("LOCKED" if locked else ("RESEARCH" if ready else "NEED PARTS"))
-		_plate(Rect2(at,Vector2(524,91)),ink,["study","advanced","master"][i])
-		_text("0%d" % (i+1),at+Vector2(14,29),18,ink,false,true)
-		_text(tiers[i][0],at+Vector2(57,29),22,WHITE,false)
-		_text(status,at+Vector2(445,28),17,ink)
-		_text(tiers[i][1],at+Vector2(57,54),18,ink,false)
-		_text("Active" if done else "    •    ".join(costs),at+Vector2(57,78),17,DIM,false)
+		var at := origin+Vector2(0,i*102)
+		var done: bool = bay.plans.has(keys[i])
+		var locked: bool = i>0 and not bay.plans.has(keys[i-1])
+		var parts: Array = bay.recipe(site,i==2) if i>0 else [[bay.items(site)[bay.selection],1]]
+		var missing := 0
+		for part in parts:
+			missing += maxi(0,part[1]-bay.spendable(run,part[0].id))
+		var ink := MINT if done else (DIM if locked else (CYAN if missing==0 else GOLD))
+		var status := "INSTALLED" if done else ("LOCKED" if locked else ("RESEARCH" if missing==0 else "NEED %d" % missing))
+		if i<2:
+			draw_line(at+Vector2(19,28),at+Vector2(19,129),ink if done else Color("31485e"),3.)
+		draw_circle(at+Vector2(19,26),17,Color("132d41"))
+		draw_arc(at+Vector2(19,26),16,0,TAU,32,ink,2.,true)
+		_text(str(i+1),at+Vector2(19,32),18,ink)
+		_plate(Rect2(at+Vector2(44,0),Vector2(480,96)),ink,["study","advanced","master"][i])
+		_text(tiers[i][0],at+Vector2(57,26),22,WHITE,false)
+		_text(status,at+Vector2(457,26),17,ink)
+		_text(tiers[i][1],at+Vector2(57,49),17,DIM,false)
+		if done:
+			_gauge(Rect2(at+Vector2(58,69),Vector2(450,7)),1.,MINT,20)
+			continue
+		for j in parts.size():
+			var part: Array = parts[j]
+			var qty: int = bay.spendable(run,part[0].id)
+			var tone := MINT if qty>=part[1] else GOLD
+			var p := at+Vector2(57+j*228,57)
+			draw_rect(Rect2(p,Vector2(220,31)),Color(tone,.1))
+			draw_texture_rect(SectorArt.texture(part[0].id),Rect2(p,Vector2(30,30)),false)
+			_text(part[0].name,p+Vector2(33,21),16,WHITE,false)
+			_text("%d/%d" % [qty,part[1]],p+Vector2(192,21),16,tone)
+
+
+func _work_tile(action: String, rect: Rect2, caption: String, hint: String, ink: Color, ready: bool, icon := "") -> void:
+	var tone := ink if ready else DIM
+	_plate(rect,tone,action)
+	var p := rect.position
+	if ready:
+		draw_rect(rect.grow(-3.),Color(ink,.074))
+	if icon != "":
+		draw_texture_rect(SectorArt.texture(icon),Rect2(p+Vector2(8,9),Vector2(39,39)),false)
+	else:
+		draw_circle(p+Vector2(20,20),5.,tone if ready else Color("4b6477"))
+	var inset := 52 if icon!="" else 33
+	_text(caption,p+Vector2(inset,24),18 if caption.length()>20 else 19,WHITE if ready else DIM,false)
+	_text(hint,p+Vector2(inset,46),16,tone,false)
+
+
+func _operations(run, origin: Vector2) -> void:
+	var bay = run.bay
+	var i := 0
+	for action in bay.OPS:
+		var offer: Dictionary = bay.quote(run,action)
+		var p := origin+Vector2((i%2)*265,floori(i/2.)*64)
+		var tone: Color = [CYAN,MINT,GOLD,CYAN,MINT][floori(i/2.)]
+		_work_tile(action,Rect2(p,Vector2(259,59)),bay.OPS[action],offer.label,tone,offer.ready)
+		i += 1
+
+
+func _forge(run, origin: Vector2, item: Dictionary, stock: int) -> void:
+	var bay = run.bay
+	var n: int = bay.batch_size
+	var ready := stock>=n
+	_station_button("batch","Batch   ×%d"%n,Rect2(origin,Vector2(145,52)),GOLD,n>1)
+	var detail := "Spend %d   →   %d left" % [n,stock-n] if ready else "Need %d more   /   %d required" % [n-stock,n]
+	_text(detail,origin+Vector2(337,24),18,MINT if ready else GOLD)
+	_gauge(Rect2(origin+Vector2(170,36),Vector2(335,7)),float(stock)/n,MINT if ready else GOLD,n)
+	var price := "Cost %d" % n if ready else "Short %d" % (n-stock)
+	_work_tile("rounds",Rect2(origin+Vector2(0,65),Vector2(258,61)),"%d carbine + %d scatter" % [60*n,16*n],price,CYAN,ready)
+	_work_tile("meds",Rect2(origin+Vector2(265,65),Vector2(259,61)),"%d medkits" % (3*n),price,MINT,ready)
+	_work_tile("beacon",Rect2(origin+Vector2(0,134),Vector2(524,61)),"%d shield beacon%s   /   4 m   ·   %d s" % [n,"s" if n>1 else "",run.beacon_duration()],price,CYAN,ready)
+	var done: bool = bay.plans.has("barrel")
+	_work_tile("barrel",Rect2(origin+Vector2(0,203),Vector2(524,61)),"Barrel kit   /   +26% damage","Installed" if done else "1 × "+item.name,MINT,stock>0 and not done,item.id)
+	_text("Locker   %d kits   ·   %d + %d rounds   /   %d beacons" % [bay.kits,bay.ammo[0],bay.ammo[1],run.beacons],origin+Vector2(262,293),17,CYAN)
 
 
 func _jumper() -> void:
@@ -1031,23 +1083,23 @@ func _jumper() -> void:
 	_service_strip(run)
 	_plate(Rect2(x-14,y-8,552,638),CYAN,"",true)
 	_text("JUMPER",Vector2(x,y+32),26,WHITE,false,true)
-	_text("0%d   /   05" % (bay.page+1),Vector2(x+190,y+30),17,CYAN)
+	_text("0%d   /   0%d" % [bay.page+1,bay.TABS.size()],Vector2(x+190,y+30),17,CYAN)
 	_text(trip.body.name.to_upper()+"   /   "+("PRACTICE" if trip.practice else "CAMPAIGN"),Vector2(x+382,y+30),17,GOLD)
-	for i in 5:
-		var tab := Rect2(x+i*106,y+52,99,51)
+	for i in bay.TABS.size():
+		var tab := Rect2(x+i*88,y+52,84,51)
 		var key: String = bay.TABS[i]
 		zones[key] = tab
 		draw_rect(tab,Color("194562") if bay.page==i else Color("101f34"))
 		if bay.page==i:
-			draw_rect(Rect2(tab.position,Vector2(99,3)),CYAN)
-		_text(["Storage","Gear","Armory","Forge","R&D"][i],tab.get_center()+Vector2(0,6),19,WHITE if bay.page==i else DIM)
+			draw_rect(Rect2(tab.position,Vector2(84,3)),CYAN)
+		_text(["Storage","Gear","Armory","Forge","R&D","Ops"][i],tab.get_center()+Vector2(0,6),18,WHITE if bay.page==i else DIM)
 	var mid := x+262.
 	match bay.page:
 		0:
 			_text("MATERIAL",Vector2(x+8,y+139),16,DIM,false)
-			var inks := [CYAN,MINT,GOLD]
-			for j in 3:
-				_text(["PACK","LOCKER","HOLD"][j],Vector2(x+307+j*86,y+139),16,inks[j])
+			var inks := [CYAN,MINT,GOLD,WHITE]
+			for j in 4:
+				_text(["PACK","LOCKER","HOLD","USABLE"][j],Vector2(x+274+j*70,y+139),15,inks[j])
 			for i in list.size():
 				var r := Rect2(x,y+150+43*i,524,40)
 				var key: String = list[i].id
@@ -1057,14 +1109,14 @@ func _jumper() -> void:
 				if i==bay.selection:
 					draw_rect(Rect2(x,r.position.y,4,40),CYAN)
 				_text(list[i].name,Vector2(x+53,r.position.y+26),19,WHITE,false)
-				for j in 3:
-					var count := int([run.pack,bay.locker,bay.cargo][j].get(key,0))
-					var slot := r.position+Vector2(307+j*86,20)
+				for j in 4:
+					var count: int = bay.spendable(run,key) if j==3 else int([run.pack,bay.locker,bay.cargo][j].get(key,0))
+					var slot := r.position+Vector2(274+j*70,20)
 					if count:
-						draw_rect(Rect2(slot-Vector2(33,14),Vector2(66,28)),Color(inks[j],.12))
+						draw_rect(Rect2(slot-Vector2(31,14),Vector2(62,28)),Color(inks[j],.12))
 					_text(str(count) if count else "–",slot+Vector2(0,6),19,inks[j] if count else DIM)
 				if bay.protected_ids.has(key):
-					_text("KEEP",r.position+Vector2(235,25),15,GOLD)
+					_text("KEEP",r.position+Vector2(216,25),14,GOLD)
 			_station_button("stack","Stack" if bay.stack else "Single",Rect2(x,y+420,94,52),GOLD,bay.stack)
 			_station_button("store","Store",Rect2(x+102,y+420,94,52))
 			_station_button("withdraw","Take",Rect2(x+204,y+420,86,52))
@@ -1102,11 +1154,17 @@ func _jumper() -> void:
 				_text("HEALTH" if i==0 else "SHIELD",Vector2(x+4,yy),17,ink,false)
 				_gauge(Rect2(x+97,yy-12,286,11),value/cap,ink,20)
 				_text("%d / %d" % [ceili(value),cap],Vector2(x+456,yy),18,WHITE)
-			_text("Medkits   %d / %d carried   ·   %d in locker" % [run.meds,bay.kit_cap(),bay.kits],Vector2(mid,y+392),19,MINT)
-			_station_button("treat","Treat + restock kits",Rect2(x,y+417,240,58),MINT)
-			_station_button("prep","Full service   +   ammo",Rect2(x+252,y+417,272,58),CYAN,true)
+			var take := mini(bay.kits,maxi(0,bay.kit_cap()-run.meds))
+			_text("Medkits   %d / %d carried   ·   %d in locker" % [run.meds,bay.kit_cap(),bay.kits],Vector2(mid,y+390),18,MINT)
+			_work_tile("treat",Rect2(x,y+406,258,62),"Treat   ·   Kits +%d" % take,"+%d HP   /   +%d shield" % [roundi(100.-run.hp),roundi(bay.shield_cap()-run.shield)],MINT,true)
+			_work_tile("prep",Rect2(x+265,y+406,259,62),"Full service","Treat + load both" if true not in bay.stowed else "Treat + load carried gun",CYAN,true)
+			_text("Shield recovery   /   %.1f s delay" % run.hurt if run.hurt>0. else "Shield recovery online   /   %d per second" % bay.recovery(),Vector2(mid,y+496),17,GOLD if run.hurt>0. else CYAN)
 		2:
-			_text("Single weapon    /    +0.4 m/s" if true in bay.stowed else "Store a weapon to move 0.4 m/s faster",Vector2(mid,y+140),18,CYAN)
+			var state := "Single weapon   ·   +0.4 m/s" if true in bay.stowed else "Two weapons"
+			if run.loading>0.:
+				state = "Reload   %.1f s" % run.loading
+			_text(state,Vector2(x+5,y+137),17,CYAN,false)
+			_text("ACTIVE   /   "+["CARBINE","SCATTER"][run.weapon],Vector2(x+421,y+137),17,GOLD)
 			for i in 2:
 				var yy := y+158.+i*116.
 				var gun: String = ["Carbine","Scattergun"][i]
@@ -1128,33 +1186,39 @@ func _jumper() -> void:
 			var gun_id: int = run.weapon
 			var clip: int = run.CLIPS[gun_id]
 			var issue := mini(clip,mini(bay.ammo[gun_id],clip-run.magazine[gun_id]+bay.reserve_cap(gun_id)-run.reserve[gun_id]))
-			_station_button("unload","Store   %d" % mini(clip,run.reserve[gun_id]),Rect2(x,y+390,141,51))
-			_station_button("top_up","Take   %d"%issue if issue>0 else "Top up",Rect2(x+149,y+390,133,51))
-			_station_button("convert","Convert %d → %d in locker" % [run.CLIPS[1-gun_id],clip],Rect2(x+290,y+390,234,51),GOLD,false,17)
-			_station_button("supply","Resupply carried weapons",Rect2(x,y+453,524,52),CYAN,true)
-		3,4:
+			var reserve_load := mini(run.reserve[gun_id],maxi(0,clip-run.magazine[gun_id]-issue))
+			var final_clip := mini(clip,run.magazine[gun_id]+issue+reserve_load)
+			var extra := mini(clip,run.reserve[gun_id])
+			_work_tile("unload",Rect2(x,y+383,144,61),"Store %d" % extra,"To locker",CYAN,extra>0)
+			var label := "Take %d" % issue if issue>0 else ("Reload %d" % reserve_load if reserve_load>0 else "Top up")
+			_work_tile("top_up",Rect2(x+150,y+383,155,61),label,"Clip → %d" % final_clip,CYAN,issue+reserve_load>0)
+			_work_tile("convert",Rect2(x+311,y+383,213,61),"Convert %d → %d" % [run.CLIPS[1-gun_id],clip],"Locker only",GOLD,bay.ammo[1-gun_id]>=run.CLIPS[1-gun_id])
+			_station_button("supply","Resupply carried weapons",Rect2(x,y+452,524,52),CYAN,true)
+		3,4,5:
 			_station_button("previous","‹",Rect2(x,y+121,65,63),CYAN,false,30)
 			_station_button("next","›",Rect2(x+459,y+121,65,63),CYAN,false,30)
 			draw_texture_rect(SectorArt.texture(id),Rect2(x+93,y+124,54,54),false)
 			_text("%s   ×%d" % [item.name,stock],Vector2(x+291,y+149),22,MINT if stock else GOLD)
-			var source := "locker" if bay.locker.get(id,0)>0 else ("pack" if run.pack.get(id,0)>0 else "hold")
+			var source := "pack" if bay.pack_size(run)>=bay.capacity() and run.pack.get(id,0)>0 else ("locker" if bay.locker.get(id,0)>0 else ("pack" if run.pack.get(id,0)>0 else "hold"))
 			var detail := "Usable   /   "+source+" first" if stock else "No usable stock"
 			if bay.protected_ids.has(id):
 				detail += "    ·    1 reserved"
+			if bay.page==5:
+				detail = "Material cost uses this stock"
 			_text(detail,Vector2(x+291,y+174),16,DIM)
 			if bay.page==3:
-				var n: int = bay.batch_size
-				_station_button("batch","Batch   ×%d"%n,Rect2(x,y+204,153,50),GOLD,n>1)
-				_text("Cost   %d × %s per batch"%[n,item.name],Vector2(x+344,y+236),18,MINT if stock>=n else GOLD)
-				_station_button("rounds","%d carbine  +  %d scatter"%[60*n,16*n],Rect2(x,y+270,315,57))
-				_station_button("meds","%d medkits"%(3*n),Rect2(x+326,y+270,198,57),MINT)
-				_station_button("beacon","%d shield beacon%s   /   4 m   ·   12 s"%[n,"s" if n>1 else ""],Rect2(x,y+340,524,57))
-				var installed: bool = bay.plans.has("barrel")
-				_station_button("barrel","Barrel kit installed" if installed else "Barrel kit   /   +26% damage    ·    Cost 1",Rect2(x,y+410,524,57),MINT,installed)
-				_text("In stock   /   %d kits   ·   %d beacons   ·   %d + %d rounds" % [bay.kits,run.beacons,bay.ammo[0],bay.ammo[1]],Vector2(mid,y+497),17,CYAN)
-			else:
+				_forge(run,Vector2(x,y+204),item,stock)
+			elif bay.page==4:
 				_research_rows(run,Vector2(x,y+204))
+			else:
+				_operations(run,Vector2(x,y+194))
 	var hint: String = "Practice only   /   No campaign changes" if trip.practice else "Return to orbit to save upgrades and cargo."
-	_text(bay.note if bay.note!="" else hint,Vector2(mid,y+538),16 if bay.note.length()>52 else 18,GOLD)
+	if bay.page==5:
+		hint = "Locker kits  %d    ·    Pulses  %d    ·    Beacons  %d" % [bay.kits,run.pulses,run.beacons]
+	var feedback: String = bay.note if bay.note!="" else hint
+	var font_px := 18
+	while font_px>13 and ThemeKit.CONSOLE.get_string_size(feedback,HORIZONTAL_ALIGNMENT_LEFT,-1,font_px).x>515.:
+		font_px -= 1
+	_text(feedback,Vector2(mid,y+538),font_px,MINT if feedback.begins_with("Ready") else GOLD)
 	_button("leave","Back outside",Rect2(x,y+559,252,55),true)
 	_button("return","End practice" if trip.practice else "Return to orbit",Rect2(x+264,y+559,260,55))
