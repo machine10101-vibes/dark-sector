@@ -1765,7 +1765,7 @@ func trial_solution(weapon: String, charge: float) -> Dictionary:
 	elif weapon == "arc":
 		power = Penetration.arc_damage(charge)
 	elif weapon == "flak":
-		power *= 1. - .45 * player.pos.distance_to(rival.pos) / Salvo.FLAK_RANGE
+		power = Salvo.flak_damage(player.pos.distance_to(rival.pos),rival.max_hp)
 	var bearing: float = (player.pos - rival.pos).angle() - rival.rot
 	return Penetration.solve(rival.class_id,bearing,weapon,maxf(0.,power),rival.plating,rival.pin)
 

@@ -665,6 +665,10 @@ func counter_direction(ship: Dictionary) -> Vector2:
 	return chosen
 
 
+static func flak_damage(distance: float, max_hp: float) -> float:
+	return (17. if max_hp < 30. else 5.) * clampf(1. - .45 * distance / FLAK_RANGE,0.,1.)
+
+
 func _flak(sim, offset: Vector2) -> void:
 	if offset.is_zero_approx() or not sim.captain_can_fire():
 		return
@@ -707,8 +711,7 @@ func _burst_flak(sim, shooter: Dictionary, dir: Vector2) -> void:
 			continue
 		if not _in_cone(from, dir, unit.pos, float(Fit.stats(sim.defs, unit).hit_radius)):
 			continue
-		var near := 1.0 - 0.45 * from.distance_to(unit.pos) / FLAK_RANGE
-		sim.damage_unit(unit, (17.0 if float(unit.max_hp) < 30.0 else 5.0) * near, str(shooter.agent_id), "flak", from - unit.pos)
+		sim.damage_unit(unit, flak_damage(from.distance_to(unit.pos),unit.max_hp), str(shooter.agent_id), "flak", from - unit.pos)
 
 
 static func _in_cone(from: Vector2, dir: Vector2, at: Vector2, radius: float) -> bool:
