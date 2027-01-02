@@ -2,6 +2,14 @@
 
 Third-person 3D spaceflight in Ashen Reach. The online game opens on the landing page, then email and password, then the motherships saved on that account, then **World 1**. Open **Fleet register** from the landing page for annotated three-quarter portraits and overhead views of all eighteen vessel types. Use **Next hull** under Local Traffic to inspect both Vellum cutters and all three Red Keel skiffs.
 
+## Spindle market and forge
+
+Dock at the Spindle and open **Buy**, **Sell** or **Forge**. Use **−**, **+** or **Max** to set the order. Buying accounts for the available scrip and reserves space for pending forge or refining output. Selling starts with the available stack. Cargo that arrives after selection stays out of the order. If a price changes during a press, review the new total and confirm again.
+
+Select a recipe and choose **Protect** to keep its ingredients out of sales during this market visit. One recipe can be protected at a time. Use **Release** to make its stock available again. **Buy inputs** purchases only the missing materials at the displayed cost. Starting a forge job pays for all batches up front and delivers all output together. Tap the active forge shortcut to check progress.
+
+Tap the preview of iron, steel, aluminum, platinum or titanium to open the 3D viewer. Drag to rotate the model, then choose **Return** to continue the order.
+
 ## Shipyard upgrades
 
 At the Spindle, select **Upgrades**. You can also open **Build** at the helm or press **B** and choose **Upgrades**. Drag the ship to orbit it and pinch or scroll to zoom. **Reset view** returns to the starting angle.

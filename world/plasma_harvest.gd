@@ -317,7 +317,77 @@ static func start_craft(sim, craft_id: String) -> String:
 	return start_works(sim, "craft", str(recipe.id), bill.seconds, bill.cost)
 
 
-static func start_forge(sim, recipe_id: String) -> String:
+# One job pays for all batches upfront. The cargo and save systems already
+# retain the paid cost, so a single-batch save needs no conversion.
+static func forge_bill(recipe: Dictionary, batches: int) -> Dictionary:
+	var cost := {}
+	for id in recipe.cost:
+		cost[id] = int(recipe.cost[id])*batches
+	return cost
+
+
+static func paid_batches(sim) -> int:
+	var job: Dictionary = sim.works
+	if job.get("kind")!="forge":
+		return 1
+	var drawing := _forge_recipe(sim,job.id)
+	if drawing.is_empty() or drawing.cost.is_empty():
+		return 1
+	var first: String = drawing.cost.keys()[0]
+	var batches := floori(float(job.cost.get(first,0))/maxi(1,int(drawing.cost[first])))
+	if batches>1 and job.cost==forge_bill(drawing,batches):
+		return batches
+	return 1
+
+
+static func pending_output(sim) -> int:
+	var job: Dictionary = sim.works
+	if not job.get("active",false):
+		return 0
+	if job.kind=="forge":
+		return paid_batches(sim)*int(_forge_recipe(sim,job.id).get("yield",1))
+	return 1 if job.kind=="refine" else 0
+
+
+static func forge_supplies(sim, id: String, batches: int) -> Dictionary:
+	if not _ready(sim) or not sim.player.alive or not sim.in_city() or sim.works.active:
+		return {}
+	var drawing := _forge_recipe(sim,id)
+	var capacity := int(Fit.stats(sim.defs,sim.player).cargo_cap)
+	if drawing.is_empty() or batches<1 or batches>capacity:
+		return {}
+	var need := {}
+	var total := 0
+	var units := 0
+	for mat in drawing.cost:
+		var missing := int(drawing.cost[mat])*batches-int(sim.player.cargo.get(mat,0))
+		if missing<=0:
+			continue
+		var price := price_of(sim,mat)*3
+		if price<=0:
+			return {}
+		need[mat] = missing
+		total += missing*price
+		units += missing
+	if need.is_empty():
+		return {}
+	return {"id":id,"batches":batches,"need":need,"total":total,"fits":Fit.cargo_used(sim.player)+units<=capacity}
+
+
+static func buy_forge_supplies(sim, order: Dictionary) -> bool:
+	if order.is_empty() or order!=forge_supplies(sim,order.id,order.batches):
+		return false
+	if not order.fits or sim.player.scrip<order.total:
+		return false
+	sim.player.scrip -= order.total
+	for id in order.need:
+		sim._add_cargo(id,order.need[id])
+	sim.say("Forge supplies delivered for %d scrip." % order.total)
+	sim.sfx("dock")
+	return true
+
+
+static func start_forge(sim, recipe_id: String, batches := 1) -> String:
 	if not _ready(sim) or not bool(sim.player.get("alive", false)):
 		return "dead"
 	if not sim.in_city():
@@ -330,10 +400,13 @@ static func start_forge(sim, recipe_id: String) -> String:
 	if recipe.is_empty():
 		sim.say("The forge has no drawing by that name.")
 		return "missing"
-	var blocked := _stock_gate(sim, recipe.get("cost", {}), int(recipe.get("yield", 1)))
+	if batches<1 or batches>int(Fit.stats(sim.defs,sim.player).cargo_cap):
+		return "quantity"
+	var cost := forge_bill(recipe,batches)
+	var blocked := _stock_gate(sim,cost,int(recipe.get("yield",1))*batches)
 	if blocked != "":
 		return blocked
-	return start_works(sim, "forge", recipe_id, float(recipe.get("seconds", 5.0)), recipe.cost)
+	return start_works(sim,"forge",recipe_id,float(recipe.get("seconds",5.0))*batches,cost)
 
 
 # Quote the same raw shortfall as Find ore. Reject a stale order in full if
@@ -373,31 +446,33 @@ static func buy_supplies(sim, order: Dictionary) -> bool:
 	return true
 
 
-static func city_buy(sim, mat_id: String) -> String:
+static func city_buy(sim, mat_id: String, units := 1) -> String:
 	if not _ready(sim) or not bool(sim.player.get("alive", false)):
 		return "dead"
 	if not sim.in_city():
 		sim.say("The Spindle market will not sell into the dark. Dock the city.")
 		return "far"
-	var price := price_of(sim, mat_id) * 3
+	var stats := Fit.stats(sim.defs, sim.player)
+	if units<1 or units>int(stats.cargo_cap):
+		return "quantity"
+	var price := price_of(sim,mat_id)*3*units
 	if price <= 0:
 		sim.say("The Spindle does not stock %s." % sim.resource_name(mat_id))
 		return "unsold"
 	if int(sim.player.get("scrip", 0)) < price:
 		sim.say("The quote is %d scrip. The purse is short." % price)
 		return "scrip"
-	var stats := Fit.stats(sim.defs, sim.player)
-	if Fit.cargo_used(sim.player) >= int(stats.cargo_cap):
+	if Fit.cargo_used(sim.player)+pending_output(sim)+units > int(stats.cargo_cap):
 		sim.say("Hold is full.")
 		return "full"
 	sim.player.scrip = int(sim.player.scrip) - price
-	sim._add_cargo(mat_id, 1)
-	sim.say("Bought 1 %s for %d scrip. Purse is %d." % [sim.resource_name(mat_id), price, int(sim.player.scrip)])
+	sim._add_cargo(mat_id, units)
+	sim.say("Bought %d %s for %d scrip. Purse is %d." % [units,sim.resource_name(mat_id), price, int(sim.player.scrip)])
 	sim.sfx("dock")
 	return ""
 
 
-static func city_sell(sim, mat_id: String) -> String:
+static func city_sell(sim, mat_id: String, units := -1) -> String:
 	if not _ready(sim) or not bool(sim.player.get("alive", false)):
 		return "dead"
 	if not sim.in_city():
@@ -410,11 +485,15 @@ static func city_sell(sim, mat_id: String) -> String:
 	var have := int(sim.player.cargo.get(mat_id, 0))
 	if have <= 0:
 		return "empty"
-	_take(sim, mat_id, have)
-	sim.player.scrip = int(sim.player.get("scrip", 0)) + price * have
-	_nudge_market(sim, mat_id, have)
+	if units==-1:
+		units = have
+	if units<=0 or units>have:
+		return "quantity"
+	_take(sim, mat_id, units)
+	sim.player.scrip = int(sim.player.get("scrip", 0)) + price * units
+	_nudge_market(sim, mat_id, units)
 	sim.say("The Spindle paid %d scrip for %d %s. Purse is %d." % [
-		price * have, have, sim.resource_name(mat_id), int(sim.player.scrip)
+		price * units, units, sim.resource_name(mat_id), int(sim.player.scrip)
 	])
 	sim.sfx("dock")
 	return ""
@@ -1320,9 +1399,7 @@ static func _step_works(sim, dt: float) -> void:
 		return
 	if str(w.kind) == "refine" or str(w.kind) == "forge":
 		var stats := Fit.stats(sim.defs, sim.player)
-		var extra := 1
-		if str(w.kind) == "forge":
-			extra = int(_forge_recipe(sim, str(w.id)).get("yield", 1))
+		var extra := pending_output(sim)
 		if Fit.cargo_used(sim.player) + extra > int(stats.cargo_cap):
 			w.progress = minf(float(w.progress), float(w.seconds) - 0.05)
 			if not bool(w.waiting):
@@ -1353,7 +1430,7 @@ static func _finish_works(sim, kind: String, id: String) -> String:
 	if kind == "forge":
 		var drawing := _forge_recipe(sim, id)
 		var out_id := str(drawing.get("out", id))
-		var count := maxi(1, int(drawing.get("yield", 1)))
+		var count := maxi(1, int(drawing.get("yield", 1)))*paid_batches(sim)
 		sim._add_cargo(out_id, count)
 		sim.say("The forge racks %d %s." % [count, sim.resource_name(out_id)])
 		sim.sfx("extract")
