@@ -20,10 +20,14 @@ const LOADOUT := ["","gun_sponson","coil_cannon","shard_lance"]
 const Modules := preload("res://world/range_modules.gd")
 const ORDER := ["Sensors","Drive","Core"]
 const SPENT := Color("8793ac")
+const RANGES := [230.,360.,120.]
+var range_index := 0
+var inspecting := false
 var comparing := false
 var drilling := false
 var stage := 0
 var failed := false
+var reason := ""
 var history := []
 var receipt := ""
 var fit_damage := {}
@@ -133,7 +137,11 @@ func _mesh(id: String) -> Mesh:
 
 
 func _load_hull() -> void:
+	for child in target.get_children():
+		target.remove_child(child)
+		child.queue_free()
 	target.mesh = _mesh(ship)
+	finish.engine_detail(target,ship,[])
 	var bounds := target.mesh.get_aabb()
 	ghost.set_shader_parameter("hull_scale",1./bounds.size.x)
 	target.scale = Vector3.ONE / bounds.size.x
@@ -154,6 +162,7 @@ func _reset_target() -> void:
 	receipt = ""
 	stage = 0
 	failed = false
+	reason = ""
 	if drilling:
 		aim = ORDER[0]
 	pulse = 0.
@@ -175,8 +184,12 @@ func _refresh() -> void:
 		for i in SAMPLES:
 			var s := Model.solve(ship,(i+.5)*TAU/SAMPLES,Model.ROUNDS[weapon],power,kit,aim)
 			sectors.append(_color(s))
-	target.visible = layer != 1
-	modules.visible = layer != 0
+	target.visible = layer != 1 and not inspecting
+	for detail in target.get_children():
+		detail.visible = layer == 0
+	modules.visible = layer != 0 or inspecting
+	for i in modules.get_child_count():
+		modules.get_child(i).visible = not inspecting or Model.CENTERS.keys()[i] == aim
 	target.material_override = ghost if layer == 2 else null
 	for key in assembly:
 		var tint: Color = GOLD if probe and shot.system == key and shot.module > 0 else Model.LIVERY[paint]
@@ -184,9 +197,10 @@ func _refresh() -> void:
 			tint = BLOCK
 		assembly[key].set_shader_parameter("tint",tint)
 		assembly[key].set_shader_parameter("integrity",1.-float(dummy.trauma.get(key,0.))/float(Model.LIMIT[key]))
-	camera.size = 1.49 / zoom
+	camera.size = (.395 if inspecting else 1.49) / zoom
 	var eye := Vector3(sin(yaw) * cos(pitch),sin(pitch),cos(yaw) * cos(pitch))
-	camera.look_at_from_position(eye * 3., Vector3.ZERO, Vector3.UP)
+	var focus := Vector3.RIGHT * float(Model.CENTERS[aim]) if inspecting else Vector3.ZERO
+	camera.look_at_from_position(focus + eye * 3., focus, Vector3.UP)
 	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 	queue_redraw()
 	trace.queue_redraw()
@@ -208,6 +222,11 @@ func _button(id: String, caption: String, rect: Rect2, action: Callable, active 
 	var decorated := hull or gun >= 0
 	if gun >= 0:
 		ink = Fire.COLORS[gun]
+	var style_key := [caption,rect,active,ink,unit,tall]
+	if button.get_meta("style_key",[]) == style_key:
+		button.queue_redraw()
+		return
+	button.set_meta("style_key",style_key)
 	button.set_meta("accent",ink)
 	button.set_meta("selected",active)
 	button.text = caption
@@ -253,12 +272,16 @@ func _button_art(button: Button, id: String) -> void:
 		button.draw_arc(hub,19.,-.76,4.82,32,Color(ink,.8 if active else .36),1.6,true)
 		Art.icon(button,Model.ROUNDS[index],hub,ink)
 		var estimate := _forecast(index)
-		var width := wh.x - 79.
+		var width := wh.x - 69.
 		var fill := minf(dummy.hp,estimate.hull)/32.
 		button.draw_rect(Rect2(58,wh.y-7,width,3),Color(ink,.18))
 		button.draw_rect(Rect2(58,wh.y-7,width*fill,3),ink)
+		if probe:
+			var estimate_text := "%.1f" % minf(estimate.hull,dummy.hp)
+			button.draw_string(ThemeKit.CONSOLE,Vector2(wh.x-54,wh.y*.5+6),estimate_text,HORIZONTAL_ALIGNMENT_RIGHT,43,18,ink)
 		if not tall:
-			button.draw_string(ThemeKit.CONSOLE,Vector2(wh.x-29,wh.y*.5+5),"%d"%(index+1),HORIZONTAL_ALIGNMENT_LEFT,-1,15,Color(ink,.82))
+			button.draw_circle(Vector2(12,12),9.,Color("071524"))
+			button.draw_string(ThemeKit.CONSOLE,Vector2(8,17),str(index+1),HORIZONTAL_ALIGNMENT_LEFT,-1,13,WHITE)
 		if active:
 			button.draw_circle(Vector2(wh.x-10,10),3.,ink)
 	elif id in HULLS:
@@ -269,9 +292,16 @@ func _button_art(button: Button, id: String) -> void:
 			for j in 3:
 				button.draw_line(Vector2(x+j*6-4,wh.y*.5+6),Vector2(x+j*6+2,wh.y*.5-6),Color("73451c"),2.,true)
 	elif id in Model.CENTERS:
-		var f := 1. - float(dummy.trauma.get(id,0.))/float(Model.LIMIT[id])
-		button.draw_rect(Rect2(8,wh.y-7,wh.x-16,2),Color(ink,.19))
-		button.draw_rect(Rect2(8,wh.y-7,(wh.x-16)*f,2),ink)
+		var left := float(Model.LIMIT[id])-float(dummy.trauma.get(id,0.))
+		var loss := minf(left,shot.module) if probe and id==shot.system and dummy.hp>0 else 0.
+		var step := (wh.x-14.)/8.
+		for i in 8:
+			var bar := Rect2(8+i*step,wh.y-10,step-2,5)
+			button.draw_rect(bar,Color(ink,.18))
+			bar.size.x = (step-2)*clampf(left*8./Model.LIMIT[id]-i,0.,1.)
+			button.draw_rect(bar,GOLD)
+			bar.size.x = (step-2)*clampf((left-loss)*8./Model.LIMIT[id]-i,0.,1.)
+			button.draw_rect(bar,ink)
 	button.draw_set_transform(Vector2.ZERO)
 
 
@@ -289,10 +319,10 @@ func _layout() -> void:
 	if size.x < 1 or size.y < 1:
 		return
 	tall = size.aspect() < 1.28
-	unit = minf(size.x / 760., size.y / 1310.) if tall else minf(size.x / 1280.,size.y / 720.)
+	unit = minf(size.x / 760., size.y / 1372.) if tall else minf(size.x / 1280.,size.y / 720.)
 	extent = size / unit
-	padding = clampf((extent.y-1294.)*.5,0.,140.) if tall else 0.
-	var origin := Vector2.UP*padding + (extent - (Vector2(760,1294) if tall else Vector2(1280,720))) * .5
+	padding = clampf((extent.y-1356.)*.5,0.,140.) if tall else 0.
+	var origin := Vector2.UP*padding + (extent - (Vector2(760,1356) if tall else Vector2(1280,720))) * .5
 	center = origin + (Vector2(380,418+padding*.52) if tall else Vector2(610,309))
 	radius = 207.+padding*.19 if tall else 223.
 	picture.position = (center - Vector2.ONE * radius * 1.32) * unit
@@ -310,33 +340,55 @@ func _layout() -> void:
 		var id: String = HULLS[i]
 		var pos := Vector2(156+i*146,18) if tall else Vector2(333+i*157,18)
 		_button(id,id.capitalize(),Rect2(origin+pos,Vector2(138 if tall else 148,48)),func(): ship = id; _load_hull(),id == ship)
+	var extra := ["tune","burst","distance","inspect","patch"]
+	var titles := ["Tune Arc","Burst ×3","%d m" % RANGES[range_index],"Exit lens" if inspecting else "Inspect","Repair"]
+	for i in extra.size():
+		var at := Vector2(270,365+i*60) if i < 2 else Vector2(841,305+(i-2)*60)
+		if tall:
+			at = Vector2(24+144*i,717+padding)
+		_button(extra[i],titles[i],Rect2(origin+at,Vector2(136 if tall else 96,50)),_extra.bind(i),i==3 and inspecting,GOLD if i<2 else ICE)
+	var dead: bool = dummy.hp <= 0.
+	buttons.burst.disabled = drilling or dead
+	buttons.patch.disabled = dead or drilling or dummy.trauma.get(aim,0.) <= 0.
+	buttons.tune.disabled = dead or Model.disabled(dummy,aim) or _finished()
+	buttons.distance.tooltip_text = "Cycle starting distance for the trial and flak preview"
+	buttons.tune.tooltip_text = "Find the lowest Arc setting that disables the aimed system"
+	buttons.patch.tooltip_text = "Restore the selected system only"
+	buttons.burst.tooltip_text = "Simulate three shots and undo them together"
 	for i in NAMES.size():
-		var pos := Vector2(24+(i%3)*240,730+padding+floori(i/3.)*(64+padding*.23)) if tall else Vector2(28,150+i*66)
+		var pos := Vector2(24+(i%3)*240,792+padding+floori(i/3.)*(64+padding*.23)) if tall else Vector2(28,150+i*66)
 		var caption: String = NAMES[i] if i != 3 else "Arc   /   %d%%" % roundi(charge*100.)
 		_button(NAMES[i],caption,Rect2(origin+pos,Vector2(230 if tall else 216,55+padding*.23)),_select.bind(i),weapon == i,GOLD)
-	var reset_at := origin + Vector2(186,926+padding*1.5) if tall else origin+Vector2(1028,18)
+	var reset_at := origin + Vector2(186,988+padding*1.5) if tall else origin+Vector2(1028,18)
 	_button("reset","Reset target",Rect2(reset_at,Vector2(154 if tall else 222,49)),_reset_target)
 	for i in VIEWS.size():
 		var pos := Vector2(24+i*147,650+padding) if tall else Vector2(304+i*130,551)
-		_button(VIEWS[i],VIEWS[i],Rect2(origin+pos,Vector2(138 if tall else 124,51)),func(): layer = i,i == layer)
+		_button(VIEWS[i],VIEWS[i],Rect2(origin+pos,Vector2(138 if tall else 124,51)),func(): layer = i; inspecting = false,i == layer and not inspecting)
 	var yp: float = 650+padding if tall else 551.
 	var xp := 466 if tall else 694
 	_button("probe","Probe " + ("on" if probe else "off"),Rect2(origin+Vector2(xp,yp),Vector2(126,51)),func(): probe = not probe,probe,GOLD)
 	for i in 2:
 		_button(str(i),"−" if i == 0 else "+",Rect2(origin+Vector2(xp+134+54*i,yp),Vector2(48,51)),func(): zoom = clampf(zoom + (.12 if i else -.12),.62,1.34))
-	var sys := origin + (Vector2(24,866+padding*1.5) if tall else Vector2(962,423))
+	var sys := origin + (Vector2(24,928+padding*1.5) if tall else Vector2(962,423))
 	for i in 3:
 		var key: String = Model.CENTERS.keys()[i]
 		var remaining := float(Model.LIMIT[key]) - float(dummy.trauma.get(key,0.))
-		var label := key if remaining == Model.LIMIT[key] else (key+" "+str(ceili(remaining)) if remaining > 0. else key+" ×")
+		var label := key+" "+str(ceili(remaining)) if remaining > 0. else key+" ×"
 		_button(key,label,Rect2(sys + Vector2((i%2)*162, floori(i/2.)*60) if tall else sys+Vector2(i*98,0),Vector2(154 if tall else 92,51)),func(): aim = key,aim == key, BLOCK if remaining <= 0. else ICE)
-	var foot := origin + (Vector2(24,1120+padding*2.) if tall else Vector2(28,636))
+	var foot := origin + (Vector2(24,1182+padding*2.) if tall else Vector2(28,636))
 	_button("kit","Armor   /   "+kit,Rect2(foot, Vector2(229,58)),func(): kit = Model.KITS[(Model.KITS.find(kit)+1)%3],true)
 	_button("paint","Livery   /   "+paint,Rect2(foot+Vector2(240,0),Vector2(223,58)),func(): paint = Model.LIVERY.keys()[(Model.LIVERY.keys().find(paint)+1)%3]; _finish(),true,Model.LIVERY[paint])
 	var fitting := ["Stock","Sponson","Coil","Lance"]
 	var fit_pos := origin + Vector2(364,78) if tall else foot + Vector2(474,0)
 	_button("fit","Loadout   /   "+str(fitting[fit]),Rect2(fit_pos,Vector2(350 if tall else 219,58)),_cycle_fit,true)
-	_button("fire","Retry drill" if _finished() else ("New target" if dummy.hp <= 0. else "Test shot"),Rect2(foot + (Vector2(482,0) if tall else Vector2(704,0)),Vector2(218,58)),_fire,false,GOLD)
+	var verdict := "Test shot"
+	if probe:
+		verdict = "Fire   /   Hull only"
+		if shot.module > 0. and not Model.disabled(dummy,shot.system):
+			var remaining: float = Model.LIMIT[shot.system]-dummy.trauma.get(shot.system,0.)
+			verdict = ("Disable " if shot.module >= remaining else "Hit ")+shot.system
+		if shot.hull >= dummy.hp: verdict = "Destroy hull"
+	_button("fire","Retry drill" if _finished() else ("New target" if dummy.hp <= 0. else verdict),Rect2(foot + (Vector2(482,0) if tall else Vector2(704,0)),Vector2(218,58)),_fire,true,_color(shot) if probe else ICE)
 	_button("launch","Launch trial   ›",Rect2(foot + (Vector2(0,72) if tall else Vector2(934,0)),Vector2(700 if tall else 289,58)),_launch,true,GOLD)
 	queue_redraw()
 	trace.queue_redraw()
@@ -368,8 +420,10 @@ func restore(settings: Dictionary) -> void:
 	layer = int(settings.get("layer",layer))
 	probe = settings.get("probe",true)
 	drilling = settings.get("drilling",false)
+	inspecting = settings.get("inspecting",false)
+	range_index = maxi(0,RANGES.find(float(settings.get("range_m",230.))))
 	if settings.has("bench"):
-		_resume(settings.bench)
+		_resume(settings.bench,false)
 		history = settings.history.duplicate(true)
 	else:
 		_reset_target()
@@ -377,14 +431,63 @@ func restore(settings: Dictionary) -> void:
 	_layout()
 
 
+func _remember() -> void:
+	if history.size() >= 32:
+		history.pop_front()
+	history.append(_snapshot())
+
+
+func _extra(index: int) -> void:
+	comparing = false
+	match index:
+		0:
+			if dummy.hp <= 0 or Model.disabled(dummy,aim) or _finished():
+				return
+			var remaining: float = Model.LIMIT[aim]-dummy.trauma.get(aim,0.)
+			for i in 5:
+				var power_step := Model.arc_damage(i*.25)
+				var prediction := Model.solve(ship,bearing,"arc",power_step,kit,aim)
+				if prediction.system == aim and prediction.module >= remaining:
+					weapon = 3
+					charge = i*.25
+					probe = true
+					test_result = "Arc set to %d%%" % (25*i)
+					return
+			test_result = "Try Best aim"
+			probe = true
+		1:
+			if drilling or dummy.hp <= 0:
+				return
+			var previous_hits := hits
+			var hp: float = dummy.hp
+			_fire()
+			for i in 2:
+				if dummy.hp <= 0:
+					break
+				var result := Model.hit(dummy,bearing,Model.ROUNDS[weapon],power,aim)
+				dummy.hp = maxf(0.,dummy.hp-result.hull)
+				hits += 1
+			receipt = "Burst   /   %d hit%s   /   −%.1f hull" % [hits-previous_hits,"" if hits-previous_hits == 1 else "s",hp-dummy.hp]
+			test_result = "Burst complete" if dummy.hp > 0 else "Target destroyed"
+			if dummy.hp <= 0: impact_sound = "destroyed"
+		2:
+			range_index = (range_index+1)%RANGES.size()
+		3:
+			inspecting = not inspecting
+		4:
+			if not drilling and dummy.hp > 0 and dummy.trauma.get(aim,0.) > 0.:
+				_remember()
+				dummy.trauma.erase(aim)
+				receipt = aim+" repaired   /   hull unchanged"
+				test_result = aim+" restored"
+
+
 func _fire() -> void:
 	comparing = false
 	if dummy.hp <= 0. or _finished():
 		_reset_target()
 		return
-	if history.size() >= 32:
-		history.pop_front()
-	history.append(_snapshot())
+	_remember()
 	probe = true
 	pulse = .65
 	fired_path = shot
@@ -402,6 +505,9 @@ func _fire() -> void:
 			if stage < ORDER.size():
 				aim = ORDER[stage]
 		failed = stage < ORDER.size() and (stage < hits or dummy.hp <= 0.)
+		if failed:
+			reason = "Plate stopped shot" if result.module <= 0. else ("Hit "+result.system+" first" if result.system != ORDER[stage] else "More damage needed")
+			if dummy.hp <= 0.: reason = "Hull destroyed"
 	test_result = "Hull only"
 	if result.module > 0.:
 		var left := ceili(Model.LIMIT[result.system] - dummy.trauma[result.system])
@@ -412,7 +518,7 @@ func _fire() -> void:
 
 
 func _launch() -> void:
-	sortie.emit({"probe":probe,"drilling":drilling,"bench":_snapshot(),"history":history.duplicate(true),
+	sortie.emit({"range_m":RANGES[range_index],"inspecting":inspecting,"probe":probe,"drilling":drilling,"bench":_snapshot(),"history":history.duplicate(true),
 		"charge":charge, "layer":layer, "zoom":zoom, "yaw":yaw, "pitch":pitch,
 		"ship":ship, "fit":LOADOUT[fit], "paint":paint, "kit":kit, "bearing":bearing, "aim":aim, "weapon":Model.ROUNDS[weapon]})
 
@@ -423,6 +529,16 @@ func _pos(v: Vector2) -> Vector2:
 
 func _pick_system(point: Vector2) -> void:
 	if comparing:
+		var local := point - (center-Vector2(210,155))
+		var row := floori((local.y-66.)/35.)
+		if local.x >= 10. and local.x < 410. and row >= 0 and row < NAMES.size() and fposmod(local.y-66.,35.) <= 31.:
+			weapon = row
+			comparing = false
+			probe = true
+			_refresh()
+			_layout()
+		return
+	if inspecting:
 		return
 	if probe and layer != 0:
 		for key in Model.CENTERS:
@@ -472,7 +588,7 @@ func _gui_input(event: InputEvent) -> void:
 		start = event.position / unit
 		tap_origin = start
 		can_pick = id >= 0 or event.button_index == MOUSE_BUTTON_LEFT
-		drag = "orbit" if _over_label(start) or start.distance_to(center) < radius * .73 or (id == -1 and event.button_index != 1) else "probe"
+		drag = "orbit" if comparing or inspecting or _over_label(start) or start.distance_to(center) < radius * .73 or (id == -1 and event.button_index != 1) else "probe"
 		test_result = ""
 		if drag == "probe":
 			_probe_at(start)
@@ -483,7 +599,7 @@ func _gui_input(event: InputEvent) -> void:
 		var p: Vector2 = event.position / unit
 		if p.distance_to(tap_origin) > 8.:
 			can_pick = false
-		if drag == "orbit" and can_pick:
+		if comparing or (drag == "orbit" and can_pick):
 			return
 		test_result = ""
 		if drag == "probe":
@@ -504,10 +620,7 @@ func _probe_at(p: Vector2) -> void:
 		bearing = cardinal
 	probe = true
 	_refresh()
-	for id in NAMES:
-		buttons[id].queue_redraw()
-	if buttons.probe.text != "Probe on":
-		_layout()
+	_layout()
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -515,7 +628,14 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	test_result = ""
 	match event.keycode:
-		KEY_ESCAPE, KEY_G: back.emit()
+		KEY_ESCAPE:
+			if comparing:
+				comparing = false
+			elif inspecting:
+				inspecting = false
+			else:
+				back.emit()
+		KEY_G: back.emit()
 		KEY_P: probe = not probe
 		KEY_LEFT, KEY_RIGHT:
 			pulse = 0.
@@ -586,13 +706,13 @@ func _draw() -> void:
 		_text(o+Vector2(32,246+padding*.4),"%03d°"%posmod(roundi(rad_to_deg(bearing)),360),24,ICE,true)
 		_text(o+Vector2(626,217+padding*.4),"ZOOM",18,DIM)
 		_text(o+Vector2(626,246+padding*.4),"%d%%"%roundi(zoom*100.),22,WHITE,true)
-		Art.plate(self,Rect2(o+Vector2(14,852+padding*1.5),Vector2(338,257)),ICE)
-		Art.plate(self,Rect2(o+Vector2(358,852+padding*1.5),Vector2(376,257)),ICE)
+		Art.plate(self,Rect2(o+Vector2(14,914+padding*1.5),Vector2(338,257)),ICE)
+		Art.plate(self,Rect2(o+Vector2(358,914+padding*1.5),Vector2(376,257)),ICE)
 	for i in 120:
 		var a := i*TAU/120.
 		var v := Vector2.from_angle(a)
 		draw_line(center+v*radius,center+v*(radius-(12 if i%10==0 else 5)),Color(ICE,.65 if i%10==0 else .24),1.4,true)
-	if probe:
+	if probe and not inspecting:
 		for i in sectors.size():
 			var a := yaw + i*TAU/SAMPLES
 			var b := yaw + (i+1)*TAU/SAMPLES
@@ -614,13 +734,19 @@ func _draw() -> void:
 		_text(o+Vector2(99,135),"Masked",18,GOLD)
 		_text(o+Vector2(190,135),"Stop",18,BLOCK)
 		_text(o+Vector2(250,135),"Off",18,SPENT)
-	var read := o + (Vector2(370,852+padding*1.5) if tall else Vector2(964,100))
+	var read := o + (Vector2(370,914+padding*1.5) if tall else Vector2(964,100))
 	var tint := _color(shot)
 	if not probe:
 		tint = ICE
 	_text(read+Vector2(0,22),"02    /    "+ ("IMPACT ANALYSIS" if probe else "INSPECTION"),19,ICE)
 	_text(read+Vector2(0,63),_outcome() if probe else ship.to_upper(),22,tint,true)
 	var detail: String = shot.face+"   /   "+shot.system+"   /   %.0f mm pierce" % shot.depth
+	if _outcome() == "MASKED":
+		detail = shot.system+" blocks "+aim+"   /   Try Best aim"
+	elif _outcome() == "STOPPED":
+		detail = "Short %.1f mm   /   Try Tune Arc" % (shot.armor-shot.depth)
+	elif _outcome() == "OFFLINE":
+		detail = shot.system+" down   /   Pick a new aim point"
 	_text(read+Vector2(0,91),detail if probe else "Probe disabled",17,WHITE)
 	var module_hit := minf(shot.module,Model.LIMIT[shot.system]-dummy.trauma.get(shot.system,0.)) if dummy.hp > 0 else 0.
 	var data := [["INCIDENCE","%.1f°"%shot.angle],["ARMOR","%.1f mm"%shot.armor],["NEXT HULL","−%.1f HP"%minf(shot.hull,dummy.hp)],["NEXT SYSTEM","−%.1f HP"%module_hit if module_hit>0. else "0 HP"]]
@@ -637,16 +763,19 @@ func _draw() -> void:
 			draw_rect(rail,Color(DIM,.18))
 			rail.size.x *= clampf(fraction[i],0.,1.)
 			draw_rect(rail,ICE if i<2 else tint)
+	var drive := Model.speed(kit) * (.5 if Model.disabled(dummy,"Drive") else 1.)
+	var effect: String = ("Offline   /   " if Model.disabled(dummy,aim) else "If disabled   /   ")+Model.EFFECT[aim]
+	var readout := "Thrust %d%%    /    Trial %d m" % [roundi(drive*100),RANGES[range_index]]
 	if not tall:
 		_text(read+Vector2(0,313),"03    /    AIM POINT",18,ICE)
-		_text(read+Vector2(0,405),"If disabled   /   "+Model.EFFECT[aim],16,WHITE)
-		_text(read+Vector2(0,430),"Target thrust   /   %d%%" % roundi(Model.speed(kit)*100),16,DIM)
-		_text(read+Vector2(0,502),receipt if receipt != "" else "Drag ring   /   Shift + ← →   1°",16,GOLD if receipt != "" else ICE)
+		_text(read+Vector2(0,405),effect,16,WHITE)
+		_text(read+Vector2(0,430),readout,17,BLOCK if Model.disabled(dummy,"Drive") else DIM)
+		_text(read+Vector2(0,502),receipt if receipt != "" else "Drag ring   /   Shift + arrows for 1°",16,GOLD if receipt != "" else ICE)
 	else:
-		_text(o+Vector2(24,1020+padding*1.5),Model.EFFECT[aim],21,WHITE)
-		_text(o+Vector2(24,1050+padding*1.5),"Tap Arc again to set charge",19,ICE)
-		_text(o+Vector2(24,1082+padding*1.5),receipt,17,GOLD)
-	var bar := read + Vector2(0,458) if not tall else o+Vector2(372,1085+padding*1.5)
+		_text(o+Vector2(24,1082+padding*1.5),effect,18,WHITE)
+		_text(o+Vector2(24,1112+padding*1.5),readout,18,ICE)
+		_text(o+Vector2(24,1144+padding*1.5),receipt,17,GOLD)
+	var bar := read + Vector2(0,458) if not tall else o+Vector2(372,1147+padding*1.5)
 	var health: float = dummy.hp / dummy.max_hp
 	_text(bar,"HULL    %d / %d     ·     %d HIT%s" % [ceili(dummy.hp),dummy.max_hp,hits,"" if hits==1 else "S"],18,ICE if health > .3 else BLOCK)
 	var step := 17.4 if tall else 14.4
@@ -670,12 +799,15 @@ func _trace() -> void:
 		return
 	if drilling:
 		_drill_banner()
-	if not probe:
+	if not probe and not inspecting:
 		return
 	if not test_result.is_empty() and not drilling:
 		var origin := center + Vector2(-122,-183)
 		trace.draw_rect(Rect2(origin,Vector2(244,40)),Color("081522f1"))
 		_caption(origin+Vector2(0,27),test_result.to_upper(),20,GOLD,244)
+	if inspecting:
+		_caption(center+Vector2(-120,157),aim.to_upper()+"    /    INSPECT",18,ICE,240)
+		return
 	if layer != 0:
 		for key in Model.CENTERS:
 			var pos := _pos(Vector2(Model.CENTERS[key],0.))
@@ -730,6 +862,8 @@ func _trace() -> void:
 
 
 func _power(index: int) -> float:
+	if index == 5:
+		return Salvo.flak_damage(RANGES[range_index],dummy.max_hp)
 	if index == 3:
 		return Model.arc_damage(charge)
 	if index != 0:
@@ -764,15 +898,22 @@ func _outcome() -> String:
 
 
 func _snapshot() -> Dictionary:
-	return {"dummy":dummy.duplicate(true),"hits":hits,"receipt":receipt,"stage":stage,"failed":failed,"aim":aim}
+	return {"weapon":weapon,"bearing":bearing,"charge":charge,"fit":fit,"range_index":range_index,"dummy":dummy.duplicate(true),"hits":hits,"receipt":receipt,"stage":stage,"reason":reason,"failed":failed,"aim":aim}
 
 
-func _resume(state: Dictionary) -> void:
+func _resume(state: Dictionary, setup := true) -> void:
+	if setup:
+		weapon = state.get("weapon",weapon)
+		bearing = state.get("bearing",bearing)
+		charge = state.get("charge",charge)
+		fit = state.get("fit",fit)
+		range_index = state.get("range_index",range_index)
 	dummy = state.dummy.duplicate(true)
 	hits = state.hits
 	receipt = state.receipt
 	stage = state.stage
 	failed = state.failed
+	reason = state.get("reason","")
 	aim = state.aim
 
 
@@ -823,7 +964,7 @@ func _tag(key: String) -> Rect2:
 
 
 func _over_label(point: Vector2) -> bool:
-	if probe and not comparing and layer != 0:
+	if probe and not comparing and not inspecting and layer != 0:
 		for key in Model.CENTERS:
 			if _tag(key).has_point(point):
 				return true
@@ -840,13 +981,18 @@ func _caption(at: Vector2, content: String, px: int, ink: Color, width := -1) ->
 func _drill_banner() -> void:
 	var message := "3 / 3    •    DRILL COMPLETE"
 	if failed:
-		message = "MISSED    /    RETRY DRILL"
+		message = reason+"   /   Undo or retry"
 	elif stage < ORDER.size():
 		message = "%d / 3    •    Disable %s in one shot" % [stage+1,ORDER[stage]]
-	var rect := Rect2(center+Vector2(-164,-184),Vector2(328,40))
+	var rect := Rect2(center+Vector2(-166,-193),Vector2(332,52))
 	var ink := BLOCK if failed else (CLEAR if _finished() else GOLD)
 	Art.plate(trace,rect,ink)
-	_caption(rect.position+Vector2(0,26),message,18,ink,328)
+	_caption(rect.position+Vector2(0,23),message,17,ink,332)
+	for i in 3:
+		var tone := CLEAR if i < stage else (ink if i == stage else DIM)
+		var start := rect.position+Vector2(10+i*105,30)
+		trace.draw_rect(Rect2(start,Vector2(101,19)),Color(tone,.16))
+		_caption(start+Vector2(0,15),ORDER[i].to_upper(),14,tone,101)
 
 
 func _comparison() -> void:
@@ -865,9 +1011,14 @@ func _comparison() -> void:
 		var pos := origin+Vector2(18,88+35*i)
 		if i == weapon:
 			trace.draw_rect(Rect2(pos-Vector2(8,22),Vector2(400,31)),Color(ink,.18))
+		for stat in [[150.,hp/32.,WHITE],[322.,damage/Model.LIMIT[s.system],ink]]:
+			var meter := Rect2(pos+Vector2(stat[0],4),Vector2(62,3))
+			trace.draw_rect(meter,Color(stat[2],.2))
+			meter.size.x *= stat[1]
+			trace.draw_rect(meter,stat[2])
 		var name_text: String = NAMES[i] if i != 3 else "Arc  %d%%" % roundi(charge*100.)
 		_caption(pos,name_text,18,Fire.COLORS[i])
 		_caption(pos+Vector2(150,0),"%.1f"%hp,18,WHITE)
 		_caption(pos+Vector2(232,0),s.system if damage > 0. else "—",18,ink)
 		_caption(pos+Vector2(322,0),"%.1f"%damage,18,ink)
-	_caption(origin+Vector2(18,292),"Select a weapon   /   Tap Compare to close",17,DIM)
+	_caption(origin+Vector2(18,292),"Tap a row to equip   /   Compare to close",17,DIM)

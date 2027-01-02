@@ -95,7 +95,10 @@ func begin_duel(settings := {}) -> void:
 		rival.max_screen = 0.
 	rival.hp = rival.max_hp
 	rival.home = sim.player.pos
-	rival.pos = rival.home + Vector2(194, -124)
+	var offset := Vector2(194,-124)
+	if settings.has("range_m"):
+		offset = offset.normalized()*clampf(settings.range_m,120.,360.)
+	rival.pos = rival.home + offset
 	sim.player.rot = (rival.pos - sim.player.pos).angle()
 	rival.rot = sim.player.rot + PI - float(settings.get("bearing",0.))
 	rival.fire_cd = 2.4

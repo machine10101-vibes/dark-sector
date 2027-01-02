@@ -1,8 +1,8 @@
 {
   "package": "online.darksector.ashenreach",
-  "version": "1.0.10",
-  "code": 10010,
-  "size": 130699611,
-  "sha256": "b0992c8090649117ddec92ba92c7a326bcb9faa4aa8c4314d1bb04dc338ca03b",
+  "version": "1.0.11",
+  "code": 10011,
+  "size": 130707803,
+  "sha256": "70e710b56a284ee9a901a52061528024a9b66be4d3b21fe0b1e13125ab649621",
   "parts": 32
 }
