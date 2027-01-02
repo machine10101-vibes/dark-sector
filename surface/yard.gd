@@ -633,9 +633,9 @@ func approach(run, cam: Camera3D, t: float, aspect: float, services := false, dt
 	# Centre each workstation in the available area beside the service panel.
 	var wide := aspect>1.24
 	var aims := [Vector3(0,1.36,-1.7),Vector3(-2.02,1.,-4.94),
-		Vector3(2.37,1.32,-3.63),Vector3(0,1.72,-2.1),Vector3(-2.22,1.47,-3.66)]
+		Vector3(2.37,1.32,-3.63),Vector3(0,1.72,-2.1),Vector3(-2.22,1.47,-3.66),Vector3(0,1.54,-2.91)]
 	var target: Vector3 = aims[run.bay.page]
-	var range_m: float = [12.7,3.29,4.6,3.5,4.3][run.bay.page]
+	var range_m: float = [12.7,3.29,4.6,3.5,4.3,7.1][run.bay.page]
 	var weight := 1. if bay_range==0. or dt==0. else 1.-exp(-dt*9.)
 	bay_focus = bay_focus.lerp(target,weight)
 	bay_range = lerpf(bay_range,range_m,weight)

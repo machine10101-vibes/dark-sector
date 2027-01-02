@@ -418,7 +418,7 @@ area and returning during the same outing does not refill it.
 The jumper leaves its cradle, lands at your pin, spreads its engines and lowers
 its ramp. As the two service cabinets slide out, their covers rise and the
 pilot walks down the ramp. Press **J** or tap **Open jumper** within 3.6
-metres of the ramp. Tap a tab or use **1–5** to focus on a station.
+metres of the ramp. Tap a tab or use **1–6** to focus on a station.
 Away from the ramp the same control turns the camera toward the cyan radar
 diamond. Walk forward to return. Surface combat pauses inside the bay.
 
@@ -427,8 +427,15 @@ diamond. Walk forward to return. Surface combat pauses inside the bay.
 | Storage | Select a local material, store or take one, or store the entire field pack. Pack and locker share the available cargo capacity. Hold shows previously banked local stock. |
 | Gear | Choose the faster Scout suit or 25 extra shield with Heavy. Treat wounds, recharge shields and refill from the four stored medkits. |
 | Armory | Equip a weapon or store it with its ammunition. Carrying just one weapon adds 0.4 m/s. Transfer one clip of the active weapon or resupply all carried weapons from the finite locker. |
-| Forge | Select a local material and use one unit to fabricate ammunition, three kits or a permanent barrel upgrade. |
+| Forge | Cycle batches of one, three or five. Each unit buys ammunition, three kits or a shield beacon. The barrel kit always costs one. |
 | R&D | Spend one local material to unlock faster reloads on Cinder, stronger medkits on Mire or 20 extra shield on Vellum. Each unlock works on every planet. |
+| Ops | Manage pack space, restock field equipment, prime a weapon or install a supply magnet and beacon cell. |
+
+**Ops** uses the resources shown on each control. Stow duplicates leaves one sample of each type in the pack. Fill pack takes samples from the locker starting with the selected type. Reset courier uses two locker kits to restore a spent pickup. Sprint dose uses one locker kit for 20 seconds at +35% movement speed.
+
+Prime shot spends 15 Carbine rounds or four Scattergun rounds from the locker for +50% damage on the active weapon’s next shot. Cross-load trades one spare locker clip for a full magazine in a carried weapon with no ammunition in the gun, reserve or locker.
+
+The last four Ops orders spend the selected material and honor Keep 1. One unit buys a stun pulse. Two buy a field kit with one locker medkit, one pulse and one beacon. Three install a supply magnet that doubles guard supply pickup range to 3.6 metres while respecting cover. Four install a beacon cell that extends shield fields from 12 to 18 seconds. Both installations carry across planets after successful extraction.
 
 After the first project, develop a second upgrade using one local outcrop
 sample and one predator drop. Bring both ingredients to the jumper.
@@ -439,8 +446,7 @@ sample and one predator drop. Bring both ingredients to the jumper.
 | Mire | Field panniers | Increase field pack capacity from 8 to 12 |
 | Vellum | Dash regulator | Shorten dash cooldown from 2.7 to 1.8 seconds |
 
-Crafting uses the selected material from the locker, field pack or ship hold,
-in that order. Stored samples and carried samples go into ship cargo on
+Crafting normally draws from the locker, field pack and ship hold in order. A full pack gets first priority when it contains the selected material. Stored samples and carried samples go into ship cargo on
 **Return to orbit**. The jumper seals its cabinets and lifts off. Press
 **Enter** to skip the flight. Suit choice, barrel upgrades, research and their costs
 are committed at that point. Ammo and medical supplies reset on each launch.

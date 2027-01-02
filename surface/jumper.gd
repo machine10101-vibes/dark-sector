@@ -24,7 +24,7 @@ const MASTERY := {
 var protected_ids := {}
 var stack := false
 var batch_size := 1
-const TABS := ["storage","gear","armory","forge","lab"]
+const TABS := ["storage","gear","armory","forge","lab","ops"]
 var stowed := [false,false]
 var locker := {}
 var used := {}
@@ -67,10 +67,10 @@ func available(run, id: String) -> int:
 
 func select_stock(run) -> void:
 	var list := items(run.site)
-	if spendable(run,list[selection].id)>0 or protected_ids.has(list[selection].id):
+	if spendable(run,list[selection].id)>0:
 		return
 	for i in list.size():
-		if available(run,list[i].id)>0:
+		if spendable(run,list[i].id)>0:
 			selection = i
 			return
 
@@ -92,7 +92,8 @@ func _cycle(run, step: int) -> void:
 func _transfer(run, id: String, store: bool) -> void:
 	var src: Dictionary = run.pack if store else locker
 	var dst: Dictionary = locker if store else run.pack
-	var n := int(src.get(id,0))
+	var original := int(src.get(id,0))
+	var n := original
 	if n == 0:
 		note = "No units in "+("pack." if store else "locker.")
 		return
@@ -105,6 +106,9 @@ func _transfer(run, id: String, store: bool) -> void:
 		n = 1
 	for i in n:
 		_shift(src,dst,id)
+	if stack and n < original:
+		note = "Pack full   /   Took %d   ·   %d left in locker" % [n,original-n]
+		return
 	note = ("Stored " if store else "Took ")+str(n)+" × "+items(run.site)[selection].name
 
 
@@ -123,12 +127,13 @@ func recovery() -> float:
 func _treat(run) -> void:
 	var health := 100.-float(run.hp)
 	var shield := shield_cap()-float(run.shield)
+	run.hurt = 0.
 	run.hp = 100.
 	run.shield = shield_cap()
 	var take := mini(kits,maxi(0,kit_cap()-run.meds))
 	kits -= take
 	run.meds += take
-	note = "+%d health   /   +%d shield   /   +%d kits" % [roundi(health),roundi(shield),take]
+	note = "Recovered   /   +%d HP   ·   +%d shield   ·   kits +%d" % [roundi(health),roundi(shield),take]
 	if kits==0 and run.meds<kit_cap():
 		note += "   ·   Locker empty"
 
@@ -175,10 +180,15 @@ func _rack(run, i: int) -> void:
 	if stowed[i]:
 		stowed[i] = false
 		_supply(run,i,ammo[i])
+		if run.magazine[i]+run.reserve[i] == 0:
+			note = "Retrieved empty   /   Kept active weapon"
+			return
 		run.swap(i)
 		note = "Weapon retrieved and equipped."
 	elif stowed[1-i]:
 		note = "Keep one weapon for the field."
+	elif run.magazine[1-i]+run.reserve[1-i] == 0 and run.magazine[i]+run.reserve[i] > 0:
+		note = "Load the other weapon before storing this one."
 	else:
 		run.swap(1-i)
 		stowed[i] = true
@@ -240,7 +250,10 @@ func _shift(src: Dictionary, dst: Dictionary, id: String) -> void:
 
 
 func _pay(run, id: String) -> bool:
-	if locker.get(id,0)>0:
+	# At capacity, consume a carried sample first to reopen a field slot.
+	if pack_size(run) >= capacity() and run.pack.get(id,0)>0:
+		_shift(run.pack,used,id)
+	elif locker.get(id,0)>0:
 		_shift(locker,used,id)
 	elif run.pack.get(id,0)>0:
 		_shift(run.pack,used,id)
@@ -296,13 +309,21 @@ func operate(run, action: String) -> void:
 			for i in 2:
 				if not stowed[i]:
 					_fill(run,i,ammo[i])
-			note = "Serviced   /   %d kits   ·   %d carbine   ·   %d scatter" % [run.meds,run.magazine[0]+run.reserve[0],run.magazine[1]+run.reserve[1]]
+			var other: int = 1-run.weapon
+			if run.magazine[run.weapon] == 0 and not stowed[other] and run.magazine[other] > 0:
+				run.swap(other)
+			var active: String = ["Carbine","Scattergun"][run.weapon] if run.magazine[run.weapon] > 0 else "No ammo"
+			note = "Serviced   /   %s   ·   Kits %d" % [active,run.meds]
 		"convert":
 			_convert(run)
 		"carbine","scatter":
 			var index := 0 if action=="carbine" else 1
 			if stowed[index]:
 				_rack(run,index)
+			elif run.magazine[index] == 0 and run.reserve[index] > 0:
+				run.swap(index)
+				_fill(run,index,0)
+				note = "Equipped   /   Loaded %d from reserve" % run.magazine[index]
 			else:
 				run.swap(index)
 				note = "Weapon equipped."
@@ -315,6 +336,10 @@ func operate(run, action: String) -> void:
 			var n := mini(run.reserve[i],run.CLIPS[i])
 			ammo[i] += n
 			run.reserve[i] -= n
+			if run.reserve[i] == 0 and run.loading > 0.:
+				run.loading = 0.
+				note = "Returned %d rounds   /   Reload stopped" % n
+				return
 			note = "%d rounds returned to locker." % n if n else "Reserve empty."
 		"supply":
 			var lines := PackedStringArray()
@@ -325,7 +350,7 @@ func operate(run, action: String) -> void:
 		"advanced","master":
 			_research(run,action=="master")
 		"batch":
-			batch_size = 3 if batch_size==1 else 1
+			batch_size = {1:3,3:5,5:1}[batch_size]
 		"rounds","meds","barrel","study","beacon":
 			var plan: String = run.site if action=="study" else "barrel"
 			if action in ["barrel","study"] and plans.has(plan):
@@ -342,7 +367,7 @@ func operate(run, action: String) -> void:
 			match action:
 				"beacon":
 					run.beacons += qty
-					note = "%d beacons ready   /   12 s of repair each" % run.beacons
+					note = "%d beacons ready   /   %d s each" % [run.beacons,run.beacon_duration()]
 				"rounds":
 					ammo[0] += 60*qty
 					ammo[1] += 16*qty
@@ -356,7 +381,10 @@ func operate(run, action: String) -> void:
 		_:
 			if action in TABS:
 				page = TABS.find(action)
-				select_stock(run)
+				if action in ["forge","lab","ops"]:
+					select_stock(run)
+			elif action in OPS and page == TABS.find("ops"):
+				_field_order(run,action,id)
 			elif action.begins_with("item_"):
 				selection = clampi(action.trim_prefix("item_").to_int(),0,list.size()-1)
 
@@ -396,3 +424,122 @@ func settle(run, sim) -> String:
 					return status
 	sim.jumper = plans.duplicate(true)
 	return status
+
+
+# The HUD and command handler share the same live quotes. No stored prices
+# or stock indices survive a purchase, a tab change or another visit.
+const OPS := {
+	"duplicates":"Stow duplicates", "fill_pack":"Fill pack",
+	"courier":"Reset courier", "stim":"Sprint dose",
+	"prime":"Prime shot", "balance":"Cross-load",
+	"pulses":"Stun pulse", "bundle":"Field kit",
+	"magnet":"Supply magnet", "anchor":"Beacon cell"
+}
+const COSTS := {"pulses":1, "bundle":2, "magnet":3, "anchor":4}
+
+
+func _cross_feed(run) -> int:
+	for i in 2:
+		# Transfer a full clip only if the empty gun has no other source.
+		if not stowed[i] and run.magazine[i]+run.reserve[i]+ammo[i]==0 and ammo[1-i]>=run.CLIPS[1-i]:
+			return i
+	return -1
+
+
+func quote(run, action: String) -> Dictionary:
+	var ready := true
+	var label := ""
+	match action:
+		"duplicates":
+			var excess := 0
+			for n in run.pack.values():
+				excess += maxi(0,n-1)
+			ready = excess>0
+			label = "%d extra   ·   Keep 1 of each" % excess
+		"fill_pack":
+			var take := mini(run.samples-pack_size(run),capacity()-pack_size(run))
+			ready = take>0
+			label = "%d from locker" % take if ready else ("Pack full" if pack_size(run)==capacity() else "Locker empty")
+		"courier":
+			ready = not run.courier_ready and kits>=2
+			label = "Courier ready" if run.courier_ready else "2 locker kits   ·   1 pickup"
+		"stim":
+			ready = run.overdrive<=0. and kits>=1
+			label = "%.0f s sprint active" % run.overdrive if run.overdrive>0. else "1 kit   ·   +35% for 20 s"
+		"prime":
+			var fee := int(run.CLIPS[run.weapon]/2.)
+			ready = run.charged<0 and run.magazine[run.weapon]>0 and ammo[run.weapon]>=fee
+			label = "%d locker rounds   ·   +50%%" % fee
+			if run.charged>=0:
+				label = "Shot already charged"
+			elif run.magazine[run.weapon]==0:
+				label = "Load weapon first"
+		"balance":
+			var dest := _cross_feed(run)
+			ready = dest>=0
+			label = "Needs empty gun + spare" if not ready else "%d spare → %d loaded" % [run.CLIPS[1-dest],run.CLIPS[dest]]
+		_:
+			if not COSTS.has(action):
+				return {"ready":false, "label":"Unknown order"}
+			var id: String = items(run.site)[selection].id
+			ready = spendable(run,id)>=COSTS[action]
+			label = "Cost %d   ·   " % COSTS[action] + {
+				"pulses":"+1 pulse", "bundle":"Kit, pulse, beacon",
+				"magnet":"Pickup 3.6 m", "anchor":"18 s field"}[action]
+			if action in ["magnet","anchor"] and plans.has(action):
+				ready = false
+				label = "Installed   ·   " + ("3.6 m" if action=="magnet" else "18 s")
+	return {"ready":ready,"label":label}
+
+
+func _field_order(run, action: String, id: String) -> void:
+	var offer := quote(run,action)
+	if not offer.ready:
+		note = "Unavailable   /   " + offer.label
+		return
+	if COSTS.has(action):
+		for i in COSTS[action]:
+			_pay(run,id)
+	match action:
+		"duplicates":
+			for key in run.pack.keys():
+				while run.pack[key]>1:
+					_shift(run.pack,locker,key)
+			note = "Ready   /   Kept one of each   ·   %d carried" % pack_size(run)
+		"fill_pack":
+			var list := items(run.site)
+			for i in list.size():
+				var key: String = list[(selection+i)%list.size()].id
+				while locker.get(key,0)>0 and pack_size(run)<capacity():
+					_shift(locker,run.pack,key)
+			note = "Ready   /   Pack %d of %d   ·   Selected stock first" % [pack_size(run),capacity()]
+		"courier":
+			kits -= 2
+			run.courier_ready = true
+			note = "Ready   /   Courier restored   ·   %d kits left" % kits
+		"stim":
+			kits -= 1
+			run.overdrive = 20.
+			note = "Ready   /   Sprint +35%% for 20 s   ·   %d kits left" % kits
+		"prime":
+			ammo[run.weapon] -= int(run.CLIPS[run.weapon]/2.)
+			run.charged = run.weapon
+			note = "Ready   /   Next %s shot +50%%" % ["carbine","scattergun"][run.weapon]
+		"balance":
+			var dest := _cross_feed(run)
+			ammo[1-dest] -= run.CLIPS[1-dest]
+			run.magazine[dest] = run.CLIPS[dest]
+			if dest==run.weapon:
+				run.loading = 0.
+			note = "Ready   /   %s loaded   ·   %d rounds" % [["Carbine","Scattergun"][dest],run.CLIPS[dest]]
+		"pulses":
+			run.pulses += 1
+			note = "Ready   /   Stun pulses   ×%d" % run.pulses
+		"bundle":
+			run.pulses += 1
+			run.beacons += 1
+			kits += 1
+			note = "Ready   /   +1 locker kit   ·   +1 pulse   ·   +1 beacon"
+		"magnet","anchor":
+			plans[action] = true
+			note = "Ready   /   " + OPS[action] + " installed"
