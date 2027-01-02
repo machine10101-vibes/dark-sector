@@ -171,14 +171,15 @@ Choose **Quick duel** to fly Beak against Violet Fang without touching the campa
 
 ### Gauntlet controls
 
-The wave card tracks the next enemy group, its bonus objective and your kill chain. Use the on-screen controls or the following keys.
+The Gauntlet card previews the incoming ships and the objective. Tap a control or use its key.
 
-- **N** starts the next wave early. Wait for the countdown if you want the full break.
-- **J** repairs up to another 20% of maximum hull. **K** loads one extra EMP charge. Choose one service between waves before starting the next fight.
-- **B** interrupts nearby Red Keel ships for two seconds. EMP reaches 550 m, starts with one charge and spends nothing if the pulse misses. **Q** and **E** still strafe.
-- Keep kills within five seconds of each other to refresh boost on every third kill. A new wave starts a fresh chain.
+- **N** launches the wave early. **H** adds five seconds once per countdown.
+- **I** toggles a risk contract for the next wave. Black Talon joins as an extra skiff. Meeting the objective earns two EMP charges instead of one. You can cancel before launch.
+- Between waves the crew patches the hull, rearms the wing and replaces one lost craft for free. Choose one extra service. **J** patches up to 20% of maximum hull, **K** adds one EMP, **M** rebuilds a second lost craft and **O** speeds gun reloads by 35% for the first 12 seconds of the next fight. Replacement craft launch on a skipped break unless recalled.
+- During combat **B** spends one charge to disable active Red Keel ships within 550 m for two seconds. **K** spends one charge on chaff when hostile seekers or torpedoes come within 350 m. Both actions keep your charge if there are no eligible targets. **Q** and **E** still strafe.
+- Chain kills less than five seconds apart to refresh boost on every third kill. When a locked ship dies, the next lock favors charging enemies. A live manual lock stays put.
 
-Each completed objective earns one EMP charge. Clear the first wave in 30 seconds, chain three kills in the second, avoid hull damage in the third, keep the wing alive in the fourth and clear the last wave in 75 seconds. The report shows each wave's combat time and the best chain for the run. Rematching resets all bonuses.
+Clear the first wave in 30 seconds, chain three kills in the second, avoid hull damage in the third, start and finish the fourth with the whole wing intact and clear the last wave in 75 seconds. The report separates combat from preparation time and shows the EMP earned on each wave. Rematching resets all bonuses.
 
 ### Flight and weapons
 

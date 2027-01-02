@@ -21,7 +21,10 @@ static func fresh() -> Dictionary:
 
 
 static func rate(sim, bus: String) -> float:
-	return float(POWER.get(str(sim.helm.get("power", "balanced")), POWER.balanced)[bus])
+	var rate_now := float(POWER.get(str(sim.helm.get("power", "balanced")), POWER.balanced)[bus])
+	if bus == "guns" and sim.gauntlet.get("surge", 0.) > 0.:
+		rate_now *= Gauntlet.SURGE_RATE
+	return rate_now
 
 
 ## Turn one-shot helm orders into state. Continuous keys stay in the command.

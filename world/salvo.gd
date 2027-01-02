@@ -527,7 +527,7 @@ func _touch(sim, item: Dictionary, from: Vector2, prey: Dictionary) -> bool:
 func nearest_seeker(from: Vector2, reach: float, friend: String) -> Dictionary:
 	var best := {}
 	for item in seekers:
-		if str(item.team) == friend or bool(item.get("dead", false)):
+		if not _hostile_round(item, friend):
 			continue
 		var gap := from.distance_to(item.pos)
 		if gap < reach:
