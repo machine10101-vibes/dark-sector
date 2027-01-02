@@ -32,35 +32,35 @@ MATERIALS = HARVEST["materials"]
 ATLAS_WORLDS = {
     "cinder": [
         {"label": "Basalt calderas", "id": "cinder_ore", "name": "Cinder-ore", "color": "a94529"},
-        {"label": "Glass dunes", "id": "obsidian", "name": "Obsidian", "color": "e5a561", "amount": 14, "art": "iron"},
-        {"label": "Sulfur vents", "id": "sulfur", "name": "Sulfur", "color": "dbc647", "amount": 12, "art": "gold"},
+        {"label": "Glass dunes", "id": "obsidian", "name": "Obsidian", "color": "e5a561", "amount": 14},
+        {"label": "Sulfur vents", "id": "sulfur", "name": "Sulfur", "color": "dbc647", "amount": 12},
         {"label": "Ember steppe", "id": "ember_kale", "name": "Ember kale", "color": "963855", "amount": 9},
     ],
     "mire": [
         {"label": "Peat marsh", "id": "mire_peat", "name": "Mire peat", "color": "64864a"},
-        {"label": "Flooded delta", "id": "blue_resin", "name": "Blue resin", "color": "2c94aa", "amount": 14, "art": "hull_resin"},
+        {"label": "Flooded delta", "id": "blue_resin", "name": "Blue resin", "color": "2c94aa", "amount": 14},
         {"label": "Spore forest", "id": "lamp_lichen", "name": "Lamp lichen", "color": "246343", "amount": 9},
         {"label": "Reed terraces", "id": "glasswheat", "name": "Glasswheat", "color": "c5b35a", "amount": 10},
     ],
     "vellum": [
         {"label": "Rime shelf", "id": "vellum_rime", "name": "Vellum rime", "color": "b7d6e9"},
-        {"label": "Brine fissures", "id": "cryosalt", "name": "Cryosalt", "color": "2583a5", "amount": 12, "art": "aluminum"},
+        {"label": "Brine fissures", "id": "cryosalt", "name": "Cryosalt", "color": "2583a5", "amount": 12},
         {"label": "Frost meadows", "id": "rime_reed", "name": "Rime reed", "color": "7fc5b0", "amount": 9},
-        {"label": "Polar spires", "id": "aurora_quartz", "name": "Aurora quartz", "color": "927cca", "amount": 8, "art": "shard"},
+        {"label": "Polar spires", "id": "aurora_quartz", "name": "Aurora quartz", "color": "927cca", "amount": 8},
     ],
 }
 ATLAS_EXTRAS = {
     "cinder": [
-        {"id": "pumice", "name": "Pumice", "amount": 16, "art": "iron", "color": "ff994b"},
-        {"id": "scoria_plate", "name": "Scoria plate", "amount": 8, "art": "cinder_ore"},
+        {"id": "pumice", "name": "Pumice", "amount": 16, "color": "ff994b"},
+        {"id": "scoria_plate", "name": "Scoria plate", "amount": 8},
     ],
     "mire": [
-        {"id": "spore_silk", "name": "Spore silk", "amount": 14, "art": "lamp_lichen", "color": "73ef9b"},
-        {"id": "venom_sac", "name": "Venom sac", "amount": 9, "art": "hull_resin"},
+        {"id": "spore_silk", "name": "Spore silk", "amount": 14, "color": "73ef9b"},
+        {"id": "venom_sac", "name": "Venom sac", "amount": 9},
     ],
     "vellum": [
-        {"id": "glacier_opal", "name": "Glacier opal", "amount": 12, "art": "vellum_rime", "color": "70e6ff"},
-        {"id": "frost_pelt", "name": "Frost pelt", "amount": 8, "art": "rime_hare"},
+        {"id": "glacier_opal", "name": "Glacier opal", "amount": 12, "color": "70e6ff"},
+        {"id": "frost_pelt", "name": "Frost pelt", "amount": 8},
     ],
 }
 FAUNA = {
@@ -105,8 +105,8 @@ MODULE_ART = {
     "prism_relic": "ships/renders/composite.webp",
     "grudge_relic": "ships/renders/booster.webp",
 }
-ARMOR_MODULES = {"plate_belt", "composite_belt", "prism_relic", "bond_plate", "screen_projector"}
-WEAPON_MODULES = {"ember_relic", "gun_sponson", "coil_cannon", "shard_lance"}
+ARMOR_MODULES = {"plate_belt", "composite_belt", "prism_relic", "bond_plate", "screen_projector", "aegis_frame"}
+WEAPON_MODULES = {"ember_relic", "gun_sponson", "coil_cannon", "shard_lance", "pulse_relay"}
 
 
 IMAGE_BANK: dict[str, str] = {}
@@ -202,7 +202,7 @@ def item(tab, iid, name, kind, blurb, source, image, pairs, tags=None):
 
 def build_armor():
     rows = []
-    for mid in ["plate_belt", "composite_belt", "prism_relic", "bond_plate", "screen_projector"]:
+    for mid in ["plate_belt", "composite_belt", "prism_relic", "bond_plate", "screen_projector", "aegis_frame"]:
         mod = MODULES[mid]
         recipe = RECIPES.get(mid)
         pairs = [
@@ -257,7 +257,7 @@ def gun_fields(gun: dict) -> list[tuple]:
 
 def build_weapons():
     rows = []
-    for mid in ["coil_cannon", "shard_lance", "gun_sponson", "ember_relic"]:
+    for mid in ["coil_cannon", "shard_lance", "gun_sponson", "ember_relic", "pulse_relay"]:
         mod = MODULES[mid]
         recipe = RECIPES.get(mid)
         pairs = [
@@ -576,6 +576,9 @@ def build_environment():
     rows.append(item("environment", "sentinel", "Sentinel", "World model", "Sentinel mesh and render used in the Reach.", "world/models, world/renders", first_image("world/renders/sentinel.webp"), [
         ("Model", "world/models/sentinel.glb"),
     ], ["model"]))
+    rows.append(item("environment", "shard", "Shard", "World debris", "Debris mesh and render used with scrap and wreck plate.", "world/body_render.gd, world/renders", first_image("world/renders/shard.webp"), [
+        ("Model", "world/models/shard.glb"), ("Asset", "world/renders/shard.webp"),
+    ], ["debris"]))
     for hull, label in [("vesper", "Abandoned courier"), ("anvil", "Cold hauler"), ("skiff", "Dead skiff"), ("cutter", "Quiet cutter"), ("kestrel", "Broken beak")]:
         rows.append(item("environment", f"hulk_{hull}", label, "Derelict hull", "Abandoned hull type used as salvage.", "world/plasma_harvest.gd", first_image(f"ships/renders/{hull}.webp"), [
             ("Class", hull),
@@ -699,6 +702,29 @@ def build_upgrades():
             ("Planet", site), ("Effect", effect), ("Cost", "1 local material"),
         ], ["jumper", "research"]))
 
+    projects = {
+        "cinder": ("Ammo harness", "+50% ammunition reserve", "Reserve 180 and 48"),
+        "mire": ("Field panniers", "+4 field pack slots", "Pack capacity 12"),
+        "vellum": ("Dash regulator", "Dash cooldown drops to 1.8 s", "Dash cooldown 1.8 s"),
+    }
+    mastery = {
+        "cinder": ("Fuse regulator", "Grenade cooldown drops to 5 s", "Grenade cooldown 5 s"),
+        "mire": ("Trauma pouch", "Carry 3 medkits from the jumper", "Medkit capacity 3"),
+        "vellum": ("Flux coil", "Passive shield recovery rises to 13/s", "Shield recovery 13/s"),
+    }
+    for site, (name, blurb, effect) in projects.items():
+        extras = ATLAS_EXTRAS[site]
+        cost = ", ".join(f"{entry['name']} 1" for entry in extras)
+        rows.append(item("upgrade", f"project_{site}", name, "Jumper project", blurb, "surface/jumper.gd", first_image(f"world/renders/{site}.webp"), [
+            ("Planet", site), ("Effect", effect), ("Cost", cost), ("Requires", techs[site][0]),
+        ], ["jumper", "project"]))
+    for site, (name, blurb, effect) in mastery.items():
+        biomes = ATLAS_WORLDS[site]
+        cost = f"{biomes[1]['name']} 2, {biomes[2]['name']} 1"
+        rows.append(item("upgrade", f"mastery_{site}", name, "Jumper mastery", blurb, "surface/jumper.gd", first_image(f"world/renders/{site}.webp"), [
+            ("Planet", site), ("Effect", effect), ("Cost", cost), ("Requires", projects[site][0]),
+        ], ["jumper", "mastery"]))
+
     for recipe in CRAFT_RECIPES:
         craft = CRAFT[recipe["craft"]]
         name = recipe.get("name", craft["name"])
@@ -780,8 +806,8 @@ input[type="search"] {
 .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; margin: 0; }
 .stats div { border-top: 1px solid #1d3a4a; padding-top: 4px; }
 .stats dt { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
-.stats dd { margin: 0; }
-.source { color: #6f93a0; font-size: 13px; margin-top: auto; }
+.stats dd { margin: 0; overflow-wrap: anywhere; }
+.source { color: #6f93a0; font-size: 13px; margin-top: auto; overflow-wrap: anywhere; }
 .status { display: flex; flex-wrap: wrap; gap: 6px; }
 .status button {
   border: 1px solid var(--line); background: #0b1822; color: var(--text);
