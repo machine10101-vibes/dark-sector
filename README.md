@@ -8,6 +8,10 @@ At the Spindle, select **Upgrades**. You can also open **Build** at the helm or 
 
 Choose a category and a part to compare its effect on the current ship. **Restore** clears the preview. **Forge and fit** spends the listed materials and installs a permanent module. **Find ore** helps locate missing materials. In **Paint**, choose a finish and press **Apply paint** to keep it on that ship. Paint is free. **Outfit** still handles repairs and trading.
 
+**Inspect** zooms in on the selected part. For offline equipment it shows how the part would look after repair. **Restore** and **Resume** preserve the inspection angle and zoom. Use **View** to cycle through bow, deck and stern angles. With several offline parts, select one at the Spindle to repair it or choose **Repair all** for 4 scrip per part.
+
+Use **+ Plan** to preview compatible parts together. **Plan** shows their combined stats, materials and fabrication time. **Open next part** selects the first ready part, or the first planned part if you still need supplies. Install each part separately. The plan spends nothing and clears when you leave Upgrades.
+
 **Exit** or Escape returns to flight. Fabrication and flight continue during inspection. The ship brakes when docked at the Spindle. Hull damage closes the preview.
 
 ## Universe compass

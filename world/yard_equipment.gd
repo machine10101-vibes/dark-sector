@@ -254,6 +254,26 @@ func _relay(m) -> void:
 	m.box(Vector3(-1.4,4.2,0),Vector3(2.4,1.23,1.48),EDGE)
 	m.box(Vector3(-.14,4.24,0),Vector3(.27,.57,1.15),HOT)
 
+	# Recessed emitter bores with separate contact shoes and a central sight.
+	for side in [-1.,1.]:
+		var center := Vector3(4.63,2.9,side*1.51)
+		m.pipe(center,center+Vector3.RIGHT*.12,1.43,DARK)
+		m.pipe(center+Vector3.RIGHT*.12,center+Vector3.RIGHT*.17,.81,ICE)
+		m.pipe(center+Vector3.RIGHT*.17,center+Vector3.RIGHT*.19,.42,"163857")
+		for j in 10:
+			var a := j*TAU/10.
+			var v := Vector3(0,cos(a),sin(a))
+			m.box(center+v*.87,Vector3(.65,.24,.33),BRASS if j%2 else EDGE,Vector3(a,0,0))
+		m.pipe(Vector3(-3.62,3.,side*2.65),Vector3(2.92,3.,side*2.65),.24,BRASS)
+		for j in 5:
+			m.box(Vector3(j*.59-3.,4.24,side*1.65),Vector3(.25,.23,1.18),DARK)
+	for i in 3:
+		m.box(Vector3(.18+i*1.14,3.86,0),Vector3(.96,.21,1.31),EDGE)
+		m.box(Vector3(.18+i*1.14,3.99,0),Vector3(.67,.09,.49),ICE)
+	m.box(Vector3(-1.42,4.95,0),Vector3(2.94,.31,1.83),DARK)
+	m.pipe(Vector3(-1.9,5.,0),Vector3(-.24,5.,0),1.1,EDGE)
+	m.pipe(Vector3(-.24,5.,0),Vector3(-.15,5.,0),.75,HOT)
+
 
 func _aegis(m) -> void:
 	m.pipe(Vector3.UP,Vector3.UP*2.,5.9,BRASS)
@@ -268,6 +288,23 @@ func _aegis(m) -> void:
 	m.pipe(Vector3.UP*4.17,Vector3.UP*4.53,2.93,EDGE)
 	m.pipe(Vector3.UP*4.53,Vector3.UP*4.65,1.96,DARK)
 	m.pipe(Vector3.UP*4.65,Vector3.UP*4.72,1.34,ICE)
+
+	# Three raised capacitor arcs leave gaps between the shield contacts.
+	for i in 18:
+		var a := TAU*i/18.
+		var v := Vector3(cos(a),0,sin(a))
+		var rot := Vector3(0,-a,0)
+		var p := v*2.23+Vector3.UP*4.04
+		m.box(p,Vector3(.84,.47,.68),DARK,rot)
+		m.box(p+Vector3.UP*.26,Vector3(.57,.12,.42),BRASS,rot)
+		if i%6 in [0,4]:
+			m.pipe(p,p+Vector3.UP*1.07,.39,EDGE)
+		if i%6<5:
+			m.box(p+Vector3.UP*1.05,Vector3(.32,.41,.82),BRASS,rot)
+			m.box(p+Vector3.UP*1.29,Vector3(.22,.12,.61),ICE,rot)
+		m.box(v*1.38+Vector3.UP*4.67,Vector3(.54,.33,.28),WHITE if i%3 else DARK,rot)
+	m.pipe(Vector3.UP*4.71,Vector3.UP*4.98,1.82,BRASS)
+	m.oval(Vector3.UP*4.96,Vector3(1.48,1.23,1.48),"3abdf526")
 
 
 func _drive(m) -> void:
@@ -285,6 +322,22 @@ func _drive(m) -> void:
 				var a := j*TAU/8.
 				m.box(p+out*3.02+Vector3(cos(a),sin(a),0)*1.34,Vector3(.21,.54,1.1),EDGE,Vector3(0,0,a))
 
+			# Plume throat, ceramic petals and a copper injector hub.
+			var tip := p+out*3.6
+			m.pipe(tip,tip+out*.09,1.67,DARK)
+			m.pipe(tip+out*.09,tip+out*.12,1.27,HOT)
+			m.pipe(tip+out*.12,tip+out*.24,.82,BRASS)
+			m.pipe(tip+out*.24,tip+out*.26,.49,"ffdf9922")
+			for i in 16:
+				var a := TAU*i/16.
+				var v := Vector3(cos(a),sin(a),0)
+				m.box(tip+v*1.16,Vector3(.33,.39,.91),WHITE if i%4 else BRASS,Vector3(0,-.21*s,a))
+				m.box(tip+v*.76+out*.11,Vector3(.33,.08,.18),EDGE,Vector3(0,0,a))
+			for j in 3:
+				var vent := Vector3(x+.57*(j-1),4.56,s*1.6)
+				m.box(vent,Vector3(.44,.21,1.45),DARK)
+				m.box(vent+Vector3.UP*.12,Vector3(.16,.06,1.15),HOT)
+
 
 func _survey(m) -> void:
 	m.box(Vector3(0,2.,0),Vector3(7.77,1.95,5.46),DARK)
@@ -298,6 +351,23 @@ func _survey(m) -> void:
 	m.oval(Vector3.UP*5.08,Vector3(4.31,3.39,4.31),WHITE)
 	m.pipe(Vector3.UP*4.86,Vector3.UP*5.39,4.4,DARK)
 	m.pipe(Vector3.UP*5.,Vector3.UP*5.22,4.47,ICE)
+
+	# Optical survey head with twin tracking antennae and color-coded sample caps.
+	var c := Vector3(0,5.46,0)
+	for ring in [[1.05,1.71,2.6,DARK],[1.71,1.88,2.49,BRASS],[1.88,2.02,2.11,EDGE],[2.02,2.11,1.88,DARK],[2.11,2.16,1.45,ICE]]:
+		m.pipe(c+Vector3.RIGHT*ring[0],c+Vector3.RIGHT*ring[1],ring[2],ring[3])
+	m.oval(c+Vector3.RIGHT*2.17,Vector3(.49,1.16,1.16),"124173")
+	for s in [-1.,1.]:
+		var base := Vector3(-1.77,4.14,s*1.8)
+		m.pipe(base-Vector3.UP,base+Vector3.UP*2.05,.29,BRASS)
+		m.pipe(base+Vector3.UP*2.05,base+Vector3.UP*3.49,.13,EDGE)
+		m.oval(base+Vector3.UP*3.5,Vector3.ONE*.29,HOT)
+		for j in 3:
+			var top := Vector3(2.7*s,4.14,1.85*(j-1))
+			m.pipe(top,top+Vector3.UP*.11,1.05,DARK)
+			m.pipe(top+Vector3.UP*.11,top+Vector3.UP*.16,.65,[ICE,HOT,"5effae25"][j])
+			if j != 1:
+				m.box(Vector3(2.74*s,2.11,2.82*(j-1)),Vector3(1.28,1.14,.18),EDGE)
 
 
 func _tender(m) -> void:
@@ -314,3 +384,20 @@ func _tender(m) -> void:
 		m.box(Vector3(x,4.2,0),Vector3(.79,.2,1.22),HOT)
 	for i in 4:
 		m.box(Vector3(i*1.79-2.69,1.9,0),Vector3(1.65,1.58,2.92),"b54527")
+
+	# A suspended service sled with launch rails and illuminated latch teeth.
+	for s in [-1.,1.]:
+		for i in 6:
+			var p := Vector3(i*1.22-3,2.54,3.29*s)
+			m.box(p,Vector3(.76,1.42,.17),EDGE)
+			m.box(p,Vector3(.31,1.13,.24),DARK)
+			m.box(p+Vector3.UP*.25,Vector3(.12,.41,.27),HOT if i%3==0 else ICE)
+		m.pipe(Vector3(-3.72,4.8,2.79*s),Vector3(3.72,4.8,2.79*s),.19,EDGE)
+		m.box(Vector3(0,5.28,s*1.16),Vector3(6.69,.29,.29),DARK)
+		m.box(Vector3(0,5.46,s*1.16),Vector3(5.18,.08,.15),ICE)
+		m.box(Vector3(-.4,5.92,s*1.6),Vector3(2.9,.36,1.91),WHITE,Vector3(0,-.38*s,0))
+		m.pipe(Vector3(-2.4,5.97,s*.77),Vector3(.76,5.97,s*.77),.91,EDGE)
+		m.pipe(Vector3(-2.53,5.97,s*.77),Vector3(-2.4,5.97,s*.77),.79,ICE)
+	m.box(Vector3(0,5.93,0),Vector3(4.63,.95,1.45),BRASS)
+	m.oval(Vector3(.62,6.4,0),Vector3(2.31,.94,1.19),"15354d")
+	m.box(Vector3(2.33,5.9,0),Vector3(.19,.37,.98),ICE)
