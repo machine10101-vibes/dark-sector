@@ -9,6 +9,33 @@ static func hold_blocked(sim, def_id: String) -> bool:
 	return def_id in ["prospector","harvest_drone","salvage_tender"] and Fit.cargo_used(sim.player) >= Fit.stats(sim.defs,sim.player).cargo_cap
 
 
+## Check the actual route again at launch. A worker may have claimed it
+## between the last roster refresh and the player pressing Launch.
+static func work_order(sim, craft: Dictionary) -> Dictionary:
+	var target
+	var reach := one_way_range(craft)
+	match craft.def_id:
+		"salvage_tender":
+			target = _nearest_wreck(sim)
+			if target==null:
+				return {"block":"No wreck","hint":"No unassigned wrecks"}
+			reach *= 1.4
+		"harvest_drone":
+			target = _next_harvest_target(sim)
+			if target==null:
+				return {"block":"No seam","hint":"Survey a world with ore first"}
+		"prospector":
+			target = _nearest_meteor(sim,craft)
+			if target.is_empty():
+				return {"block":"No rock","hint":"No free meteor within %d m" % floori(reach)}
+		_:
+			return {}
+	var gap: float = sim.player.pos.distance_to(target.pos)
+	if gap>reach:
+		return {"block":"Too far","hint":"Move %d m closer to %s" % [ceili(gap-reach),target.name]}
+	return {"target":target,"hint":"%s  /  %d m" % [target.name,roundi(gap)]}
+
+
 static func launch(sim, def_id: String, uid := "") -> String:
 	var craft = _first_docked(sim, def_id, uid)
 	if craft == null and uid != "":
@@ -31,24 +58,12 @@ static func launch(sim, def_id: String, uid := "") -> String:
 			sim.say("%s away for %s." % [craft.name, planet.name])
 			sim.sfx("launch")
 			return ""
-		"harvest_drone":
-			var node = _next_harvest_target(sim)
-			if node == null:
-				return "No surveyed seam. Read a dossier before you drop the drone."
-			if sim.player.pos.distance_to(node.pos) > one_way_range(craft):
-				return "Harvester stays in the neighborhood. Bring the keel closer to %s." % node.name
-			_depart(sim, craft, str(node.id))
-			sim.say("Harvest drone dropped for %s." % node.name)
-			sim.sfx("launch")
-			return ""
-		"salvage_tender":
-			var wreck = _nearest_wreck(sim)
-			if wreck == null:
-				return "No unassigned wreck in range."
-			if sim.player.pos.distance_to(wreck.pos) > one_way_range(craft) * 1.4:
-				return "Tender wants the wreck closer. The keel has to do the crossing."
-			_depart(sim, craft, str(wreck.id))
-			sim.say("Tender out to strip %s." % wreck.name)
+		"harvest_drone", "salvage_tender", "prospector":
+			var task := work_order(sim,craft)
+			if task.has("block"):
+				return task.hint
+			_depart(sim,craft,str(task.target.id))
+			sim.say("%s away for %s." % [craft.name,task.target.name])
 			sim.sfx("launch")
 			return ""
 		"fighter":
@@ -86,14 +101,6 @@ static func launch(sim, def_id: String, uid := "") -> String:
 				return "The belts are husks. Nothing for a pathfinder to mark."
 			_depart(sim, craft, str(rich.id))
 			sim.say("Pathfinder away to mark %s." % rich.name)
-			sim.sfx("launch")
-			return ""
-		"prospector":
-			var rock := _nearest_meteor(sim, craft)
-			if rock.is_empty():
-				return "No meteor in the prospector's range."
-			_depart(sim, craft, str(rock.id))
-			sim.say("Prospector out for %s." % rock.name)
 			sim.sfx("launch")
 			return ""
 	return "That craft has no order on the board."
@@ -488,14 +495,27 @@ static func _step_prospector(sim, craft, dt: float) -> void:
 		_return_home(sim, craft, dt)
 
 
+static func _catch_speed(ship: Dictionary, craft: Dictionary) -> float:
+	var cruise: float = ship.vel.length()
+	return cruise+70. if craft.battery<=0. else maxf(craft.speed,cruise+90.)
+
+
+static func return_eta(ship: Dictionary, craft: Dictionary) -> float:
+	var gap: Vector2 = ship.pos-craft.pos
+	if Wing.is_combat(craft.def_id):
+		# Escort steering matches the keel velocity and eases into the rack.
+		var pace: float = 70. if craft.battery<=0. else craft.speed*1.1
+		var dist := maxf(48.,gap.length())
+		return maxf(0.,dist-pace)/pace+log(minf(dist,pace)/48.)
+	var closing: float = _catch_speed(ship,craft)-ship.vel.dot(gap.normalized())
+	return maxf(0.,gap.length()-46.)/maxf(1.,closing)
+
+
 static func _return_home(sim, craft, dt: float) -> void:
 	if not sim.player.alive:
 		_fly_toward(craft, sim.player.pos, dt, float(craft.speed))
 		return
-	var catch = maxf(float(craft.speed), sim.player.vel.length() + 90.0)
-	if float(craft.battery) <= 0.0:
-		# Retain closing speed even if the mothership is cruising away.
-		catch = sim.player.vel.length()+70.0
+	var catch := _catch_speed(sim.player,craft)
 	var dist = _fly_toward(craft, sim.player.pos, dt, catch)
 	if dist < 46.0:
 		var mission: Dictionary = craft.get("mission",{})
@@ -686,7 +706,7 @@ static func _nearest_meteor(sim, craft) -> Dictionary:
 		if _boat_targeted(sim, str(node.id)):
 			continue
 		var dist: float = sim.player.pos.distance_to(node.pos)
-		if dist < best_d:
+		if dist <= best_d:
 			best_d = dist
 			best = node
 	return best

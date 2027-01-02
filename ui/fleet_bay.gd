@@ -29,6 +29,14 @@ var tactics: Button
 var wing_home: Button
 var totals := [0,0,0]
 var settings: Array[Button] = []
+const TEAMS := ["strike","guard","service","low"]
+const TEAM_LABELS := ["Launch strike","Launch guard","Queue all","Recall low"]
+const ROLES := {"fighter":"STRIKE","maul":"STRIKE","picket":"GUARD","mender":"GUARD",
+	"survey_probe":"SURVEY","pathfinder":"SCOUT","harvest_drone":"HARVEST",
+	"salvage_tender":"SALVAGE","prospector":"MINING","away_shuttle":"LANDER"}
+var jobs := {}
+var dispatch: Button
+var dispatching := false
 var managing := false
 var advanced := false
 var roster := []
@@ -56,6 +64,7 @@ func _button(label: String, callback: Callable) -> Button:
 
 func _ready() -> void:
 	custom_minimum_size = Vector2(548,410)
+	dispatch = _button("Dispatch   ›",_toggle_dispatch)
 	close = _button("Close", close_requested.emit)
 	tactics = _button("Orders", _toggle_orders)
 	wing_home = _button("Recall escorts only", _recall_wing)
@@ -86,19 +95,31 @@ func _ready() -> void:
 
 func _reset_orders() -> void:
 	if not is_visible_in_tree():
+		dispatching = false
 		managing = false
 		advanced = false
 		group = -1
 
 
+func _toggle_dispatch() -> void:
+	advanced = false
+	dispatching = not dispatching
+	managing = dispatching
+	refresh()
+
+
 func _toggle_orders() -> void:
+	dispatching = false
 	advanced = false
 	managing = not managing
 	refresh()
 
 
 func _more() -> void:
-	if managing:
+	if dispatching:
+		dispatching = false
+		refresh()
+	elif managing:
 		advanced = not advanced
 		refresh()
 
@@ -141,6 +162,16 @@ func _issue(index: int) -> void:
 	var sim = Game.sim
 	if not managing or sim==null or not sim.player.alive or Game.paused or settings[index].disabled:
 		return
+	if dispatching:
+		if not is_visible_in_tree():
+			return
+		if index==4:
+			sim.wing.formation = "Diamond"
+			sim.sfx("order")
+		else:
+			Wing.dispatch(sim,TEAMS[index])
+		refresh()
+		return
 	if advanced:
 		_special(index)
 		return
@@ -180,6 +211,7 @@ func arrange(portrait: bool) -> void:
 	footer = top + slots * spacing + 4
 	custom_minimum_size.y = footer + (56 if tall else 40)
 	var key_h := 56 if tall else 40
+	dispatch.set_meta("frame",Rect2(0,0,135,key_h))
 	close.set_meta("frame", Rect2(461,0,87,key_h))
 	more.set_meta("frame",Rect2(302,0,151,key_h))
 	save.set_meta("frame",Rect2(0,footer,256,key_h))
@@ -245,6 +277,7 @@ func refresh() -> void:
 	var sim = Game.sim
 	var docked := 0
 	var flying := 0
+	jobs.clear()
 	rows.clear()
 	roster.clear()
 	for item in sim.craft:
@@ -258,14 +291,16 @@ func refresh() -> void:
 			flying += 1
 	totals = [docked,flying,rows.size()-docked-flying]
 	summary = "%d DOCKED     /     %d OUT     /     %d LOST" % [docked, flying, rows.size() - docked - flying]
+	dispatch.visible = not managing
+	_style(dispatch,ICE,true)
 	for i in 3:
 		var filter_key := filters[i]
 		filter_key.visible = not managing
-		filter_key.text = "%s%d %s" % ["• " if group==i else "",totals[i],["Docked","Out","Lost"][i]]
+		filter_key.text = "%d  %s" % [totals[i],["Docked","Out","Lost"][i]]
 		filter_key.disabled = group!=i and totals[i]==0
-		_tint(filter_key,[ICE,MINT,RED][i])
+		_style(filter_key,[ICE,MINT,RED][i],group==i)
 	more.visible = managing
-	more.text = "Orders" if advanced else "Tactics  ›"
+	more.text = "Orders" if advanced or dispatching else "Tactics  ›"
 	_tint(more,GOLD)
 	save.visible = advanced and managing
 	_tint(save,MINT)
@@ -279,7 +314,7 @@ func refresh() -> void:
 	prev.disabled = page <= 0
 	next.disabled = page >= _last()
 	var armed := Wing.boats(sim).any(func(boat): return boat.state != "lost")
-	wing_home.visible = managing and not advanced
+	wing_home.visible = managing and not advanced and not dispatching
 	wing_home.disabled = not Wing.boats(sim).any(func(boat): return boat.state == "escort" or boat.get("sortie",false))
 	_tint(wing_home,GOLD)
 	var deployed := not Wing.flying(sim).is_empty()
@@ -287,8 +322,10 @@ func refresh() -> void:
 		orders[i].visible = not managing and (armed or (i==4 and flying>0))
 		if i==0:
 			orders[i].disabled = not Wing.can_attack(sim)
+		if i==3:
+			orders[i].disabled = not sim.craft.any(func(c): return Wing.is_combat(c.def_id) and Wing.ready(c))
 		var active: bool = sim.wing.order == CommandStrip.ORDERS[i][1] and deployed
-		_tint(orders[i], MINT if active else PALE)
+		_style(orders[i], MINT if active else PALE,active)
 	has_plan = false
 	for i in actions.size():
 		var button := actions[i]
@@ -319,11 +356,26 @@ func refresh() -> void:
 		elif parked and CraftOrders.hold_blocked(sim,item.def_id):
 			button.text = "Hold full"
 			button.disabled = true
-		elif parked and item.def_id=="salvage_tender" and CraftOrders._nearest_wreck(sim)==null:
-			button.text = "No wreck"
-			button.disabled = true
+		elif parked and item.def_id in ["salvage_tender","prospector","harvest_drone"]:
+			var job := CraftOrders.work_order(sim,item)
+			jobs[item.uid] = job
+			if job.has("block"):
+				button.text = job.block
+				button.disabled = true
 		_tint(button, GOLD if lost else (ICE if parked else MINT))
-	if managing and advanced:
+	if dispatching:
+		for i in TEAMS.size():
+			var count := 0
+			for ship in sim.craft:
+				if Wing.eligible(ship,TEAMS[i]):
+					count += 1
+			settings[i].text = "%s   /   %d" % [TEAM_LABELS[i],count]
+			settings[i].disabled = count==0
+			_tint(settings[i],[GOLD,ICE,MINT,RED][i])
+		settings[4].disabled = sim.wing.formation=="Diamond"
+		settings[4].text = "In use" if settings[4].disabled else "Use diamond"
+		_tint(settings[4],ICE)
+	elif managing and advanced:
 		for i in settings.size():
 			settings[i].text = SPECIAL[i]
 			settings[i].disabled = (i==4 and sim.wing.preset.is_empty()) or (i==0 and sim.wing.formation=="Bow arc") or (i==1 and sim.wing.priority=="Intercept")
@@ -343,6 +395,28 @@ func refresh() -> void:
 				ink = RED
 			_tint(settings[i],ink)
 	queue_redraw()
+
+
+func _style(button: Button, ink: Color, selected: bool) -> void:
+	# This panel also refreshes during flight. Cache the active style.
+	var color := Color("061423") if selected else ink
+	if button.get_meta("paint",Color.TRANSPARENT)==color and button.get_meta("accent",Color.TRANSPARENT)==ink:
+		return
+	button.set_meta("paint",color)
+	button.set_meta("accent",ink)
+	for state in ["normal","hover","pressed","disabled"]:
+		var box := StyleBoxFlat.new()
+		box.corner_radius_top_left = 6
+		box.corner_radius_bottom_right = 6
+		box.set_border_width_all(1)
+		box.border_color = ink if selected else Color(ink,.36)
+		box.bg_color = ink if selected else Color("091d31").lerp(ink,.06 if state=="normal" else .14)
+		if state=="disabled":
+			box.bg_color = Color("0a1623")
+			box.border_color = Color(FAINT,.15)
+		button.add_theme_stylebox_override(state,box)
+	for key in ["font_color","font_hover_color","font_pressed_color"]:
+		button.add_theme_color_override(key,color)
 
 
 func _tint(button: Button, color: Color) -> void:
@@ -365,13 +439,14 @@ func _draw() -> void:
 		return
 	draw_rect(Rect2(-16,-14,580,size.y + 28), Color("050f1dfc"))
 	if managing:
-		_text(0,36 if tall else 28,"TACTICS" if advanced else "ORDERS",21,PALE,149,HORIZONTAL_ALIGNMENT_LEFT,true)
+		var title := "DISPATCH" if dispatching else ("TACTICS" if advanced else "ORDERS")
+		_text(0,36 if tall else 28,title,21,ICE,149,HORIZONTAL_ALIGNMENT_LEFT,true)
 		_text(150,36 if tall else 28,Game.sim.wing.order.to_upper()+"  /  %d OUT" % totals[1],15,MINT,145)
-		_draw_orders()
+		if dispatching:
+			_draw_dispatch()
+		else:
+			_draw_orders()
 		return
-	_text(0,36 if tall else 28,"HANGAR",21,PALE,140,HORIZONTAL_ALIGNMENT_LEFT,true)
-	if group>=0:
-		draw_rect(Rect2(144+104*group,58 if tall else 42,99,3),[ICE,MINT,RED][group])
 	if not orders[0].visible:
 		_text(0, 100 if tall else 74, "Build an armed ship to unlock wing commands.", 18, FAINT, 428)
 	if roster.is_empty():
@@ -387,9 +462,25 @@ func _draw() -> void:
 		_text(0, baseline, "Tap again to clear filter" if group>=0 else help, 17, FAINT, 256)
 
 
+func _draw_dispatch() -> void:
+	var titles := ["Strike flight","Guard flight","Launch after service","Battery recall","Diamond formation"]
+	var hints := ["Ready fighters and Mauls","Ready pickets and Menders","All unqueued escorts in service","Stop trips at 25% charge or less","Bow, flanks and stern"]
+	for i in settings.size():
+		var row := _row(i)
+		var y := roundi(row.get_center().y)
+		var ink: Color = [GOLD,ICE,MINT,RED,ICE][i]
+		draw_rect(row,Color("0c2134"))
+		draw_rect(Rect2(row.position,Vector2(4,row.size.y)),ink)
+		_text(16,y-2,titles[i],19,PALE,236 if i==4 else 320)
+		_text(16,y+19,hints[i],16,ink,236 if i==4 else 320)
+		if i==4:
+			_formation(Vector2(293,y),"Diamond",true)
+	_text(0,footer+(35 if tall else 27),"Counts show eligible craft",16,FAINT,255)
+
+
 func _draw_orders() -> void:
 	var wing: Dictionary = Game.sim.wing
-	var posture := {"Bow arc":"Fan across the bow.","Trail":"Follow in single file.", "Broadside":"Spread out on both flanks.", "Vee":"Flank the keel.", "Vanguard":"Cover the bow.", "Orbit":"Circle the keel."}
+	var posture := {"Diamond":"Guard bow, flanks and stern.","Bow arc":"Fan across the bow.","Trail":"Follow in single file.", "Broadside":"Spread out on both flanks.", "Vee":"Flank the keel.", "Vanguard":"Cover the bow.", "Orbit":"Circle the keel."}
 	var targets := {"Intercept":"First threat closing on the keel.","Keel guard":"First engage threats near the keel.", "Strip screens":"Highest remaining screen first.", "Nearest":"Closest enemy to each craft.", "Heavy first":"Largest enemy hull first.",
 		"Finish off":"Least hull and screen left."}
 	var retreat := "Repair, rearm and rejoin." if wing.retreat else "Stay out until low on power or ammo."
@@ -425,20 +516,31 @@ func _draw_orders() -> void:
 
 
 
-func _formation(at: Vector2, formation: String) -> void:
-	var scale := .13 if formation in ["Trail","Broadside"] else .166
+func _formation(at: Vector2, formation: String, sample := false) -> void:
+	var sim = Game.sim
+	var escorts: Array = [] if sample else sim.craft.filter(func(c): return c.state=="escort" and Wing.is_combat(c.def_id))
+	var count := 4 if escorts.is_empty() else escorts.size()
+	var points := []
+	var factor := .24
+	for i in count:
+		var support: bool = not escorts.is_empty() and escorts[i].def_id=="mender"
+		var pos := Wing.offset_for(formation,i,count,sim.defs.ships[sim.player.class_id].radius,sim.time*.48,support)
+		points.append(pos)
+		factor = minf(factor,minf(34./maxf(1.,absf(pos.x)),20./maxf(1.,absf(pos.y))))
 	draw_rect(Rect2(at-Vector2(39,25),Vector2(83,50)),Color("071424"))
 	for j in range(-1,2):
 		draw_line(at+Vector2(-39,j*16),at+Vector2(44,j*16),Color(ICE,.14))
 		draw_line(at+Vector2(j*22,-25),at+Vector2(j*22,25),Color(ICE,.14))
 	draw_arc(at,19.,0,TAU,36,Color(ICE,.31),1.,true)
 	draw_colored_polygon([at+Vector2(7,0),at+Vector2(-5,-4),at+Vector2(-5,4)],GOLD)
-	for i in 4:
-		var offset := Wing.offset_for(formation,i,4,20.,Game.sim.time*.48,false)
-		var point := at+offset*scale
+	for i in count:
+		var point: Vector2 = at+points[i]*factor
+		var ink := ICE
+		if not escorts.is_empty():
+			ink = RED if escorts[i].hp<=escorts[i].max_hp*.35 else (MINT if escorts[i].def_id=="mender" else ICE)
 		draw_line(at,point,Color(ICE,.3),1.,true)
-		draw_circle(point,5.,Color(ICE,.17),true,-1.,true)
-		draw_colored_polygon([point+Vector2(4,0),point+Vector2(-3,-3),point+Vector2(-3,3)],ICE)
+		draw_circle(point,5.,Color(ink,.28),true,-1.,true)
+		draw_colored_polygon([point+Vector2(4,0),point+Vector2(-3,-3),point+Vector2(-3,3)],ink)
 
 
 func _telemetry(item: Dictionary) -> String:
@@ -456,25 +558,20 @@ func _telemetry(item: Dictionary) -> String:
 		return "Rebuild  /  %s  /  %.1f s" % ["Stock ready" if not needed else "%d units short" % needed, bill.seconds]
 	if item.state == "docked":
 		if item.get("rearm",0.)>0.:
-			return "%.1fs  /  %s" % [item.rearm,"Auto launch" if item.get("sortie",false) else "Service"]
+			var completion := floori(100.*(1.-item.rearm/maxf(item.rearm,item.get("service_time",0.))))
+			return "%d%% serviced   /   %.1f s to %s" % [completion,item.rearm,"launch" if item.get("sortie",false) else "ready"]
 		if CraftOrders.hold_blocked(sim,item.def_id):
 			return "Make cargo space before launch"
-		if item.def_id=="salvage_tender" and CraftOrders._nearest_wreck(sim)==null:
-			return "No unassigned wrecks"
-		if item.def_id in ["prospector","harvest_drone","salvage_tender"]:
-			var reach := CraftOrders.one_way_range(item)*(1.4 if item.def_id=="salvage_tender" else 1.)
-			return "%d m/s  /  %d m reach" % [item.speed,floori(reach)]
+		if jobs.has(item.uid):
+			return jobs[item.uid].hint
 		return "%d m/s  /  %.0fs charge" % [item.speed,maxf(0.,item.max_battery-8.)/maxf(.01,item.drain)]
 	if item.state == "returning":
-		var speed := float(item.speed)
-		if Wing.is_combat(item.def_id):
-			speed *= 1.1
-		if item.battery<=0:
-			speed = 70.
-		var eta := maxf(0.,item.pos.distance_to(sim.player.pos)-46.)/maxf(1.,speed)
+		var eta := CraftOrders.return_eta(sim.player,item)
 		var mode := "Rejoin" if item.get("sortie",false) else ("Repeat" if item.has("mission") else "Dock")
-		return "%s  /  ~%.1fs" % [mode,eta]
+		return "%s  /  ETA %.1f s" % [mode,eta] if eta>=.05 else "Docking"
 	if item.hp<=item.max_hp*.35:
+		if item.battery<=item.max_battery*.25:
+			return "Hull %d%%   /   Charge %d%%" % [ceili(100.*item.hp/item.max_hp),ceili(100.*item.battery/item.max_battery)]
 		return "Hull critical  /  %d%%" % ceili(100.*item.hp/item.max_hp)
 	if item.battery<=item.max_battery*.25:
 		return "Low charge  /  %.1fs" % (maxf(0.,item.battery-8.)/maxf(.01,item.drain))
@@ -504,13 +601,25 @@ func _card(item: Dictionary, y: int) -> void:
 		draw_rect(Rect2(433,frame.end.y-9,103,4),Color("193952"))
 		draw_rect(Rect2(433,frame.end.y-9,103*clampf(1.-item.rearm/maxf(item.rearm,item.get("service_time",0.)),0.,1.),4),GOLD)
 	var art: Texture2D = portraits[item.def_id]
-	var room := Rect2(7,y+3,115,spacing-14)
+	var room := Rect2(7,y+2,115,spacing-31)
+	var role_ink := GOLD if item.def_id in ["fighter","maul"] else (ICE if Wing.is_combat(item.def_id) else MINT)
+	draw_rect(Rect2(9,frame.end.y-22,108,18),Color(role_ink,.12))
+	_text(10,roundi(frame.end.y)-8,ROLES.get(item.def_id,"CREW"),14,role_ink,106,HORIZONTAL_ALIGNMENT_CENTER)
 	y += 9 if tall else 0
 	Silhouette.light(self, room, Color(color,.17))
 	var extent := art.get_size()
 	extent *= minf(room.size.x / extent.x, room.size.y / extent.y)
 	draw_texture_rect(art, Rect2(room.get_center() - extent * .5,extent), false, Color(1,1,1,.55 if lost else 1.))
 	var state := CommandStrip.state_word(Game.sim,item)
+	if item.state=="docked":
+		if item.get("rearm",0.)>0.:
+			state = "QUEUED" if item.get("sortie",false) else "SERVICE"
+			color = MINT if item.get("sortie",false) else GOLD
+		elif jobs.get(item.uid,{}).has("block") or CraftOrders.hold_blocked(Game.sim,item.def_id):
+			state = "WAITING"
+			color = GOLD
+	elif alert and item.state!="returning":
+		state = "CRITICAL" if item.hp<=item.max_hp*.35 else "LOW POWER"
 	_text(127,y+22,item.name,20,PALE,174)
 	draw_rect(Rect2(304,y+5,116,22),Color(color,.13))
 	_text(306,y+21,state,15,color,112,HORIZONTAL_ALIGNMENT_CENTER)
@@ -528,7 +637,7 @@ func _card(item: Dictionary, y: int) -> void:
 		return
 	if item.state!="docked":
 		_text(329,y+44,"%d m" % roundi(item.pos.distance_to(Game.sim.player.pos)),16,ICE,90,HORIZONTAL_ALIGNMENT_RIGHT)
-	_meter(127,y+64,"Hull",item.hp,item.max_hp,ICE)
+	_meter(127,y+64,"Hull",item.hp,item.max_hp,RED if item.hp<=item.max_hp*.35 else ICE)
 	_meter(278,y+64,"Charge",item.battery,item.max_battery,GOLD)
 
 

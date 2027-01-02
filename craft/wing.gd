@@ -7,7 +7,7 @@ const ROLES := ["fighter", "picket", "maul", "mender"]
 const REARM := 5.0
 const LEASH := 950.0
 const POST := 620.0
-const FORMATIONS := ["Vee", "Vanguard", "Orbit", "Trail", "Broadside", "Bow arc"]
+const FORMATIONS := ["Vee", "Vanguard", "Orbit", "Trail", "Broadside", "Bow arc", "Diamond"]
 const PRIORITIES := ["Nearest", "Heavy first", "Finish off", "Keel guard", "Strip screens", "Intercept"]
 const RETREATS := [25, 50, 0]
 const HEAL_RATE := .09
@@ -38,7 +38,47 @@ static func can_attack(sim) -> bool:
 	return false
 
 
-static func queue_launch(sim, item: Dictionary) -> bool:
+# Keep eligibility identical for the live counts and execution. No retained
+# roster indices, so a craft arriving mid-command cannot be ordered twice.
+static func eligible(item: Dictionary, group: String) -> bool:
+	if item.state=="lost" or item.hp<=0:
+		return false
+	match group:
+		"strike": return item.def_id in ["fighter","maul"] and ready(item)
+		"guard": return item.def_id in ["picket","mender"] and ready(item)
+		"service": return is_combat(item.def_id) and item.state=="docked" and item.get("rearm",0.)>0. and not item.get("sortie",false)
+		"low": return item.state not in ["docked","returning"] and item.battery<=item.max_battery*.25
+	return false
+
+
+static func dispatch(sim, group: String) -> int:
+	if not sim.player.alive:
+		return 0
+	var count := 0
+	for item in sim.craft:
+		if not eligible(item,group):
+			continue
+		match group:
+			"strike","guard":
+				if sim.wing.order=="recall":
+					sim.wing.order = "escort"
+				launch(sim,item)
+			"service":
+				if not queue_launch(sim,item,false):
+					continue
+			"low":
+				item.erase("mission")
+				item.sortie = false
+				item.state = "returning"
+		count += 1
+	if count:
+		var action: String = {"strike":"Strike craft launched","guard":"Guard craft launched","service":"Launches queued","low":"Low-charge craft recalled"}[group]
+		sim.say("%s  /  %d" % [action,count])
+		sim.sfx("launch" if group in ["strike","guard"] else "order")
+	return count
+
+
+static func queue_launch(sim, item: Dictionary, sound := true) -> bool:
 	if not sim.player.alive or not is_combat(item.def_id) or item.state!="docked" or item.get("rearm",0.)<=0. or item.hp<=0.:
 		return false
 	if sim.wing.order=="recall":
@@ -47,7 +87,8 @@ static func queue_launch(sim, item: Dictionary) -> bool:
 	if sim.wing.retreat>0:
 		item.rearm = maxf(item.rearm,_repair_delay(sim,item))
 	item.service_time = maxf(item.rearm,item.get("service_time",0.))
-	sim.sfx("order")
+	if sound:
+		sim.sfx("order")
 	return true
 
 
@@ -101,11 +142,9 @@ static func command(sim, order: String, target_id := "") -> String:
 		"scramble":
 			if boats(sim).is_empty():
 				return _say(sim, "No armed boats aboard. The yard under the keel can lay one.", "none")
-			if str(sim.wing.order) == "recall":
-				sim.wing.order = "escort"
 			var sent := scramble(sim)
 			if sent == 0:
-				return _say(sim, "Every boat that can fly is already out.", "out")
+				return _say(sim, "No escorts ready. Check the hangar for service times.", "out")
 			_say(sim, "Wing away. %d %s off the rack." % [sent, "boat" if sent == 1 else "boats"])
 		"attack":
 			var foe = _foe_by_id(sim, target_id)
@@ -154,6 +193,8 @@ static func scramble(sim) -> int:
 	var sent := 0
 	for item in boats(sim):
 		if ready(item):
+			if sim.wing.order == "recall":
+				sim.wing.order = "escort"
 			launch(sim, item)
 			sent += 1
 	if sent > 0:
@@ -162,7 +203,7 @@ static func scramble(sim) -> int:
 
 
 static func ready(item: Dictionary) -> bool:
-	return str(item.state) == "docked" and float(item.get("rearm", 0.0)) <= 0.0
+	return str(item.state) == "docked" and item.hp > 0 and float(item.get("rearm", 0.0)) <= 0.0
 
 
 static func launch(sim, item: Dictionary) -> void:
@@ -415,6 +456,10 @@ static func _index(sim, item: Dictionary) -> int:
 static func offset_for(formation: String, index: int, count: int, keel: float, angle: float, support: bool) -> Vector2:
 	var side := -1. if index%2==0 else 1.
 	var row := floorf(index*.5)
+	if formation=="Diamond":
+		# Nose, flanks, then stern. Extra craft form a second perimeter.
+		var bearing: float = [0.,-PI*.5,PI*.5,PI][index%4]
+		return Vector2.from_angle(bearing)*(keel+90.+floorf(index/4.)*58.-(16. if support else 0.))
 	if formation=="Bow arc":
 		var theta := 0. if count<=1 else lerpf(-1.18,1.18,float(index)/(count-1))
 		return Vector2.from_angle(theta)*(keel+(60. if support else 124.))

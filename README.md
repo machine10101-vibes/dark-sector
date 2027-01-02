@@ -218,11 +218,15 @@ A boat that runs short of hull, battery or torpedoes comes home, rearms, and goe
 ### Fleet orders
 
 Open **Hangar → Orders** at the helm. Press **H** to reach the hangar on desktop.
+Use **Hangar → Dispatch** to send ready Fighters and Mauls with **Launch strike**, or Pickets and Menders with **Launch guard**. **Queue all** schedules unqueued escorts that are still being serviced. **Stay in** cancels one launch. **Recall low** ends active trips and brings home craft at or below 25% charge, including civilian workers. **Use diamond** places escorts at the bow, flanks and stern when they form up.
+
+The hangar checks the nearest available wreck, surveyed seam or unclaimed meteor before offering a worker launch. Return times are estimates based on current motion.
+
 Choose **Roster** to return to individual craft. Your campaign saves the settings and ongoing assignments.
 
 | Control | Effect |
 | --- | --- |
-| Escort formation | Cycle between Vee on the flanks, Vanguard ahead of the bow and Orbit around the mothership. Menders stay close. |
+| Escort formation | Cycle through Vee, Vanguard, Orbit, Trail, Broadside, Bow arc and Diamond. |
 | Target priority | Pick the nearest enemy, the heaviest hull or the enemy with the least combined hull and screen. A direct Attack order takes priority. |
 | Automatic retreat | Armed ships return at 25% hull by default. Choose 50% for an earlier retreat or Off to keep them fighting. They repair and rejoin unless recalled. |
 | Survey sweep | Send available probes and Pathfinders to different unfinished worlds in range. Each checks for another assignment when it docks. |
