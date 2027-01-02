@@ -12,6 +12,7 @@ var ramp: MeshInstance3D
 var doors := []
 var pods := []
 var flames := []
+var workshop := preload("res://surface/workshop.gd").new()
 var lamp := OmniLight3D.new()
 
 
@@ -101,7 +102,19 @@ func _init() -> void:
 		door.box(Vector3(s*1.069,.088,-1.24),Vector3(.088,.047,2.48),TRIM)
 		for j in 5:
 			door.box(Vector3(s*.947,.102,-.247-j*.49),Vector3(.066,.022,.204),ICE)
+	# The guide strips and folding edge guards travel with the ramp.
+	for s in [-1.,1.]:
+		for j in 8:
+			var z := -.17-.306*j
+			door.box(Vector3(s*.71,.107,z),Vector3(.16,.027,.244),BLACK)
+			door.box(Vector3(s*.71,.126,z),Vector3(.096,.014,.163),ICE if j%2==0 else TRIM)
+			door.box(Vector3(s*.22,.108,z),Vector3(.446,.025,.068),TRIM if j%3==0 else PLATE,Vector3(0,-s*.47,0))
+		for z in [-.21,-1.26,-2.35]:
+			door.pipe(Vector3(s*1.04,.11,z),Vector3(s*1.04,.242,z),.084,BLACK)
+		door.pipe(Vector3(s*1.04,.242,-.21),Vector3(s*1.04,.242,-2.35),.069,PLATE)
+		door.box(Vector3(s*1.04,.24,-1.28),Vector3(.075,.075,.45),TRIM)
 	ramp = door.build(self,Vector3(0,.65,-2.36))
+	add_child(workshop)
 	add_child(lamp)
 	lamp.light_color = Color("83ddff")
 	lamp.omni_range = 5.
@@ -110,12 +123,13 @@ func _init() -> void:
 
 
 func deploy(t: float) -> void:
-	var open := smoothstep(.52,.97,t)
+	workshop.deploy(t)
+	var open := smoothstep(.52,.86,t)
 	ramp.rotation.x = lerpf(PI*.5,-.238,open)
 	lamp.light_energy = open*2.8
 	for i in 2:
 		var s := -1. if i==0 else 1.
-		doors[i].position = Vector3(s*(.599+1.24*smoothstep(.59,.92,t)),1.65,-2.185)
-		pods[i].position.x = s*(2.44+.78*open)
+		doors[i].position = Vector3(s*(.599+1.24*smoothstep(.54,.81,t)),1.65,-2.185)
+		pods[i].position.x = s*(2.44+1.29*open)
 		flames[i].visible = t<.525
 		flames[i].scale.y = maxf(.02,1.-smoothstep(.35,.53,t))

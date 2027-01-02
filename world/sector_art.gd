@@ -7,8 +7,6 @@ const Atlas := preload("res://surface/atlas.gd")
 
 
 static func texture(id: String) -> Texture2D:
-	var item := Atlas.find_resource(id)
-	id = item.get("art",id)
 	if not _textures.has(id):
 		_textures[id] = load("res://world/renders/" + id + ".webp")
 	return _textures[id]

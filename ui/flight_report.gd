@@ -13,6 +13,8 @@ var leave := ThemeKit.button("Return to title")
 var unit := 1.0
 var won := false
 var mode := ""
+var times := []
+var awards := []
 var marks := []
 var goal := ""
 var accent := ICE
@@ -52,6 +54,8 @@ func fit(screen: Vector2, preferred: float) -> void:
 
 func present(sim, elapsed: float) -> void:
 	var run: Dictionary = sim.gauntlet
+	times = run.get("times",[]).duplicate()
+	awards = run.get("marks",[]).duplicate()
 	marks = sim.trial_marks()
 	goal = str(sim.trial.get("aim","")).to_upper()
 	var duel := run.is_empty()
@@ -71,7 +75,9 @@ func present(sim, elapsed: float) -> void:
 		for item in sim.craft:
 			if item.state != "lost":
 				home += 1
-		note.text = "%d kills     /     %d of %d wing craft survived" % [run.kills, home, sim.craft.size()]
+		note.text = "%d kills    /    %d of %d craft    /    Best chain ×%d" % [run.kills,home,sim.craft.size(),run.best]
+		var earned := awards.count(true)
+		mode += "    /    1 BONUS" if earned == 1 else "    /    %d BONUSES" % earned
 	var clock := int(elapsed if duel else run.time)
 	var hull := ceilf(100. * sim.player.hp / sim.player.max_hp)
 	values = ["%d:%02d" % [clock / 60, clock % 60], "%d%%" % hull, str(sim.salvo.flak_kills + sim.salvo.arc_kills)]
@@ -98,7 +104,17 @@ func _draw() -> void:
 	draw_line(plate[5], plate[0], accent, 3., true)
 	draw_line(plate[2], plate[3], accent, 3., true)
 	_line(mode, Vector2(0, 28), FRAME.x, 16, ICE)
-	if not marks.is_empty():
+	if not times.is_empty():
+		for i in Gauntlet.WAVES.size():
+			var x := 26.+89.*i
+			var done := i<times.size()
+			var ink := (Color("7ef1c7") if awards[i] else Color("ffbd77")) if done else QUIET
+			draw_rect(Rect2(x,42,86,51),Color(ink,.1))
+			_line("WAVE %d" % (i+1),Vector2(x,61),86,13,ink)
+			_line("%.1f s" % times[i] if done else "—",Vector2(x,82),86,16,PALE if done else QUIET)
+			if done:
+				draw_rect(Rect2(x,90,86,3),ink)
+	elif not marks.is_empty():
 		var labels := ["PIERCE",goal,"DEFENSE","WIN","50% HULL"]
 		for i in 5:
 			var x := 26. + i*89.

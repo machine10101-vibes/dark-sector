@@ -14,6 +14,8 @@ const SHORTCUTS := ["TAB", "F", "SHIFT"]
 var director
 var slots := {}
 var pins := {}
+var commands := {}
+const HOTKEYS := {KEY_B:"pulse",KEY_N:"next",KEY_J:"patch",KEY_K:"reserve"}
 var radar := Vector2.ZERO
 var unit := 1.0
 var touch := false
@@ -42,6 +44,7 @@ func fit(screen: Vector2) -> void:
 	unit = minf(unit, screen.x / (490.0 if tall else 950.0))
 	slots.clear()
 	pins.clear()
+	commands.clear()
 	if Game.sim != null and not Game.sim.trial.is_empty():
 		var span := 154. if tall else 96.
 		for i in 3:
@@ -71,7 +74,25 @@ func fit(screen: Vector2) -> void:
 	queue_redraw()
 
 
+func order(action: String) -> void:
+	if director.blocked or Game.paused or not Game.combat or Game.sim==null:
+		return
+	if Gauntlet.order(Game.sim,action):
+		queue_redraw()
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if not is_visible_in_tree() or Game.sim==null or Game.sim.gauntlet.is_empty():
+		return
+	if event is InputEventKey and event.pressed and not event.echo and HOTKEYS.has(event.keycode):
+		order(HOTKEYS[event.keycode])
+		get_viewport().set_input_as_handled()
+
+
 func _has_point(point: Vector2) -> bool:
+	for rect in commands.values():
+		if rect.has_point(point / unit):
+			return true
 	for rect in pins.values():
 		if rect.has_point(point / unit):
 			return true
@@ -88,6 +109,11 @@ func _gui_input(event: InputEvent) -> void:
 	elif not (event is InputEventScreenTouch):
 		return
 	if event.pressed:
+		for key in commands:
+			if commands[key].has_point(event.position/unit):
+				order(key)
+				accept_event()
+				return
 		for key in pins:
 			if pins[key].has_point(event.position / unit):
 				if not director.blocked and not Game.paused:
@@ -120,6 +146,7 @@ func _text(at: Vector2, text: String, ink: Color, pixels := 13, centered := fals
 
 
 func _draw() -> void:
+	commands.clear()
 	if Game.sim == null or director == null or slots.is_empty():
 		return
 	draw_set_transform(Vector2.ZERO, 0, Vector2.ONE * unit)
@@ -127,11 +154,13 @@ func _draw() -> void:
 	var sim = Game.sim
 	var hull: float = float(sim.player.hp) / sim.player.max_hp
 	var mark: Dictionary = sim.focus
+	var waves: bool = not sim.gauntlet.is_empty()
+	var rest: bool = waves and sim.gauntlet.state=="lull"
 	if mark.get("kind") == "actor":
 		var veil := float(mark.get("max_screen", 0.0))
 		var breach := str(mark.get("breach", ""))
 		var extra := 22 if breach != "" else 0
-		var target_box := Rect2(14, 12, 234, (92 if veil > 0.0 else 78) + extra)
+		var target_box := Rect2(14, 12, 234, 96 if waves else (92 if veil > 0.0 else 78) + extra)
 		var ion := float(mark.get("ion", 0.0))
 		_glass(target_box, CYAN if ion > 0 else WARN)
 		var center := Vector2(43, 49)
@@ -140,6 +169,13 @@ func _draw() -> void:
 			draw_arc(center, 23., -PI/2, TAU * ion / Salvo.ION_TIME - PI/2, 38, CYAN, 2., true)
 			_text(center + Vector2(0, -1), "ION", CYAN, 11, true)
 			_text(center + Vector2(0, 13), "%.1f" % ion, PALE, 12, true)
+		elif waves:
+			var rect := Rect2(center-Vector2(26,24),Vector2(54,48))
+			Silhouette.corners(self,rect,WARN,6.)
+			for actor in sim.actors:
+				if actor.id==mark.id:
+					Art.hull(self,Silhouette.hull_of(actor),rect.grow(-2))
+					break
 		elif not sim.trial.is_empty():
 			var frame := Rect2(center-Vector2(24,19),Vector2(48,38))
 			draw_rect(frame,Color("041120"))
@@ -158,13 +194,25 @@ func _draw() -> void:
 		_text(Vector2(75, 58), "%d m" % dist, MUTED, 14)
 		_text(Vector2(151, 58), "HULL  %d%%" % ceil(100 * armor), WARN, 13)
 		_gauge(Vector2(74, 66), 157, armor, WARN)
-		if veil > 0.0:
+		if waves:
+			var solution: Dictionary = sim.solution()
+			var state := "IN RANGE" if solution.in_range else "OUT OF RANGE"
+			var moving := "%+d m/s" % roundi(solution.closing)
+			if veil>0.:
+				_gauge(Vector2(75,76),157,float(mark.screen)/veil,SCREEN)
+			_text(Vector2(25,99),"GUN  "+state,CYAN if solution.in_range else WARN,11)
+			if breach != "":
+				moving = breach + (" +20%" if mark.get("exposed", false) else " HIT")
+			_text(Vector2(196,99),moving,MUTED if breach=="" else WARN,11,true)
+		elif veil > 0.0:
 			_text(Vector2(26, 94), "SCREEN", SCREEN, 11)
 			_gauge(Vector2(74, 85), 157, float(mark.get("screen", 0.0)) / veil, SCREEN)
-		if breach != "":
+		if breach != "" and not waves:
 			var exposed := bool(mark.get("exposed", false))
 			var note := breach + ("   /   +20% HULL" if exposed else "   /   BREACH")
 			_text(Vector2(28, target_box.end.y - 10), note, WARN if exposed else MUTED, 13)
+	elif rest:
+		_service(sim)
 	else:
 		_text(Vector2(24, 32), "NO LOCK", MUTED)
 	if not sim.trial.is_empty():
@@ -192,7 +240,9 @@ func _draw() -> void:
 			y += 30
 	var warning: Dictionary = sim.salvo.next_volley()
 	var message := ""
-	if not sim.trial.is_empty() and _torpedo_alert(sim,viewport):
+	if rest:
+		pass
+	elif (waves or not sim.trial.is_empty()) and warning.is_empty() and _torpedo_alert(sim,viewport):
 		pass
 	elif not warning.is_empty():
 		_warning(warning, viewport, sim.gauntlet.is_empty())
@@ -225,14 +275,20 @@ func _draw() -> void:
 			notice.y = 250.
 		if tall and not sim.gauntlet.is_empty():
 			notice.y = 280 if touch else 176
+		if waves and not tall:
+			notice.y = 94.
+			if touch:
+				notice.x = minf(notice.x,(viewport.x-184.)*.5)
 		var alert: bool = sim.salvo.notice_time > 0 or hull < 0.25
 		var ink := WARN if alert and not message.begins_with("IONISED") else CYAN
 		var span := font.get_string_size(message.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x * 0.5 + 18
+		if waves and touch and not tall:
+			span = minf(span, notice.x-252.)
 		_glass(Rect2(notice - Vector2(span, 16), Vector2(span * 2, 32)), ink)
 		for side in [-1, 1]:
 			draw_rect(Rect2(notice + Vector2(side * span, -7), Vector2(2, 14)), ink)
 		_text(notice + Vector2(0, 5), message.to_upper(), ink if alert else PALE, 14, true)
-	if not sim.gauntlet.is_empty() and (warning.is_empty() or tall or not touch):
+	if waves:
 		_waves(sim, viewport)
 	_glass(Rect2(radar - Vector2(58, 57), Vector2(230, 114)), CYAN)
 	_radar(sim)
@@ -248,7 +304,7 @@ func _draw() -> void:
 	_gauge(readout + Vector2(0, 27), 94, hull, CYAN if hull >= 0.5 else Instruments.WARN)
 	if float(sim.player.get("max_screen", 0.0)) > 0.0:
 		Instruments.meter(self, Rect2(readout + Vector2(0, 35), Vector2(96, 3)), float(sim.player.screen) / float(sim.player.max_screen), SCREEN)
-	var status := "AEGIS  %.1f s" % sim.salvo.shield if sim.salvo.shield > 0 else ("%s BREACH" % sim.player.get("breach", "HULL") if hull <= 0.70 else "")
+	var status := "AEGIS  %.1f s" % sim.salvo.shield if sim.salvo.shield > 0 else ("%s BREACH" % sim.player.breach if sim.player.has("breach") else "")
 	_text(readout + Vector2(0, 50), status, CYAN if sim.salvo.shield > 0 else WARN, 11)
 	for i in ACTIONS.size():
 		_key(ACTIONS[i], SHORTCUTS[i], false)
@@ -274,7 +330,15 @@ func _draw() -> void:
 	var mid: float = (slots.pivot.position.x + slots.flak.end.x) * .5
 	if not touch and not tall:
 		mid = (slots.lock.position.x + 472. + slots.flak.end.x) * .5
-	_text(Vector2(mid, slots.pivot.position.y - 11), info, ink, 13, true)
+	if director.weapon=="arc" and director.charge>0. and sim.salvo.remaining.arc<=0.:
+		var bar := Rect2(mid-85,slots.pivot.position.y-10,170,5)
+		draw_rect(bar,Color("172638"))
+		draw_rect(Rect2(bar.position,Vector2(bar.size.x*director.charge,5)),CYAN if director.charge>=Salvo.ION_CHARGE else WARN)
+		var start := bar.position+Vector2(bar.size.x*Salvo.ION_CHARGE,-3)
+		draw_line(start,start+Vector2(0,12),PALE,2.)
+		_text(Vector2(mid,bar.position.y-4),"ION READY   /   RELEASE" if director.charge>=Salvo.ION_CHARGE else "ARC    %d%%    /    ION 95%%" % roundi(director.charge*100.),ink,12,true)
+	else:
+		_text(Vector2(mid, slots.pivot.position.y - 11), info, ink, 13, true)
 
 
 func _trial_panel(sim) -> void:
@@ -343,7 +407,12 @@ func _torpedo_alert(sim, viewport: Vector2) -> bool:
 	var c := Vector2(viewport.x*.5,255. if tall else (74. if touch else 81.))
 	if touch and not tall:
 		c.x = minf(c.x, maxf(390.,viewport.x - 580.))
-	var box := Rect2(Vector2.ZERO,Vector2(280 if touch and not tall else 332,54))
+	if not sim.gauntlet.is_empty():
+		c.y = 286. if tall else 97.
+		if touch and not tall:
+			c.x = (viewport.x-184.)*.5
+	var width := minf(280.,2.*(c.x-252.)) if touch and not tall else 332.
+	var box := Rect2(Vector2.ZERO,Vector2(width,54))
 	box.position = c-box.size*.5
 	_glass(box,color)
 	var hint := "OUTSIDE FLAK RANGE" if cd <= 0. else "FLAK   %.1f s" % cd
@@ -351,7 +420,7 @@ func _torpedo_alert(sim, viewport: Vector2) -> bool:
 		var key := "TAP FLAK" if touch else "PRESS 6"
 		hint = key + (" AGAIN" if director.weapon == "flak" else " TWICE") + "  /  %d IN CONE" % caught
 	var x := box.position.x+12
-	var edge := box.end.x-79
+	var edge := box.end.x-70
 	var name := "TORPEDO" if track.kind == "torpedo" else "SEEKER"
 	if track.count > 1:
 		name = "TORPEDOES" if track.kind == "torpedo" else "SEEKERS"
@@ -359,24 +428,28 @@ func _torpedo_alert(sim, viewport: Vector2) -> bool:
 	_text(Vector2(x,c.y+15),hint,PALE,12)
 	draw_line(Vector2(edge,c.y-18),Vector2(edge,c.y+18),Color(color,.5))
 	var speed: float = track.closing
-	_text(Vector2(edge+39,c.y-4),"%d m/s" % roundi(absf(speed)),PALE,13,true)
+	_text(Vector2(edge+35,c.y-4),"%d m/s" % roundi(absf(speed)),PALE,13,true)
 	var trend := "STEADY" if absf(speed)<.5 else ("CLOSING" if speed > 0. else "OPENING")
-	_text(Vector2(edge+39,c.y+14),trend,color if speed > 0 else CYAN,11,true)
+	_text(Vector2(edge+35,c.y+14),trend,color if speed > 0 else CYAN,11,true)
 	return true
 
 
 func _warning(warning: Dictionary, viewport: Vector2, solo: bool) -> void:
-	# Use the wave banner slot above the orders on a landscape phone.
-	var y := 139. if tall else (39. if touch else 83.)
+	# Keep the EMP button available during a volley.
+	var y := 139. if tall else (39. if touch else 94.)
 	if tall and not solo:
-		y = 280. if touch else 182.
+		y = 282.
 	var p := Vector2(viewport.x * .5, y)
+	var half := 143.
+	if not solo and touch and not tall:
+		p = Vector2((viewport.x-184.)*.5,97.)
+		half = minf(half,p.x-252.)
 	var count := int(warning.count)
 	var eta := float(warning.eta)
 	var hot := Color("ff734f") if eta > .25 else Color("ffc061")
-	var box := Rect2(p - Vector2(143, 25), Vector2(286, 50))
+	var box := Rect2(p - Vector2(half, 25), Vector2(half*2., 50))
 	_glass(box, hot)
-	var left := box.position + Vector2(23, 23)
+	var left := p + Vector2(-116,-2)
 	draw_colored_polygon(PackedVector2Array([left + Vector2(0,-14),left + Vector2(14,11),left + Vector2(-14,11)]),hot)
 	draw_line(left + Vector2(0,-6),left + Vector2(0,2),Color("051121"),3.)
 	draw_circle(left + Vector2(0,6),1.6,Color("051121"))
@@ -388,26 +461,91 @@ func _warning(warning: Dictionary, viewport: Vector2, solo: bool) -> void:
 	draw_line(a, a + Vector2(136 * clampf(eta / warning.duration, 0., 1.),0), hot,5.)
 
 
+func _service(sim) -> void:
+	var run: Dictionary = sim.gauntlet
+	var ready := 0
+	for item in sim.craft:
+		if item.state!="lost":
+			ready += 1
+	_glass(Rect2(14,12,234,96),CYAN)
+	_text(Vector2(27,35),"DECK SERVICE" if run.wave>0 else "LAUNCH CHECK",CYAN,14)
+	_text(Vector2(27,58),"WING   %d / %d" % [ready,sim.craft.size()],PALE,13)
+	_text(Vector2(154,58),"EMP   ×%d" % run.pulse,PALE,13)
+	_text(Vector2(27,81),"HULL  %d%%" % ceilf(sim.player.hp*100./sim.player.max_hp),PALE,13)
+	_text(Vector2(150,81),"GUN READY" if sim.player.fire_cd<=0. else "LOADING",CYAN,11)
+	_gauge(Vector2(27,94),207,sim.player.hp/sim.player.max_hp,CYAN)
+
+
+func _chip(action: String, rect: Rect2, caption: String, key: String, ink: Color) -> void:
+	commands[action] = rect
+	_glass(rect,ink,true)
+	_text(rect.get_center()+Vector2(0,5),caption if touch else key+"   "+caption,ink,13,true)
+
+
 func _waves(sim, viewport: Vector2) -> void:
 	var run: Dictionary = sim.gauntlet
-	var total: int = Gauntlet.WAVES.size()
-	var width := 292.0
-	var at := Vector2(viewport.x * 0.5 - width * 0.5, 110 if tall else 13)
-	_glass(Rect2(at, Vector2(width, 42)), CYAN)
-	var lull := str(run.state) == "lull"
-	var line := "NEXT WAVE  %d" % int(ceil(float(run.clock))) if lull else str(Gauntlet.WAVES[maxi(0, int(run.wave) - 1)].name).to_upper()
-	_text(at + Vector2(12, 18), line, CYAN if lull else PALE, 13)
-	var tail := "KILLS %d" % int(run.kills) if lull else "%d LEFT" % Gauntlet.left(sim)
-	var span := font.get_string_size(tail, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
-	_text(at + Vector2(width - 12 - span, 18), tail, MUTED if lull else WARN, 12)
-	var step := (width - 20) / total
-	for i in total:
-		var box := Rect2(at + Vector2(12 + i * step, 28), Vector2(step - 4, 5))
-		draw_rect(box, Color("183447"))
-		if i < int(run.wave) - (0 if lull else 1):
-			draw_rect(box, CYAN)
-		elif i == int(run.wave) - 1:
-			draw_rect(box, Color(WARN, 0.6 + 0.4 * sin(sim.time * 5.0)))
+	var rest: bool = run.state=="lull"
+	var index := clampi(run.wave-(0 if rest else 1),0,Gauntlet.WAVES.size()-1)
+	var small := touch and not tall
+	var width := 376. if small else 418.
+	var start := (viewport.x-width)*.5
+	if small:
+		start = minf(start,viewport.x-width-289.)
+	var at := Vector2(start,113. if tall else 9.)
+	var panel := width-106.
+	_glass(Rect2(at,Vector2(panel,55)),CYAN)
+	var time: float = run.time-run.started
+	var line := "%02d   %s" % [index+1,str(Gauntlet.WAVES[index].name).to_upper()]
+	_text(at+Vector2(11,21),line,PALE,14)
+	var right := "%.1f s" % maxf(0.,run.clock) if rest else "%d LEFT" % Gauntlet.left(sim)
+	_text(at+Vector2(panel-39,21),right,WARN,13,true)
+	var task: String = Gauntlet.TASKS[index]
+	if not rest:
+		if index in [0,4]:
+			task = "CLEAR   %.1f s" % maxf(0.,(30. if index==0 else 75.)-time)
+		elif index==1:
+			task = "CHAIN   %d / 3" % mini(3,run.wave_best)
+		elif (index==2 and run.damaged) or (index==3 and run.loss):
+			task = "BONUS MISSED"
+	_text(at+Vector2(11,43),task.to_upper(),MUTED,11)
+	var x := panel-112.
+	if not rest and run.chain>1:
+		_text(at+Vector2(x+47,43),"×%d   %.1f s" % [run.chain,run.chain_left],WARN,12,true)
+	else:
+		for i in Gauntlet.WAVES.size():
+			var tint := CYAN if i<index else (WARN if i==index else Color("31495e"))
+			draw_rect(Rect2(at+Vector2(x+i*20,35),Vector2(16,5)),tint)
+	var action := Rect2(at+Vector2(panel+4,0),Vector2(102,55))
+	if rest:
+		_chip("next",action,"START","N",CYAN)
+		var slot := Vector2(at.x,at.y+61)
+		if tall:
+			slot.y = 265.
+		if small:
+			slot.x = maxf(252.,minf(slot.x,viewport.x-711.))
+		var span := minf(277.,viewport.x-slot.x-435.) if small else 277.
+		if run.wave==0:
+			_glass(Rect2(slot,Vector2(span,46)),MUTED)
+			_text(slot+Vector2(span*.5,28),"BONUS OBJECTIVE    /    +1 EMP",CYAN,13,true)
+		elif run.choice=="":
+			if sim.player.hp<sim.player.max_hp:
+				_chip("patch",Rect2(slot,Vector2(141,46)),"+20% HULL","J",Color("83ffcc"))
+			else:
+				_glass(Rect2(slot,Vector2(141,46)),MUTED)
+				_text(slot+Vector2(70,28),"FULL HULL",MUTED,13,true)
+			_chip("reserve",Rect2(slot+Vector2(145,0),Vector2(span-145.,46)),"+1 EMP","K",CYAN)
+		else:
+			_glass(Rect2(slot,Vector2(span,46)),CYAN)
+			_text(slot+Vector2(span*.5,28),"HULL PATCHED" if run.choice=="patch" else "EMP LOADED",CYAN,14,true)
+		if not run.marks.is_empty():
+			var bonus: bool = run.marks.back()
+			var text := "BONUS   +1 EMP" if bonus else "BONUS MISSED"
+			_text(slot+Vector2(span*.5,66),"WAVE %d    /    %s" % [run.wave,text],CYAN if bonus else WARN,13,true)
+	elif run.pulse>0:
+		_chip("pulse",action,"EMP ×%d" % run.pulse,"B",CYAN)
+	else:
+		_glass(action,MUTED)
+		_text(action.get_center()+Vector2(0,5),"EMP   0",MUTED,13,true)
 
 
 func _gauge(at: Vector2, width: float, level: float, ink: Color) -> void:

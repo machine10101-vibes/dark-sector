@@ -41,6 +41,9 @@ void fragment() {
 		ALBEDO = steel*(.48+.22*base+.3*cap+visibility*(.21*rib-.32*window));
 		EMISSION = light * (mix(window*(.54+.68*n), .19, blend) * 1.19 + .24 * cap);
 	}
+	float ledge = (1.-smoothstep(.009,.042,abs(cell.y-.29)))*visibility*(1.-face.y);
+	ALBEDO *= 1.-.66*ledge;
+	EMISSION += light*visibility*cap*step(.83,n)*rib*1.38;
 	METALLIC = .43;
 	ROUGHNESS = .36;
 }

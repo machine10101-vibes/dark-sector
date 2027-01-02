@@ -187,6 +187,23 @@ test("accounts, motherships, and World 1", async (t) => {
   assert.deepEqual(kinds, ["salvo", "shot"]);
   assert.equal(watch.data.events.find((row) => row.kind === "salvo").payload.weapon, "starfall");
 
+  // Three volleys fill one page and spill eight effects onto the next.
+  const sync = (pilot, since, events = []) =>
+    call("/api/worlds/world-1/sync", { method: "POST", token: pilot, body: { since, events } });
+  const volley = Array.from({ length: 16 }, () => ({ kind: "aegis", origin: [12, -4] }));
+  for (let i = 0; i < 3; i++) assert.equal((await sync(token, 0, volley)).status, 200);
+  const first = (await sync(other.data.token, watch.data.seq)).data;
+  const next = (await sync(other.data.token, first.seq)).data;
+  assert.equal(first.events.length, 40);
+  assert.equal(next.events.length, 8);
+  assert.equal(new Set([...first.events, ...next.events].map((row) => row.id)).size, 48);
+  assert.deepEqual((await sync(other.data.token, next.seq)).data.events, []);
+
+  const left = await call("/api/worlds/world-1/leave", { method: "POST", token, body: {} });
+  assert.equal(left.status, 200);
+  assert.equal((await sync(token, next.seq)).status, 404);
+  assert.equal((await sync(other.data.token, next.seq)).data.pilots.length, 0);
+
   const closed = await call("/api/worlds/world-2/enter", {
     method: "POST",
     token,

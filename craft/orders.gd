@@ -1,7 +1,12 @@
 class_name CraftOrders
 extends RefCounted
 
+const MINING_TRIPS := 3
 const LAYERS = ["orbit", "atmosphere", "surface", "crust", "biosign", "ruins", "legal"]
+
+
+static func hold_blocked(sim, def_id: String) -> bool:
+	return def_id in ["prospector","harvest_drone","salvage_tender"] and Fit.cargo_used(sim.player) >= Fit.stats(sim.defs,sim.player).cargo_cap
 
 
 static func launch(sim, def_id: String, uid := "") -> String:
@@ -15,6 +20,8 @@ static func launch(sim, def_id: String, uid := "") -> String:
 		if str(any.state) == "lost":
 			return "%s lost. Check the shipyard for a rebuild plan." % any.name
 		return "%s is already out." % any.name
+	if hold_blocked(sim,def_id):
+		return "Hold full. Make cargo space before launch."
 	match def_id:
 		"survey_probe":
 			var planet = _next_scan_target(sim)
@@ -37,7 +44,7 @@ static func launch(sim, def_id: String, uid := "") -> String:
 		"salvage_tender":
 			var wreck = _nearest_wreck(sim)
 			if wreck == null:
-				return "No wreck in the dark worth a tender."
+				return "No unassigned wreck in range."
 			if sim.player.pos.distance_to(wreck.pos) > one_way_range(craft) * 1.4:
 				return "Tender wants the wreck closer. The keel has to do the crossing."
 			_depart(sim, craft, str(wreck.id))
@@ -101,6 +108,8 @@ static func send(sim, def_id: String, target_id: String) -> String:
 		if str(any.state) == "lost":
 			return "%s is a write-off." % any.name
 		return "%s is already out." % any.name
+	if hold_blocked(sim,def_id):
+		return "Hold full. Make cargo space before launch."
 	if def_id == "harvest_drone":
 		var seam = sim.planet(target_id)
 		if seam == null:
@@ -115,6 +124,8 @@ static func send(sim, def_id: String, target_id: String) -> String:
 		var wreck = sim.wreck_by_id(target_id)
 		if wreck == null or bool(wreck.stripped):
 			return "No wreck rights left on that hulk."
+		if _claimed_wreck(sim,target_id):
+			return "Another tender is already assigned to this wreck."
 		if sim.player.pos.distance_to(wreck.pos) > one_way_range(craft) * 1.4:
 			return "Tender wants the wreck closer. The keel has to do the crossing."
 	elif def_id == "survey_probe":
@@ -125,9 +136,140 @@ static func send(sim, def_id: String, target_id: String) -> String:
 	return ""
 
 
+## A mission belongs to the assigned hull. Orders never take a busy craft
+## away from its pilot. A returning craft can still cancel its next launch.
+static func assigned(sim, kind: String) -> Array:
+	var result := []
+	for item in sim.craft:
+		if item.state not in ["docked","lost"] and item.get("mission",{}).get("kind")==kind:
+			result.append(item)
+	return result
+
+
+static func stop_mission(sim, kind: String) -> void:
+	for item in assigned(sim,kind):
+		recall(sim,item.uid)
+
+
+static func _survey_target(sim, item: Dictionary):
+	var world = _open_dossier(sim)
+	if world==null or sim.player.pos.distance_to(world.pos)>one_way_range(item):
+		return null
+	return world
+
+
+static func sweep(sim) -> int:
+	if not sim.player.alive or not assigned(sim,"survey").is_empty():
+		return 0
+	var sent := 0
+	for item in sim.craft:
+		if item.def_id not in ["survey_probe","pathfinder"] or item.state!="docked":
+			continue
+		var world = _survey_target(sim,item)
+		if world==null:
+			continue
+		_depart(sim,item,world.id)
+		item.mission = {"kind":"survey"}
+		sent += 1
+	if sent>0:
+		sim.sfx("launch")
+		sim.say("Survey sweep started with %d craft." % sent)
+	return sent
+
+
+static func survey_status(sim) -> Dictionary:
+	var active := assigned(sim,"survey")
+	if not active.is_empty():
+		var first: Dictionary = active[0]
+		var hint := "%d out   /   %s   /   %d of %d layers" % [active.size(),str(first.target).capitalize(),first.layers_done,LAYERS.size()]
+		return {"label":"Recall sweep","hint":hint,"action":"stop"}
+	if _open_dossier(sim)==null:
+		return {"label":"Survey sweep","hint":"No unassigned worlds left to scan.","action":""}
+	var docked := false
+	for item in sim.craft:
+		if item.def_id in ["survey_probe","pathfinder"] and item.state=="docked":
+			docked = true
+			if _survey_target(sim,item)!=null:
+				return {"label":"Start sweep","hint":"Send probes to different worlds.","action":"start"}
+	return {"label":"Survey sweep","hint":"Move closer to an unscanned world." if docked else "Dock a probe or Pathfinder.","action":""}
+
+
+static func _mine_block(sim, drone, world) -> String:
+	if world==null or not sim.dossier_complete(world.id):
+		return "Complete the survey first."
+	if sim.deposits.get(world.id,0)<=0:
+		return "Seam depleted."
+	if sim.player.pos.distance_to(world.pos)>one_way_range(drone):
+		return "Move closer to "+world.name+"."
+	if Fit.cargo_used(sim.player)>=Fit.stats(sim.defs,sim.player).cargo_cap:
+		return "Make room in the cargo hold."
+	return ""
+
+
+static func mining_status(sim) -> Dictionary:
+	var active := assigned(sim,"mine")
+	if not active.is_empty():
+		var item: Dictionary = active[0]
+		var progress := "%s   /   Trip %d of %d" % [str(item.target).capitalize(),item.mission.trip,MINING_TRIPS]
+		return {"label":"Recall drone","hint":progress,"action":"stop"}
+	var drone = _first_docked(sim,"harvest_drone")
+	if drone==null:
+		return {"label":"Mine ×3","hint":"Dock a harvest drone.","action":""}
+	var world = sim.planet(sim.focus.id) if sim.focus.get("kind")=="planet" else _next_harvest_target(sim)
+	var blocked := _mine_block(sim,drone,world)
+	if blocked!="":
+		return {"label":"Mine ×3","hint":blocked,"action":""}
+	var hint := "%s   /   %d in seam" % [world.resource.name,sim.deposits[world.id]]
+	if world.protected:
+		hint = "Protected! Each cut raises heat."
+	return {"label":"Mine "+world.name+" ×3","hint":hint,"action":world.id,"risk":world.protected}
+
+
+static func mine(sim, world_id: String) -> bool:
+	if not sim.player.alive or world_id=="" or world_id=="stop" or mining_status(sim).action!=world_id:
+		return false
+	var drone = _first_docked(sim,"harvest_drone")
+	_depart(sim,drone,world_id)
+	drone.mission = {"kind":"mine","trip":1}
+	sim.say("Mining run started at "+sim.planet(world_id).name+".")
+	sim.sfx("launch")
+	return true
+
+
+static func _continue_mission(sim, craft: Dictionary, mission: Dictionary, target: String) -> bool:
+	if mission.is_empty() or not sim.player.alive:
+		return false
+	if mission.kind=="survey" and craft.def_id in ["survey_probe","pathfinder"] and sim.dossier_complete(target):
+		var world = _survey_target(sim,craft)
+		if world==null:
+			return false
+		_depart(sim,craft,world.id)
+	elif mission.kind=="mine" and craft.def_id=="harvest_drone" and int(mission.trip)<MINING_TRIPS:
+		var blocked := _mine_block(sim,craft,sim.planet(target))
+		if blocked!="":
+			sim.say("Mining run ended. "+blocked)
+			return false
+		_depart(sim,craft,target)
+		mission.trip = int(mission.trip)+1
+	else:
+		return false
+	craft.mission = mission
+	sim.sfx("launch")
+	return true
+
+
 static func recall(sim, uid: String) -> void:
 	for craft in sim.craft:
+		if craft.uid == uid and craft.state == "docked" and craft.get("sortie",false):
+			craft.sortie = false
+			sim.say("%s will stay docked after repairs." % craft.name)
+			return
 		if str(craft.uid) == uid and str(craft.state) != "docked" and str(craft.state) != "lost":
+			craft.erase("mission")
+			if craft.state=="returning":
+				sim.say("%s is coming home. No further trips." % craft.name)
+				craft.sortie = false
+				return
 			var errand := _errand(str(craft.def_id))
 			var finished := " The job is already done." if bool(craft.did_job) else " It had not finished."
 			craft.state = "returning"
@@ -145,6 +287,7 @@ static func step(sim, craft, dt: float) -> void:
 	craft.fire_cd = maxf(0.0, float(craft.fire_cd) - dt)
 	craft.battery = maxf(0.0, float(craft.battery) - float(craft.drain) * dt)
 	if float(craft.battery) <= 8.0 and str(craft.state) != "returning":
+		craft.erase("mission")
 		craft.state = "returning"
 		sim.say("%s is short on battery and turning for the keel." % craft.name)
 	match str(craft.def_id):
@@ -207,6 +350,7 @@ static func _step_probe(sim, craft, dt: float) -> void:
 			if fresh:
 				sim.say("%s — %s." % [planet.name, layer_name])
 		if int(craft.layers_done) >= LAYERS.size():
+			craft.did_job = true
 			craft.state = "returning"
 			sim.say("Dossier sealed: %s." % planet.name)
 			sim.sfx("scan_done")
@@ -231,6 +375,9 @@ static func _step_harvest(sim, craft, dt: float) -> void:
 		if float(craft.work) >= float(craft.work_step) and not bool(craft.did_job):
 			craft.did_job = true
 			var result = str(sim.try_extract(str(planet.id)))
+			if result!="ok":
+				craft.did_job = false
+				craft.erase("mission")
 			if result == "full":
 				sim.say("Hold is full. The drone is coming home empty.")
 			elif result == "empty":
@@ -242,7 +389,7 @@ static func _step_harvest(sim, craft, dt: float) -> void:
 
 static func _step_tender(sim, craft, dt: float) -> void:
 	var wreck = sim.wreck_by_id(str(craft.target))
-	if wreck == null:
+	if wreck == null or wreck.stripped:
 		craft.state = "returning"
 		_return_home(sim, craft, dt)
 		return
@@ -347,15 +494,21 @@ static func _return_home(sim, craft, dt: float) -> void:
 		return
 	var catch = maxf(float(craft.speed), sim.player.vel.length() + 90.0)
 	if float(craft.battery) <= 0.0:
-		catch = 70.0
+		# Retain closing speed even if the mothership is cruising away.
+		catch = sim.player.vel.length()+70.0
 	var dist = _fly_toward(craft, sim.player.pos, dt, catch)
 	if dist < 46.0:
+		var mission: Dictionary = craft.get("mission",{})
+		var target := str(craft.target)
 		_dock(sim, craft)
+		if _continue_mission(sim,craft,mission,target):
+			return
 		sim.say("%s is back in the rack." % craft.name)
 		sim.sfx("dock")
 
 
 static func _dock(sim, craft) -> void:
+	craft.erase("mission")
 	craft.state = "docked"
 	if Wing.is_combat(str(craft.def_id)):
 		Wing.dock(sim, craft)
@@ -369,6 +522,7 @@ static func _dock(sim, craft) -> void:
 
 
 static func _depart(sim, craft, target: String) -> void:
+	craft.erase("mission")
 	craft.state = "outbound"
 	craft.target = target
 	craft.pos = sim.player.pos + Vector2.from_angle(sim.player.rot) * 36.0
@@ -461,11 +615,18 @@ static func _next_harvest_target(sim):
 	return best
 
 
+static func _claimed_wreck(sim, id: String) -> bool:
+	for boat in sim.craft:
+		if boat.def_id=="salvage_tender" and boat.state in ["outbound","working"] and boat.target==id:
+			return true
+	return false
+
+
 static func _nearest_wreck(sim):
 	var best = null
 	var best_dist = 1.0e12
 	for wreck in sim.wrecks:
-		if bool(wreck.stripped):
+		if bool(wreck.stripped) or _claimed_wreck(sim,wreck.id):
 			continue
 		var dist = sim.player.pos.distance_to(wreck.pos)
 		if dist < best_dist:

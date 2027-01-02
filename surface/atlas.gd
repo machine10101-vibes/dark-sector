@@ -4,31 +4,31 @@ extends RefCounted
 const WORLDS := {
 	"cinder":[
 		{"label":"Basalt calderas","id":"cinder_ore","name":"Cinder-ore","color":"a94529"},
-		{"label":"Glass dunes","id":"obsidian","name":"Obsidian","color":"e5a561","amount":14,"art":"iron"},
-		{"label":"Sulfur vents","id":"sulfur","name":"Sulfur","color":"dbc647","amount":12,"art":"gold"},
+		{"label":"Glass dunes","id":"obsidian","name":"Obsidian","color":"e5a561","amount":14},
+		{"label":"Sulfur vents","id":"sulfur","name":"Sulfur","color":"dbc647","amount":12},
 		{"label":"Ember steppe","id":"ember_kale","name":"Ember kale","color":"963855","amount":9}
 	],
 	"mire":[
 		{"label":"Peat marsh","id":"mire_peat","name":"Mire peat","color":"64864a"},
-		{"label":"Flooded delta","id":"blue_resin","name":"Blue resin","color":"2c94aa","amount":14,"art":"hull_resin"},
+		{"label":"Flooded delta","id":"blue_resin","name":"Blue resin","color":"2c94aa","amount":14},
 		{"label":"Spore forest","id":"lamp_lichen","name":"Lamp lichen","color":"246343","amount":9},
 		{"label":"Reed terraces","id":"glasswheat","name":"Glasswheat","color":"c5b35a","amount":10}
 	],
 	"vellum":[
 		{"label":"Rime shelf","id":"vellum_rime","name":"Vellum rime","color":"b7d6e9"},
-		{"label":"Brine fissures","id":"cryosalt","name":"Cryosalt","color":"2583a5","amount":12,"art":"aluminum"},
+		{"label":"Brine fissures","id":"cryosalt","name":"Cryosalt","color":"2583a5","amount":12},
 		{"label":"Frost meadows","id":"rime_reed","name":"Rime reed","color":"7fc5b0","amount":9},
-		{"label":"Polar spires","id":"aurora_quartz","name":"Aurora quartz","color":"927cca","amount":8,"art":"shard"}
+		{"label":"Polar spires","id":"aurora_quartz","name":"Aurora quartz","color":"927cca","amount":8}
 	]
 }
 # Separate stock from the orbital seam and each biome's primary harvest.
 const EXTRAS := {
-	"cinder":[{"id":"pumice","name":"Pumice","amount":16,"art":"iron","color":"ff994b"},
-		{"id":"scoria_plate","name":"Scoria plate","amount":8,"art":"cinder_ore"}],
-	"mire":[{"id":"spore_silk","name":"Spore silk","amount":14,"art":"lamp_lichen","color":"73ef9b"},
-		{"id":"venom_sac","name":"Venom sac","amount":9,"art":"hull_resin"}],
-	"vellum":[{"id":"glacier_opal","name":"Glacier opal","amount":12,"art":"vellum_rime","color":"70e6ff"},
-		{"id":"frost_pelt","name":"Frost pelt","amount":8,"art":"rime_hare"}]
+	"cinder":[{"id":"pumice","name":"Pumice","amount":16,"color":"ff994b"},
+		{"id":"scoria_plate","name":"Scoria plate","amount":8}],
+	"mire":[{"id":"spore_silk","name":"Spore silk","amount":14,"color":"73ef9b"},
+		{"id":"venom_sac","name":"Venom sac","amount":9}],
+	"vellum":[{"id":"glacier_opal","name":"Glacier opal","amount":12,"color":"70e6ff"},
+		{"id":"frost_pelt","name":"Frost pelt","amount":8}]
 }
 const AXIS := {"cinder":Vector3(.48,.88,0),"mire":Vector3(-.81,.59,0),"vellum":Vector3(.08,1,0)}
 const SIZE := Vector2i(384,192)
@@ -107,17 +107,23 @@ func elevation(n: Vector3, w: Color) -> float:
 	var channel := 1.-smoothstep(.02,.22,cut)
 	var rim := 1.-smoothstep(.01,.13,absf(cut-.28))
 	var terrace := floorf(broad*4.)+smoothstep(.2,.8,fposmod(broad*4.,1.))
+	# Shorter wavelengths shape the banks and ledges underneath the vegetation.
+	# Both foot placement and the rendered triangles use this same field.
+	var detail := rock.get_noise_3dv(p*2.2+Vector3(71,0,41))
+	var bank := smoothstep(.07,.19,cut)-smoothstep(.19,.31,cut)
 	match site:
 		"cinder":
-			var dune := sin(fmod(p.dot(axis),32.)*TAU/32.+broad*2.6)
-			return (.59*rim-1.48*channel)*(w.r+w.b+.25*w.a)+w.r*(11.*ridge+fine*2.)+w.g*(2.25*dune+3.*broad+.45*fine) \
-				+w.b*(terrace*1.47+fine*2.9)+w.a*(broad*6.+fine*.76)
+			var phase := fmod(p.dot(axis),32.)*TAU/32.+broad*2.6
+			var dune := sin(phase)+.17*sin(2.*phase+.43)
+			var shelf := smoothstep(.31,.55,fine+.54*broad+.12*detail)
+			return (.59*rim-1.48*channel)*(w.r+w.b+.25*w.a)+w.r*(11.*ridge+fine*2.+.89*shelf+.24*detail)+w.g*(2.25*dune+3.*broad+.45*fine) \
+				+w.b*(terrace*1.47+fine*2.9+.51*bank)+w.a*(broad*6.+fine*.76+.32*detail)
 		"mire":
-			return -.96*channel*(w.r+w.g+.48*w.b)+w.r*(3.*broad+fine*1.45)+w.g*(broad*1.6+fine*.56) \
-				+w.b*(broad*8.+fine*2.4)+w.a*(terrace*1.09+fine*.77)
+			return (.29*bank-.96*channel)*(w.r+w.g+.48*w.b)+w.r*(3.*broad+fine*1.45)+w.g*(broad*1.6+fine*.56) \
+				+w.b*(broad*8.+fine*2.4+.52*detail)+w.a*(terrace*1.09+fine*.77+.21*bank)
 		_:
-			return (rim*.64-channel*1.25)*(w.r+w.g+.6*w.a)+w.r*(broad*5.6+fine*1.34)+w.g*(broad*2.3+ridge*4.) \
-				+w.b*(broad*4.3+fine*1.17)+w.a*(ridge*13.+fine*2.15)
+			return (rim*.64-channel*1.25)*(w.r+w.g+.6*w.a)+w.r*(broad*5.6+fine*1.34)+w.g*(broad*2.3+ridge*4.-.55*channel+.36*bank) \
+				+w.b*(broad*4.3+fine*1.17)+w.a*(ridge*13.+fine*2.15+.65*detail)
 
 
 # Build just one small, reusable overview per planet. Actual landings use

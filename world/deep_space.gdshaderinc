@@ -119,5 +119,8 @@ vec3 spiral_disk(vec3 d, vec3 eye, sampler2D field, float px) {
 	// Hot clusters along the nearer arm shine through holes in the dust.
 	float arc = exp(-pow(abs(r-.54)*6.,2.))*smoothstep(-.25,.44,p.y);
 	light += (vec3(.36,.49,.72)+swarm*6.)*arc*(.29+knots)*(.14+.63*density)*sqrt(trans);
+	float lane_dust = smoothstep(.45,.7,puff+.13*cloudlet)*arm;
+	light *= 1.-vec3(.22,.34,.44)*lane_dust;
+	light += vec3(.09,.25,.35)*arc*knots*sqrt(trans);
 	return light*edge + vec3(.28,.19,.19)*bulge*edge;
 }

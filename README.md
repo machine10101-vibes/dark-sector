@@ -17,6 +17,8 @@ In campaign flight, choose **Compass** at the helm, tap a blank part of the rada
 * Drag to orbit through 360°. Right-drag or choose **Pan** to move. Pinch, scroll or use **− / +** to zoom. Two fingers also pan. Tap the dial for a north-up view. The scale shows distance at the center of the chart.
 * **Map only** hides the index. **Layers** controls place, fleet and salvage markers, names and orbital paths. **Overview** or Home restores all layers and the opening view. **My ship** centers the flagship.
 * Select a globe, label or index row to inspect it. Search **Worlds** by planet, biome, resource or native species. The planet profile lists each habitat and remaining supply alongside the physical radius, landing site and survey progress. Flight distances use the game's compressed scale. Probe and surface discoveries fill in the log as you play.
+* On Cinder, Mire and Vellum, drag the globe in any direction, including across the poles. Tap a spot to center it, then choose **Terrain** or zoom in with the wheel, pinch or **− / +**. At the closest zoom, the short edge covers 12 metres. Drag to explore the ground, tap the dial for north up, or choose **Globe** to pull back over the same spot.
+* The reticle shows latitude, longitude and habitat. In landing range, **Landing map** starts at those coordinates. Terrain uses the expedition elevation and habitat fields. The preview illustrates local vegetation and rocks without simulating an active expedition.
 * Tap overlapping markers to choose a nearby object. Search **Salvage** by name or material to highlight matches. Use **Prev** and **Next** or the arrow keys to cycle through entries. **Back** or Backspace returns to your previous view and list.
 * **Route** previews the initial heading and the first turn the helm would take around a planet or star. **Close-up** returns to the object. Distances are straight-line estimates. The helm adjusts the course during flight.
 * Use **Set course** to approach a supported planet, city, station, resource site, wreck or beacon. When a planet is within shuttle range, choose **Landing map**. Browsing and previewing leave your course and survey progress intact. **Return to ship**, M or Escape closes the compass.
@@ -33,7 +35,10 @@ Choose **Proving range** on the title screen. Select a target, then drag the shi
 
 * **Loadout** cycles the Kestrel's loaner guns. **Armor** and **Livery** change the opposing ship. Bulwark trades thrust for armor. Runner makes the opposite trade.
 * Tap a subsystem or its label. The dial shows where you can hit it directly (teal), where another system takes the hit first (amber) and where armor stops the shot (red). Tap **Arc** again to cycle the test charge in 25% steps.
-* **Test shot** applies one direct hit to the practice target. Damage accumulates until you reset with **R** or **Reset target**, change hull or change armor. **Launch trial** starts a fresh fight. Hold to charge Arc in flight. Range, splash, moving targets, ion discharge and breaches can change the result.
+* **Inspect** isolates your selected system. Drag to rotate the model and use the zoom buttons for a closer look. Tap **Exit lens** to return. **Compare** shows hull and system damage. Tap a weapon row to equip it.
+* **Tune Arc** sets the lowest 25% charge step that takes the selected system offline in one hit. If the shot is blocked, try **Best aim** first. **Drill** challenges you to disable Sensors, Drive and Core with one shot each.
+* Use the distance button to switch between 230, 360 and 120 metres. This changes both the flak forecast and your starting separation in the trial.
+* The fire button predicts the next outcome. Tap it or press Space for one hit. **Burst ×3** simulates up to three hits at the same bearing. **Repair** restores only the selected system. Both tools are disabled during drills. **Undo** restores the previous weapon, bearing, charge, distance and damage in a single step. Damage accumulates until you reset with **R** or **Reset target**, change hull or change armor. **Launch trial** starts a fresh fight. Hold to charge Arc in flight. Range, splash, moving targets, ion discharge and breaches can change the result.
 * Tap **Sensors**, **Core** or **Drive** in the fight or press **M** to cycle. The diamond stays on the original objective. Shots in flight keep their launch orders. The readout predicts a direct hit from your current bearing and assumes full Arc charge until you start charging.
 * Destroy sensors to stop new missile locks, damage the drive to cut maneuver thrust or disable the core to slow battery fire. The radar chevron points toward the nearest hostile missile. The warning shows its distance and closing speed relative to your ship, plus the number of rounds in your flak cone. **Opening** means the gap is growing. Tap **Flak** twice or press **6** twice to cover the closest torpedo and catch a second when possible. A charged Arc shot can also sweep incoming missiles.
 * Earn five marks for piercing armor, disabling the original objective, defending against torpedoes, winning and winning with at least half your hull. Earn defense by intercepting two rounds or by winning with the sensors disabled before the first launch. Use **Refit** to adjust the same setup. Trial equipment and damage never enter the campaign log.
@@ -81,7 +86,9 @@ godot --headless --path . --script res://tests/fleet_combat.gd
 godot --headless --path . --script res://tests/command_view.gd
 ```
 
-Signed-in mothership logs are stored on the account server. A local copy can still be written to `user://dark_sector_save.json`.
+Each signed-in mothership has a server log and its own device checkpoint in `user://dark_sector_<mothership-id>.json`. New ships start with a checkpoint. **Pause** shows sync status and lets you save or load a checkpoint for that ship. A destroyed ship cannot overwrite the last playable checkpoint. Offline campaigns continue using `user://dark_sector_save.json`.
+
+Run `godot --headless --path . --script res://tests/flight_session.gd` to check account entry, joining, hangar layouts, ship switching and checkpoint recovery without contacting the server.
 
 ## Browser
 
@@ -150,6 +157,19 @@ Stereo cues follow the camera's right axis. Distance attenuation follows the pil
 
 Choose **Quick duel** to fly Beak against Violet Fang without touching the campaign log. Choose **Gauntlet** to take the keel shown on the title through five Red Keel waves with a full wing: two fighters, a picket, a maul and a mender. It ends with a score and leaves the campaign log alone too. In the campaign, **Combat** (`C`) switches from instruments to combat view; **Helm** (`C`) restores inspection, cargo, craft and camera controls. The combat camera starts about 39° above the flight plane in landscape and rises to 47° in portrait. It pulls back during a pass and eases closer as the range closes. Your heading and aim are independent. Keep moving even when you fire.
 
+### Gauntlet controls
+
+The wave card tracks the next enemy group, its bonus objective and your kill chain. Use the on-screen controls or the following keys.
+
+- **N** starts the next wave early. Wait for the countdown if you want the full break.
+- **J** repairs up to another 20% of maximum hull. **K** loads one extra EMP charge. Choose one service between waves before starting the next fight.
+- **B** interrupts nearby Red Keel ships for two seconds. EMP reaches 550 m, starts with one charge and spends nothing if the pulse misses. **Q** and **E** still strafe.
+- Keep kills within five seconds of each other to refresh boost on every third kill. A new wave starts a fresh chain.
+
+Each completed objective earns one EMP charge. Clear the first wave in 30 seconds, chain three kills in the second, avoid hull damage in the third, keep the wing alive in the fourth and clear the last wave in 75 seconds. The report shows each wave's combat time and the best chain for the run. Rematching resets all bonuses.
+
+### Flight and weapons
+
 Standard flight tops out at 166 m/s. Engage the cruise drive in clear space for longer crossings. Thrusters build up to the fitted turn rate, and heavier hulls take longer to start and stop turning. Release steering just before the desired heading, brake with retro to cut lateral drift, or boost to break away. The short arc under a hull shows remaining armor. The blue tick marks your bow.
 
 Choose a weapon on the lower right or press its number. Aim anywhere in space with the mouse or drag a finger; release to fire. Right-click or Esc cancels a special weapon. After launch the battery returns to Pivot.
@@ -191,6 +211,27 @@ The strip on the left lists every boat with its hull, battery and state. Click a
 
 A boat that runs short of hull, battery or torpedoes comes home, rearms, and goes back out by itself. The boat yard lays **fighters**, **pickets** (shoot down missiles and mites), **mauls** (torpedoes, for screens and heavy hulls) and **menders** (weld the keel and the wing). A Ready Rack halves the rearm.
 
+### Fleet orders
+
+Open **Hangar → Orders** at the helm. Press **H** to reach the hangar on desktop.
+Choose **Roster** to return to individual craft. Your campaign saves the settings and ongoing assignments.
+
+| Control | Effect |
+| --- | --- |
+| Escort formation | Cycle between Vee on the flanks, Vanguard ahead of the bow and Orbit around the mothership. Menders stay close. |
+| Target priority | Pick the nearest enemy, the heaviest hull or the enemy with the least combined hull and screen. A direct Attack order takes priority. |
+| Automatic retreat | Armed ships return at 25% hull by default. Choose 50% for an earlier retreat or Off to keep them fighting. They repair and rejoin unless recalled. |
+| Survey sweep | Send available probes and Pathfinders to different unfinished worlds in range. Each checks for another assignment when it docks. |
+| Mining run | Send a harvest drone on up to three trips to the selected surveyed planet, or the nearest surveyed seam with stock if no planet is selected. Check the displayed destination before launching. Protected cuts raise Compact heat. |
+
+A mining run checks range, stock and cargo space before each launch.
+Use **Recall drone** or **Recall sweep** to stop just that job. Recalling an
+inbound craft cancels its next trip and keeps the cargo already collected.
+**Recall** on the fleet strip ends both jobs and brings the wing home.
+
+Run `godot --headless --script tests/fleet_orders.gd` to check orders, repairs,
+save and reload, and hangar controls in both orientations.
+
 ## Helm
 
 | Input | Action |
@@ -210,7 +251,7 @@ A boat that runs short of hull, battery or torpedoes comes home, rearms, and goe
 | Wheel, = / - | Zoom from hull detail out to the sector |
 | 1 / 2 / 3 | Launch probe / harvester / boat |
 | B H I F J K | Bay, hangar, dossier, heat, quests, homestead |
-| Hold, or Esc | Pause. Write or read the log from that card |
+| Pause, or Esc | Pause flight and save or load a checkpoint |
 | F5 / F9 | Write / read the log without pausing |
 
 ### Gathering and shipbuilding
@@ -257,24 +298,127 @@ spherical coordinates. Nearby ground streams in as the pilot moves.
 | Mire | Peat marsh · Mire peat, Flooded delta · Blue resin, Spore forest · Lamp lichen, Reed terraces · Glasswheat |
 | Vellum | Rime shelf · Vellum rime, Brine fissures · Cryosalt, Frost meadows · Rime reed, Polar spires · Aurora quartz |
 
+### Flight and surface instruments
+
+On the flight console, the orange radar pointer shows the bearing to a
+selected planet or active planetary course. With no target selected, the
+console suggests the nearest landable planet. Distance is measured from
+the surface. Choose **Plot course** to start autopilot, **Cancel course**
+to take the helm or **Landing map** to choose a landing site when in range.
+Before setting a course, use the arrows on the planet panel to compare
+destinations. Tap **Preview** to return to the current selection. The amber
+pointer around the globe shows the turn relative to the bow. The estimate
+uses current closing speed and ends at jumper range. It will change as you
+turn or accelerate. Alerts and industry controls take priority over this panel.
+
+The ship preview opens flight details. Empty module slots open the outfitter.
+Use the page counter in the hold for more than eight cargo stacks.
+
+On the ground, the heading strip shows the camera bearing. The small
+arrow points toward the suggested signal or your pin. Tap the heading
+strip to face it. Tap the radar or press **M** to pause and open the field
+scanner. Select a diamond or a row to track a site. The list can include
+sites beyond the 64 m scope. **Clear pin** restores automatic guidance.
+Collecting a tracked deposit advances the guide. A full pack directs the
+automatic guide back to the jumper.
+
+Tap the location panel for cargo or the suit panel for your loadout.
+Each cargo row shows a habitat or source. Tap a distance to follow a
+nearby deposit or hunter. The guide tracks a moving creature and switches
+to another matching source after collection when one is nearby. **No signal**
+means no source is currently loaded nearby. **Empty** means the planetary
+stock is exhausted. Tap **Stop** under the heading to end tracking. Choosing
+a different pin on the scanner also replaces this route.
+
+Selecting the active weapon reloads it. A red arc points toward an
+attacking creature, and the countdown shows its remaining windup.
+
+### Field tactics
+
+- **Plan a route.** Open the scanner with **M** or the radar, choose **Plan route**
+  and select up to five sites in order. Tap a numbered stop again to remove it.
+  **Shortest** compares all orders for two to five stops using straight-line
+  distances, including the return to the ramp. It does not account for obstacles.
+  **Start route** guides you from scan to scan, then back to the jumper. If a
+  sample won’t fit, make room at the jumper to resume. A new single pin,
+  material search or **Clear route** replaces the route. Use **J** or the
+  jumper shortcut to take a detour. Guidance resumes when you reach the ramp.
+- **Field survey.** Scan three different site types during one landing to earn
+  a stun pulse and a shield beacon. The scanner marks unrecorded types **NEW**.
+- **Shield beacon.** Forge one from a sample or earn one by surveying. Press
+  **B** or tap **Beacon** to deploy it. Stay within 4 m with a clear line to
+  the emitter to restore 12 shield per second for up to 12 seconds.
+- **Vent sprint.** Scan a vent to reset your dash cooldown and move 35% faster
+  for 20 seconds. Another vent restarts the timer.
+- **Ruin salvage.** Defeat both guards, then scan the vault to recover one
+  medkit and up to one clip of reserve ammunition per carried weapon.
+- **Field combat.** Solid crates block grenade splash. When you run out of both
+  loaded and spare rounds, you switch to your other carried weapon if it has
+  ammo. Using a medkit when wounded turns half the excess healing into shield.
+- **Recover a drop.** If your pack or hold is full when you kill a predator,
+  look for a cyan case on the scanner. You can also select the material in
+  the cargo log. Make room, return within 3 m and tap **Recover** or press **E**.
+  Cases remain on the ground until you collect them or end the expedition.
+- **Quick reload.** Press **R** or tap the active weapon again when the cursor
+  enters the green band. A well-timed tap finishes the reload immediately.
+  You get one attempt. Missing the band leaves the normal reload running.
+- **Dodge and counter.** Dash through a hit with **Shift** or the chevron.
+  Your next successful shot within three seconds deals double damage.
+- **Stun pulse.** Scan a relay for one charge. Press **F** or tap **Pulse** to
+  interrupt exposed enemies within 12 m and stun them for three seconds.
+  If no enemy is in reach, you keep the charge.
+
+Routes, charges and counters last for the current landing. Only collected
+samples and normal expedition progress return to orbit.
+
+### Exploring the landscape
+
+The default third-person camera looks across the horizon. Pull back with
+the wheel or tap **Z** for an overhead view during a fight. The lens rises
+over steep ground and nearby vegetation clears the line of sight to the pilot.
+
+- **Cinder** has banded basalt, glass dune crests, sulfur chimneys and
+  patches of ember rosettes.
+- **Mire** has raised marsh roots, trees with hanging blue pods, glowing
+  mushroom canopies and banks of glasswheat.
+- **Vellum** has tilted ice shelves, brine channels, frost reed beds and
+  violet spires under auroras.
+
+Boot prints fade on land. In shallow water, each step sends out ripples.
+Follow the gold and green markers to harvestable deposits. Collecting a
+sample removes its growth or crystals and leaves a spent bed. Leaving the
+area and returning during the same outing does not refill it.
+
 ### Jumper service bay
 
 The jumper leaves its cradle, lands at your pin, spreads its engines and lowers
-its ramp. Press **J** or tap **Open jumper** within 3.6 metres of the ramp.
+its ramp. As the two service cabinets slide out, their covers rise and the
+pilot walks down the ramp. Press **J** or tap **Open jumper** within 3.6
+metres of the ramp. Tap a tab or use **1–5** to focus on a station.
 Away from the ramp the same control turns the camera toward the cyan radar
 diamond. Walk forward to return. Surface combat pauses inside the bay.
 
 | Station | Functions |
 | --- | --- |
-| Storage | Select a local material, store or take one, or store the entire eight-slot field pack. Pack and locker share the available cargo capacity. Hold shows previously banked local stock. |
+| Storage | Select a local material, store or take one, or store the entire field pack. Pack and locker share the available cargo capacity. Hold shows previously banked local stock. |
 | Gear | Choose the faster Scout suit or 25 extra shield with Heavy. Treat wounds, recharge shields and refill from the four stored medkits. |
-| Armory | Equip either weapon. Resupply transfers ammunition from the finite locker to both magazines and reserves. |
+| Armory | Equip a weapon or store it with its ammunition. Carrying just one weapon adds 0.4 m/s. Transfer one clip of the active weapon or resupply all carried weapons from the finite locker. |
 | Forge | Select a local material and use one unit to fabricate ammunition, three kits or a permanent barrel upgrade. |
 | R&D | Spend one local material to unlock faster reloads on Cinder, stronger medkits on Mire or 20 extra shield on Vellum. Each unlock works on every planet. |
 
+After the first project, develop a second upgrade using one local outcrop
+sample and one predator drop. Bring both ingredients to the jumper.
+
+| Planet | Second project | Effect |
+| --- | --- | --- |
+| Cinder | Ammo harness | Carry 180 carbine and 48 scattergun rounds in reserve |
+| Mire | Field panniers | Increase field pack capacity from 8 to 12 |
+| Vellum | Dash regulator | Shorten dash cooldown from 2.7 to 1.8 seconds |
+
 Crafting uses the selected material from the locker, field pack or ship hold,
 in that order. Stored samples and carried samples go into ship cargo on
-**Return to orbit**. Suit choice, barrel upgrades, research and their costs
+**Return to orbit**. The jumper seals its cabinets and lifts off. Press
+**Enter** to skip the flight. Suit choice, barrel upgrades, research and their costs
 are committed at that point. Ammo and medical supplies reset on each launch.
 Abort, rescue and practice leave campaign inventory and upgrades unchanged.
 
@@ -297,6 +441,13 @@ These supplies are separate from the four biome deposits. As with other
 samples, return to orbit to keep them. New stock is initialized on first
 load of an older campaign. Existing stock is preserved.
 
+On a phone, choose **Planetfall** for practice. Tap a habitat or drag the
+marker across the landing chart. Tap **Launch jumper**, then **Skip** to
+go straight to the surface. Rotate between portrait and landscape without
+leaving the expedition. Lift and place your thumbs again after a rotation.
+The left thumb moves your pilot while your right thumb controls the view.
+Tap the upper-left jumper button at the ramp to use the five stations.
+
 The pilot can travel in any direction. Follow gold pips on the local radar
 for mineral ridges, vents, gardens and survey relays. Red marks warn of
 guarded ruins. Combat is optional. No wave, countdown, score or kill
@@ -306,9 +457,11 @@ threshold gates travel or extraction.
 | --- | --- | --- |
 | Walk and look | WASD, drag with right mouse or use arrow keys | Drag left half to move, right half to look |
 | Survey or collect within 3 m | E | Tap Gather or Scan |
-| Camera distance | Wheel or Z | Tap Z |
-| Fire | Left mouse to aim or hold Space for assisted aim | Hold crosshair |
-| Switch guns | 1 or 2, R to reload | Tap weapon, automatic reload |
+| Local scanner | M | Tap radar |
+| Face the tracked signal | Click heading strip | Tap heading strip |
+| Camera distance | Wheel or Z | Tap the lens or pinch with two fingers on the right |
+| Fire | Left mouse to aim or hold Space for assisted aim | Hold Fire for assisted aim. Drag while holding to turn. |
+| Switch guns | 1 or 2, R to reload | Tap other weapon to swap, active weapon to reload |
 | Dash, grenade, medkit | Shift, G, Q | Chevron, cluster, cross |
 | Field log and extraction | Escape or Tab | Pause icon |
 
@@ -336,3 +489,44 @@ This version is solo. Each pin generates a local region. Adjacent pins
 do not share a continuous spherical mesh. There is no planet-wide
 multiplayer replication or mid-walk save. Relaunching starts at the
 landing point. Test with `godot --headless --script tests/planetfall.gd`.
+Run `godot --headless --script tests/mobile_planetfall.gd` for multi-touch
+movement, zoom, rotation, gathering, jumper tabs and return to the title.
+Run `godot --headless --script tests/jumper.gd` for deployment, equipment,
+ammunition transfers, research and campaign settlement.
+Run `godot --headless --script tests/hud_navigation.gd` to exercise scanner
+controls, persistent bearings, material tracking, weapon controls and flight previews.
+Run `godot --headless --script tests/field_ops.gd` for routes, case recovery,
+quick reloads, dodge counters, relay pulses and cargo settlement.
+Run `godot --headless --script tests/field_environment.gd` to test canopy
+placement, tracks, harvest state and tile unloading. To capture the 12
+habitats, set `SHOT` to an absolute output prefix and run
+`godot --fixed-fps 60 --resolution 1920x1080 -s tests/landscapes.gd`.
+
+## Android releases
+
+[Download Dark Sector for Android](https://machine10101-vibes.github.io/dark-sector/android.html). This is a native ARM64 build with its own game assets. World 1 uses the same account server as the browser game. Practice flights and planetary exploration can run offline.
+
+The title checks the HTTPS channel at startup and every five minutes while open. A newer build downloads automatically into private cache. The updater checks the byte count, SHA-256, application ID, version and installed certificate before offering **Install update**. Android can require permission to install apps from this source. Allow it for Dark Sector and tap **Install update** again. Installation requires confirmation. A failed check leaves the installed game playable.
+
+### Shipping another Android build
+
+1. Use Godot 4.7.2 with its matching Android export template, JDK 17, Android SDK platform 35 and build tools 35.0.0. Configure the editor SDK paths and set `GODOT`, `ANDROID_HOME` and `JAVA_HOME`.
+2. Increase both Android version fields in `export_presets.cfg`. Keep the package name and original release key. Set `DS_STORE` to the private PKCS12 path and `DS_PASSWORD_FILE` to its password file outside the project.
+3. Run `bash tools/android/build.sh`. This compiles the updater into a second DEX, aligns and signs the full game, checks the signer and reassembles the download for comparison. The editor-only APK lacks the updater and signature.
+4. Commit `web/android.json` and the corresponding `web/android/<sha256>/` directory together. Publish the same files at the root of the Pages branch. Keep the previous version available for cached clients. On main the release workflow independently verifies the APK and publishes the versioned GitHub download. Never put signing material in source control.
+
+### Planetfall field orders • 1.0.10
+
+From the title choose **Planetfall** to practice, or deploy the jumper from a campaign ship. Open **Field log → Orders** to accept one objective per landing. Progress starts when you accept, and the reward applies in the field.
+
+| Order | Objective | Reward |
+| --- | --- | --- |
+| Cartographer | Map four sites | One shield beacon |
+| Pathfinder | Travel 180 m | Two stun pulses |
+| Vanguard | Defeat three hostiles | 30 seconds of sprint |
+
+**Cargo → Send to locker** moves the current pack into the jumper once per landing. It frees pack slots while preserving the mothership hold limit. Return to orbit to keep samples. **Field scanner** cycles through all sites, available samples, new site types and utilities. Starting a route restores the full list. Harvest considers the return leg when selecting sites.
+
+Time a reload in the green band to charge the next shot by 50%. A miss spends the charge. Walk within 1.8 m of a fallen guard’s supply case within 45 seconds to refill carried weapons. Spare ammunition remains until the case expires. Switching to an empty gun starts a reload if you have reserves. Medkits resume shield recharge immediately. Stun pulses spare already stunned targets. Grenades reach a clear lock out to 10.75 m.
+
+Run `godot --headless --script tests/field_orders.gd` to check the orders, combat and collection rules, plus phone and tablet controls.

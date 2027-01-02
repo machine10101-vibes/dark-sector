@@ -22,6 +22,9 @@ func _ready() -> void:
 	menu.enter_world.connect(_on_enter_world)
 	menu.quit_game.connect(_on_quit)
 	menu.chart_changed.connect(_on_chart)
+	if OS.has_feature("web"):
+		await RenderingServer.frame_post_draw
+		JavaScriptBridge.eval("window.dispatchEvent(new Event('sector-ready'))", true)
 
 
 func _process(delta: float) -> void:
@@ -83,14 +86,18 @@ func _on_enter_world(payload: Dictionary) -> void:
 	var ship: Dictionary = payload.get("mothership", {})
 	var save = payload.get("save", null)
 	var class_id := str(ship.get("class_id", "vesper"))
-	Online.mothership_id = str(ship.get("id", ""))
-	if typeof(save) == TYPE_DICTIONARY and not save.is_empty():
-		var message := Game.load_online(save, class_id)
+	if save != null:
+		var message := Game.load_online(save, class_id) if save is Dictionary and not save.is_empty() else "The ship log is incomplete."
 		if message != "":
+			Online.leave_world()
+			menu.worlds_status.text = message + " Choose another ship or retry."
 			return
 		_open_hangar()
 		return
 	Game.begin_new(class_id)
+	# A first flight can end before the first autosave.
+	if Online.in_world() and not Game.has_save():
+		Game.write_save()
 	_enter_sector()
 
 
@@ -119,6 +126,7 @@ func _on_launch() -> void:
 
 func _on_hangar_back() -> void:
 	Game.write_save()
+	Online.leave_world()
 	hangar.hide()
 	Game.mode = "menu"
 	show_menu()
@@ -170,7 +178,7 @@ func show_menu() -> void:
 var expedition: CanvasLayer
 
 
-func approach_planet(id: String) -> void:
+func approach_planet(id: String, pin := Vector2.ZERO) -> void:
 	if is_instance_valid(expedition):
 		return
 	var sim := Game.sim
@@ -206,6 +214,7 @@ func approach_planet(id: String) -> void:
 	add_child(expedition)
 	expedition.finished.connect(_leave_surface)
 	expedition.open(id,tones)
+	expedition.pin = pin
 
 
 func _leave_surface() -> void:

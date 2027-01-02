@@ -26,11 +26,18 @@ var altitude := 0.
 var move_id := -5
 var fire_id := -5
 var orbit_id := -5
+var pinch_id := -5
+var chart_id := -5
+var orbit_at := Vector2.ZERO
+var pinch_at := Vector2.ZERO
 var move_from := Vector2.ZERO
 var stick := Vector2.ZERO
 var pointer := Vector2.ZERO
 var touch := false
 var hits := []
+var gear_log := false
+var orders_open := false
+var nav := preload("res://surface/field_nav.gd").new()
 
 
 func open(id: String, tones: Node) -> void:
@@ -62,7 +69,7 @@ func open(id: String, tones: Node) -> void:
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	overlay.trip = self
-	overlay.resized.connect(_release)
+	overlay.resized.connect(_resize)
 	for item in Game.defs.system.planets:
 		if practice or item.id == id:
 			select(item)
@@ -108,6 +115,7 @@ func _fly(t: float) -> void:
 
 
 func descend() -> void:
+	_release()
 	screen = "descent"
 	audio.play("boost")
 	descent = 0.
@@ -162,6 +170,8 @@ func touchdown(animate := false) -> void:
 	cam.v_offset = 0.
 	cam.near = .06
 	cam.far = 150.
+	nav = preload("res://surface/field_nav.gd").new()
+	orders_open = false
 	run = Sortie.new(body,pin)
 	if not practice:
 		run.use_hold(Game.sim)
@@ -178,15 +188,23 @@ func touchdown(animate := false) -> void:
 	audio.play("aegis",0.,-7.)
 
 
+func _resize() -> void:
+	_release()
+	overlay.drawn_screen = "resizing"
+	overlay.queue_redraw()
+
+
 func _release() -> void:
 	move_id = -5
 	orbit_id = -5
+	pinch_id = -5
+	chart_id = -5
 	fire_id = -5
 	stick = Vector2.ZERO
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED]:
 		_release()
 		if screen == "walk":
 			screen = "pause"
@@ -201,7 +219,10 @@ func _move() -> Vector2:
 func _process(delta: float) -> void:
 	if body.is_empty():
 		return
-	var shrink := 2 if touch and overlay.size.x * overlay.size.y > 2800000. else 1
+	# Bound the 3D buffer on high-density phones. The HUD stays full resolution.
+	var shrink := 1
+	if touch:
+		shrink = clampi(ceili(sqrt(overlay.size.x*overlay.size.y/1800000.)),1,4)
 	if host.stretch_shrink != shrink:
 		host.stretch_shrink = shrink
 	overlay.queue_redraw()
@@ -214,17 +235,26 @@ func _process(delta: float) -> void:
 		if descent >= 1.:
 			touchdown(true)
 		return
+	if screen == "ascent":
+		var last := deployment
+		deployment = maxf(0.,deployment-dt/3.)
+		if last>.52 and deployment<=.52:
+			audio.play("boost")
+		yard.approach(run,cam,deployment,overlay.size.aspect(),false,dt,true)
+		if deployment<=0.:
+			_extract()
+		return
 	if screen == "landing":
 		var previous := deployment
 		deployment = minf(1.,deployment+dt/3.5)
 		if previous<.52 and deployment>=.52:
 			audio.play("scan_done")
-		yard.approach(run,cam,deployment,overlay.size.aspect())
+		yard.approach(run,cam,deployment,overlay.size.aspect(),false,dt)
 		if deployment>=1.:
 			_on_foot()
 		return
 	if screen == "jumper":
-		yard.approach(run,cam,1.,overlay.size.aspect(),true)
+		yard.approach(run,cam,1.,overlay.size.aspect(),true,dt)
 		return
 	if screen != "walk":
 		return
@@ -274,22 +304,147 @@ func _on_foot() -> void:
 	_release()
 
 
+func _extract() -> void:
+	if screen=="closed":
+		return
+	run.result = "orbit"
+	screen = "closed"
+	finished.emit()
+
+
+func _face(item: Dictionary) -> void:
+	var direction := nav.delta(run,item)
+	if direction.length()>.1:
+		yard.yaw = -direction.angle()-PI*.5
+
+
 func command(action: String) -> void:
+	if screen=="closed":
+		return
+	if screen=="pause" and action=="missions":
+		orders_open = not orders_open
+		return
+	if screen=="pause" and orders_open and action.begins_with("take_"):
+		var index := action.trim_prefix("take_")
+		if index.is_valid_int():
+			run.take_order(index.to_int())
+		return
+	if screen=="pause" and not orders_open and action=="courier":
+		if run.send_pack():
+			audio.play("scan_done")
+		return
+	if screen=="survey":
+		match action:
+			"filter":
+				if not nav.planning:
+					nav.cycle_filter(run)
+			"survey","resume":
+				screen = "walk"
+			"range": nav.scale_index = (nav.scale_index+1)%nav.SCALES.size()
+			"north": nav.north_up = not nav.north_up
+			"waypoint":
+				nav.placing = not nav.placing
+				nav.note = ""
+			"threat": nav.threat(run)
+			"survey_run": nav.suggest(run,false)
+			"haul": nav.suggest(run,true)
+			"save_route": nav.save_route()
+			"load_route": nav.load_route(run)
+			"skip_stop": nav.skip_stop(run)
+			"plan": nav.begin(run)
+			"undo": nav.undo()
+			"optimize": nav.shorten(run)
+			"cancel_plan":
+				nav.note = ""
+				nav.planning = false
+				nav.draft.clear()
+			"start_route":
+				if not nav.draft.is_empty():
+					nav.start_route(run)
+					_face(nav.objective(run))
+					screen = "walk"
+					audio.play("scan_done",0.,-9.)
+			"clear_pin":
+				nav.select({})
+				screen = "walk"
+			"more","previous":
+				var pages := maxi(1,ceili(nav.signals.size()/float(nav.PAGE)))
+				nav.page = posmod(nav.page+(1 if action=="more" else -1),pages)
+			_:
+				if action=="home":
+					if nav.planning:
+						return
+					nav.select(nav.home(run))
+				elif action.begins_with("pin_"):
+					var index := action.trim_prefix("pin_").to_int()
+					if index<0 or index>=nav.signals.size():
+						return
+					if nav.planning:
+						nav.toggle_stop(nav.signals[index])
+						return
+					nav.select(nav.signals[index])
+				else:
+					return
+				_face(nav.pin)
+				screen = "walk"
+				audio.play("scan_done",0.,-9.)
+		return
+	if screen=="pause" and not gear_log and action.begins_with("track_"):
+		var id := action.trim_prefix("track_")
+		if nav.tracking==id:
+			nav.select({})
+		elif nav.track(run,id):
+			_face(nav.objective(run))
+			audio.play("scan_done",0.,-9.)
+			screen = "walk"
+		return
+	if screen=="walk" and action=="stop_tracking":
+		nav.select({})
+		return
+	if screen in ["pause","down"] and action in ["gear_log","cargo_log"]:
+		orders_open = false
+		gear_log = action=="gear_log"
+		return
+	if screen in ["walk","pause"] and action=="survey":
+		_release()
+		nav.open(run)
+		screen = "survey"
+		return
+	if screen=="walk" and action=="orient":
+		_face(nav.objective(run))
+		return
+	if screen=="ascent":
+		if action=="skip":
+			_extract()
+		return
 	if screen == "jumper":
 		if action == "leave":
 			_on_foot()
 			return
-		if action != "return":
-			run.bay.operate(run,action)
+		if action=="return":
+			screen = "ascent"
+			deployment = 1.
+			audio.play("aegis",0.,-7.)
 			return
+		var before: int = run.bay.used.hash()
+		var prior: int = run.bay.paid.hash()
+		run.bay.operate(run,action)
+		if before!=run.bay.used.hash() or prior!=run.bay.paid.hash():
+			yard.jumper.workshop.cycle = 1.
+			audio.play("scan_done")
+		elif action in ["supply","top_up","unload","rack0","rack1","treat","convert","prep"]:
+			audio.play("aegis",.13,-10.)
+		return
 	if screen == "walk" and action == "jumper":
 		if run.bay.accessible(run):
 			screen = "jumper"
 			run.bay.note = ""
+			run.bay.select_stock(run)
+			yard.bay_range = 0.
 			_release()
 		else:
-			var to_ramp: Vector2 = run.base+run.bay.RAMP-run.pos
-			yard.yaw = to_ramp.angle()+PI*.5
+			nav.detour = true
+			_face(nav.home(run))
 			run.notify("Facing jumper   /   Walk to the cyan diamond")
 		return
 	if screen == "map" and action.begins_with("biome_"):
@@ -300,9 +455,7 @@ func command(action: String) -> void:
 			screen = "closed"
 			finished.emit()
 		"return":
-			run.result = "orbit"
-			screen = "closed"
-			finished.emit()
+			_extract()
 		"land": descend()
 		"skip":
 			if screen == "landing":
@@ -311,13 +464,17 @@ func command(action: String) -> void:
 				touchdown()
 		"retry": touchdown(true)
 		"reset": pin = Vector2.ZERO
-		"pause":
+		"pause","suit_log":
+			orders_open = false
+			gear_log = action=="suit_log"
 			_release()
 			screen = "pause"
 		"resume": screen = "walk"
 		"scan": run.scan()
 		"dash": run.evade(_move())
 		"grenade": run.grenade()
+		"pulse": run.pulse()
+		"deploy": run.deploy()
 		"med": run.medkit()
 		"load": run.reload_clip()
 		"one","two": run.swap(0 if action == "one" else 1)
@@ -329,8 +486,14 @@ func command(action: String) -> void:
 
 
 func _key(code: Key) -> void:
+	if screen=="survey":
+		if code in [KEY_M,KEY_ESCAPE,KEY_TAB]:
+			command("resume")
+		return
 	if screen == "jumper":
-		if code in [KEY_ESCAPE,KEY_J]:
+		if code>=KEY_1 and code<=KEY_5:
+			command(run.bay.TABS[code-KEY_1])
+		elif code in [KEY_ESCAPE,KEY_J]:
 			command("leave")
 		return
 	if code == KEY_ESCAPE:
@@ -338,10 +501,10 @@ func _key(code: Key) -> void:
 			command("exit")
 		elif screen == "walk" or screen == "pause":
 			command("pause" if screen == "walk" else "resume")
-	elif code == KEY_ENTER and screen in ["map","descent","landing"]:
+	elif code == KEY_ENTER and screen in ["map","descent","landing","ascent"]:
 		command("land" if screen == "map" else "skip")
 	elif screen == "walk":
-		var actions := {KEY_J:"jumper",KEY_E:"scan",KEY_SHIFT:"dash",KEY_G:"grenade",KEY_Q:"med",
+		var actions := {KEY_M:"survey",KEY_J:"jumper",KEY_E:"scan",KEY_SHIFT:"dash",KEY_G:"grenade",KEY_F:"pulse",KEY_B:"deploy",KEY_Q:"med",
 			KEY_R:"load",KEY_1:"one",KEY_2:"two",KEY_Z:"zoom",KEY_TAB:"pause"}
 		if actions.has(code):
 			command(actions[code])
@@ -350,23 +513,81 @@ func _key(code: Key) -> void:
 func _press(id: int, p: Vector2) -> void:
 	if not overlay.drawn_screen.is_empty() and overlay.drawn_screen != screen:
 		return
+	if screen=="survey" and nav.placing:
+		var d: Vector2 = p/overlay.k-overlay.scope_center
+		if d.length()<=overlay.scope_radius:
+			var yaw: float = 0. if nav.north_up else yard.yaw
+			nav.place(run,d.rotated(-yaw)*nav.SCALES[nav.scale_index]/overlay.scope_radius)
+			return
 	var action: String = overlay.pick(p)
 	if action == "pin":
-		var uv: Vector2 = (p/overlay.k-overlay.chart.position)/overlay.chart.size
-		pin = Vector2((uv.x-.5)*360,(.5-uv.y)*180).snapped(Vector2.ONE*.01)
+		if id>=0 and chart_id<0:
+			chart_id = id
+		if id<0 or id==chart_id:
+			_place_pin(p)
 	elif action == "fire":
-		fire_id = id if id >= 0 else -2
+		if fire_id==-5:
+			fire_id = id if id >= 0 else -2
 	elif action != "":
 		command(action)
 	elif screen == "walk":
 		if id < 0:
 			fire_id = id
 			pointer = p
-		elif p.x < overlay.size.x*.48 and move_id < 0:
-			move_id = id
-			move_from = p
-		else:
+		elif p.x < overlay.size.x*.48:
+			if move_id<0:
+				move_id = id
+				move_from = p
+		elif orbit_id<0:
 			orbit_id = id
+			orbit_at = p
+		elif pinch_id<0:
+			pinch_id = id
+			pinch_at = p
+
+
+func _place_pin(point: Vector2) -> void:
+	var uv: Vector2 = (point/overlay.k-overlay.chart.position)/overlay.chart.size
+	uv = uv.clamp(Vector2.ZERO,Vector2.ONE)
+	pin = Vector2((uv.x-.5)*360,(.5-uv.y)*180).snapped(Vector2.ONE*.01)
+
+
+func _lift(id: int) -> void:
+	if id==chart_id:
+		chart_id = -5
+	if id==move_id:
+		move_id = -5
+		stick = Vector2.ZERO
+	if id==orbit_id:
+		orbit_id = pinch_id
+		orbit_at = pinch_at
+		pinch_id = -5
+	elif id==pinch_id:
+		pinch_id = -5
+	if id==fire_id:
+		fire_id = -5
+
+
+func _drag(event: InputEventScreenDrag) -> void:
+	if screen=="map" and event.index==chart_id:
+		_place_pin(event.position)
+	if screen!="walk":
+		return
+	if event.index==move_id:
+		stick = ((event.position-move_from)/(68.*overlay.k)).limit_length()
+	elif event.index==orbit_id or event.index==pinch_id:
+		var before := orbit_at.distance_to(pinch_at)
+		if event.index==orbit_id:
+			orbit_at = event.position
+		else:
+			pinch_at = event.position
+		if pinch_id>=0:
+			var change := (before-orbit_at.distance_to(pinch_at))/overlay.k
+			yard.distance = clampf(yard.distance+change*.004,.86,1.6)
+		else:
+			yard.yaw -= event.relative.x*.005/overlay.k
+	elif event.index==fire_id and orbit_id<0:
+		yard.yaw -= event.relative.x*.005/overlay.k
 
 
 func _input(event: InputEvent) -> void:
@@ -377,21 +598,12 @@ func _input(event: InputEvent) -> void:
 			_key(event.keycode)
 	elif event is InputEventScreenTouch:
 		touch = true
-		if event.pressed:
+		if event.pressed and not event.canceled:
 			_press(event.index,event.position)
 		else:
-			if move_id == event.index:
-				move_id = -5
-				stick = Vector2.ZERO
-			if orbit_id == event.index:
-				orbit_id = -5
-			if fire_id == event.index:
-				fire_id = -5
+			_lift(event.index)
 	elif event is InputEventScreenDrag:
-		if event.index == move_id:
-			stick = ((event.position-move_from)/(68.*overlay.k)).limit_length()
-		if event.index == orbit_id and screen == "walk":
-			yard.yaw -= event.relative.x*.005
+		_drag(event)
 	elif event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			if event.pressed:

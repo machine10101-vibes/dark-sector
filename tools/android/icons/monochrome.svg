@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 432 432" width="432" height="432" fill="white">
+  <!-- Open arcs and a cutout in the hull keep the spacecraft legible in one ink. -->
+  <g fill="none" stroke="white" stroke-width="10">
+    <path d="M193 123 A101 101 0 0 0 118 245 M239 123 A101 101 0 0 1 314 245"/>
+    <path d="M133 278 A101 101 0 0 0 205 322 M299 278 A101 101 0 0 1 227 322"/>
+  </g>
+  <path fill-rule="evenodd" d="M216 88 L232 185 298 234 329 278 258 245 237 263 226 229 216 319 206 229 195 263 174 245 103 278 134 234 200 185 Z M216 167 L208 193 216 246 224 193 Z"/>
+</svg>

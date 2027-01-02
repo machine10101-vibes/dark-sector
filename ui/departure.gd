@@ -16,6 +16,9 @@ var hull := {}
 var stats := {}
 var unit := 1.
 var origin := Vector2.ZERO
+var resting_origin := Vector2.ZERO
+var keyboard_open := false
+var visible_top := 0.
 var tall := false
 var shade := GradientTexture2D.new()
 var body := Control.new()
@@ -51,6 +54,9 @@ func fit(screen: Vector2) -> void:
 		unit = minf(screen.x * .39 / PANEL.x, screen.y * .76 / PANEL.y)
 		origin = Vector2(screen.x * .061, (screen.y - PANEL.y * unit) * .56)
 	origin = origin.round()
+	resting_origin = origin
+	keyboard_open = false
+	visible_top = 0.
 	body.position = origin
 	body.size = (PANEL * unit).round()
 	for page in body.get_children():
@@ -63,6 +69,31 @@ func fit(screen: Vector2) -> void:
 				list.add_theme_constant_override("separation", roundi(8 * unit))
 				for row in list.get_children():
 					row.fit(unit)
+	queue_redraw()
+
+
+## Visible bounds are in canvas units. Move the controls and their painted
+## labels together, always measuring from the unshifted layout.
+func avoid_keyboard(field: LineEdit, bounds: Vector2) -> void:
+	var raised := field != null and bounds.y > bounds.x and bounds.y-bounds.x < size.y-1.
+	var next := resting_origin
+	if raised:
+		var gap := 14.*unit
+		# Prefer to keep every action accessible. On smaller screens let the
+		# heading scroll away before sacrificing the active input or its label.
+		var top := bounds.x+gap
+		var bottom := bounds.y-gap
+		var input_bottom := field.position.y+field.size.y
+		var panel_y := minf(next.y,bottom-body.size.y)
+		var first_label := 108.*unit
+		next.y = roundf(minf(maxf(panel_y,top-first_label),bottom-input_bottom))
+	var edge := roundf(bounds.x) if raised else 0.
+	if keyboard_open == raised and origin == next and edge == visible_top:
+		return
+	keyboard_open = raised
+	visible_top = edge
+	origin = next
+	body.position = origin
 	queue_redraw()
 
 
@@ -119,18 +150,22 @@ func _draw() -> void:
 	var length := size.y - origin.y + 185 * unit if tall else size.y * .37
 	draw_texture_rect(shade, Rect2(0, 0, length, size.x), false)
 	draw_set_transform(origin, 0., Vector2.ONE * unit)
-	var mark_y := (minf(size.y * .065, 51 * unit) - origin.y) / unit
-	for i in 3:
-		draw_line(Vector2(i*10, mark_y+8), Vector2(i*10+8, mark_y-8), GOLD, 4., true)
-	_label(Vector2(46, mark_y+8),"DARK SECTOR", 22, WHITE, 264, true)
-	if not tall:
-		_label(Vector2(280, mark_y+7),"A S H E N   R E A C H", 16, FAINT)
-	for i in 3:
-		var ink := ICE if i == step else (GREEN if i < step else FAINT)
-		draw_rect(Rect2(i*163, 0, 154, 3), ink if i <= step else Color("335067"))
-		_label(Vector2(i*163, 27),"0%d    %s" % [i+1, STEPS[i]], 18, ink)
+	if keyboard_open:
+		draw_rect(Rect2(-18,-14,516,556),Color("020c1ae8"))
+	else:
+		var mark_y := (minf(size.y * .065, 51 * unit) - origin.y) / unit
+		draw_texture_rect(preload("res://ui/brand/emblem.png"), Rect2(0, mark_y-21, 42, 42), false)
+		draw_texture_rect(preload("res://ui/brand/wordmark.png"), Rect2(52, mark_y-13, 204, 26), false)
+		if not tall:
+			_label(Vector2(280, mark_y+7),"A S H E N   R E A C H", 16, FAINT)
+	if not keyboard_open or origin.y >= visible_top:
+		for i in 3:
+			var ink := ICE if i == step else (GREEN if i < step else FAINT)
+			draw_rect(Rect2(i*163, 0, 154, 3), ink if i <= step else Color("335067"))
+			_label(Vector2(i*163, 27),"0%d    %s" % [i+1, STEPS[i]], 18, ink)
 	var heading := ["Create account" if creating else "Pilot login","Motherships","Choose a world"]
-	_label(Vector2(0, 85), heading[step], 37, WHITE, 480, true)
+	if not keyboard_open or origin.y+44.*unit >= visible_top:
+		_label(Vector2(0, 85), heading[step], 37, WHITE, 480, true)
 	if step == 0:
 		_label(Vector2(0, 135),"EMAIL", 18, ICE)
 		_label(Vector2(0, 234),"PASSWORD", 18, ICE)
@@ -138,7 +173,8 @@ func _draw() -> void:
 			_label(Vector2(0, 333),"CONFIRM PASSWORD", 18, ICE)
 	elif step == 2:
 		_label(Vector2(0, 127),"DEPARTING WITH   /   " + ship_name.to_upper(), 19, ICE, 480)
-	_specs()
+	if not keyboard_open:
+		_specs()
 
 
 func _specs() -> void:

@@ -4,10 +4,10 @@ const updateKey = new URL(document.currentScript.src).searchParams.get('v');
 
 async function gameBytes(progress) {
 	const [base, patch] = await Promise.all([
-		fetch(GODOT_CONFIG.mainPack), fetch('update.bin?v=' + updateKey),
+		fetch(GODOT_CONFIG.mainPack), loadPatch(),
 	]);
-	if (!base.ok || !patch.ok) throw Error('Game download failed. Refresh to retry.');
-	const bytes = await patch.arrayBuffer();
+	if (!base.ok) throw Error('Game download failed. Refresh to retry.');
+	const bytes = patch;
 	const end = 4 + new DataView(bytes).getUint32(0, true);
 	const plan = JSON.parse(new TextDecoder().decode(new Uint8Array(bytes, 4, end-4)));
 	if (!plan.digest.startsWith(updateKey) || plan.base !== GODOT_CONFIG.fileSizes['index.pck']) {
@@ -37,6 +37,28 @@ async function gameBytes(progress) {
 	}
 	if (offset !== plan.base || index !== plan.same.length) throw Error('Incomplete game download. Refresh to retry.');
 	return game;
+}
+
+// GitHub Pages limits individual binary API uploads. The patch is stored as
+// cache-busted chunks and reassembled in memory before applying it.
+async function loadPatch() {
+	const manifestResponse = await fetch('update-parts.json?v=' + updateKey);
+	if (!manifestResponse.ok) throw Error('Game update manifest unavailable. Refresh to retry.');
+	const manifest = await manifestResponse.json();
+	const chunks = await Promise.all(manifest.files.map(path =>
+		fetch(path + '?v=' + updateKey).then(response => {
+			if (!response.ok) throw Error('Game update chunk unavailable. Refresh to retry.');
+			return response.arrayBuffer();
+		})
+	));
+	const total = chunks.reduce((sum, chunk) => sum + chunk.byteLength, 0);
+	const bytes = new Uint8Array(total);
+	let offset = 0;
+	for (const chunk of chunks) {
+		bytes.set(new Uint8Array(chunk), offset);
+		offset += chunk.byteLength;
+	}
+	return bytes.buffer;
 }
 
 window.startSector = async function (options) {

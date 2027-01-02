@@ -43,6 +43,8 @@ func _run() -> void:
 		await process_frame
 	var game = root.get_node("Game")
 	var online = root.get_node("Online")
+	online.world_id = "world-1"
+	online.mothership_id = "test-ship"
 	online._since = 8
 	for response in [[HTTPRequest.RESULT_TIMEOUT, 0, ""], [0, 200, ""], [0, 503, "Down"], [0, 200, "{"]]:
 		online._live_busy = true
@@ -53,6 +55,13 @@ func _run() -> void:
 	online._live_done(0,200,PackedStringArray(),JSON.stringify({"seq":9,"pilots":[]}).to_utf8_buffer())
 	if online._since != 9:
 		_fail("A valid world snapshot after a timeout must still apply")
+		return
+	online.world_id = ""
+	online.mothership_id = ""
+	online._reset_live()
+	online._live_done(0,200,PackedStringArray(),JSON.stringify({"seq":10,"pilots":[]}).to_utf8_buffer())
+	if online._since != 0:
+		_fail("A late snapshot must not repopulate the previous flight")
 		return
 	var view = main.sector
 	var hud = main.hud

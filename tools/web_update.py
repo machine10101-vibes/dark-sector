@@ -91,5 +91,17 @@ if __name__ == '__main__':
         html = html.replace('engine.startGame({', '(window.startSector || engine.startGame.bind(engine))({')
         (root/'index.pck').write_bytes(base)
         (root/'update.bin').write_bytes(update)
+        # GitHub's contents API truncates large binary blobs. Keep deployment
+        # uploads below that limit and let pack-loader.js reassemble them.
+        chunk_size = 600_000
+        files = []
+        for offset in range(0, len(update), chunk_size):
+            name = f'update-v{key}-{offset // chunk_size:02d}.bin'
+            (root/name).write_bytes(update[offset:offset + chunk_size])
+            files.append(name)
+        (root/'update-parts.json').write_text(json.dumps(
+            {'version': key, 'bytes': len(update),
+             'sha256': hashlib.sha256(update).hexdigest(), 'files': files},
+            separators=(',', ':')) + '\n')
         (root/'index.html').write_text(html)
         print("Changed bytes including manifest", len(update))

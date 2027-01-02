@@ -34,6 +34,12 @@ var filter_tab := 3
 var route := PackedVector3Array()
 var previous_view := {}
 var close_view := {}
+const PlanetView := preload("res://ui/planet_view.gd")
+var planet: PlanetView
+
+
+func inspecting() -> bool:
+	return planet != null and planet.active and route.is_empty()
 
 
 func _snapshot() -> Dictionary:
@@ -50,6 +56,8 @@ func _restore(view: Dictionary) -> void:
 
 
 func unfocus() -> void:
+	if planet != null:
+		planet.stop()
 	_restore(previous_view)
 	previous_view = {}
 	selected = {}
@@ -69,6 +77,8 @@ func filter_markers(group: Array, active: bool, tab := 3) -> void:
 func toggle_route(mark: Dictionary) -> void:
 	if not route.is_empty():
 		route.clear()
+		if planet != null:
+			planet.changed = true
 		_restore(close_view)
 		return
 	if selected.is_empty() or mark.is_empty():
@@ -188,6 +198,14 @@ func focus(entry: Dictionary) -> void:
 		previous_view = _snapshot()
 	route.clear()
 	selected = entry
+	if entry.kind == "planet":
+		if planet == null:
+			planet = PlanetView.new()
+			add_child(planet)
+		planet.inspect(entry.source)
+		planet.pixels = size
+	elif planet != null:
+		planet.stop()
 	center = entry.point
 	var sun := -center.normalized()
 	yaw = atan2(sun.x, sun.z) + .64 if center.length() > 0. else .4
@@ -200,6 +218,8 @@ func focus(entry: Dictionary) -> void:
 
 func fit(scale_by: float) -> void:
 	unit = scale_by
+	if planet != null:
+		planet.changed = true
 	var overview := selected.is_empty() and is_equal_approx(span, home_span)
 	# Horizontal and vertical margins include labels and the nearest rim.
 	home_span = catalog.extent * 2.19
@@ -234,9 +254,16 @@ func _refresh() -> void:
 func _process(_delta: float) -> void:
 	if dirty and catalog != null and size.x > 0. and size.y > 0.:
 		_refresh()
+	if inspecting() and planet.changed and size.x > 1. and size.y > 1.:
+		planet.refresh(size)
+		queue_redraw()
 
 
 func zoom(factor: float, anchor := Vector2.INF) -> void:
+	if inspecting():
+		# Cover the range from planetary radii to metres in a few wheel turns.
+		planet.zoom(pow(factor,2.6),anchor)
+		return
 	var before := span
 	var minimum := 36.
 	if not selected.is_empty() and selected.kind in ["planet", "moon", "star"]:
@@ -279,9 +306,16 @@ func _drag(id: int, at: Vector2) -> void:
 		for other in pointers:
 			if other != id:
 				var fixed: Vector2 = pointers[other]
-				zoom(maxf(previous.distance_to(fixed), 8.) / maxf(at.distance_to(fixed), 8.), (fixed + at) * .5)
+				var factor := maxf(previous.distance_to(fixed), 8.) / maxf(at.distance_to(fixed), 8.)
+				if inspecting():
+					planet.zoom(factor,(fixed+previous)*.5)
+					planet.drag((fixed+previous)*.5,(fixed+at)*.5)
+					return
+				zoom(factor, (fixed + at) * .5)
 				_pan(delta * .5)
 				break
+	elif inspecting():
+		planet.drag(previous,at)
 	elif pan_mode or id == -2:
 		_pan(delta)
 	else:
@@ -319,6 +353,12 @@ func _notification(what: int) -> void:
 
 
 func _pick(at: Vector2) -> void:
+	if inspecting():
+		if at.distance_to(Vector2(size.x-43.*unit,43.*unit)) < 32.*unit:
+			planet.north_up()
+		else:
+			planet.select_point(at)
+		return
 	if at.distance_to(Vector2(size.x - 43. * unit, 43. * unit)) < 32. * unit:
 		yaw = 0.
 		pitch = PI / 2.
@@ -365,9 +405,34 @@ func _draw_route() -> void:
 			draw_polyline([tip-v+v.orthogonal(), tip, tip-v-v.orthogonal()], Catalog.JADE, 2. * unit, true)
 
 
+func _draw_planet() -> void:
+	var area := Rect2(Vector2.ZERO,size)
+	draw_rect(area,Color("020815"))
+	var sky := planet.stars
+	var crop := size*minf(sky.get_width()/size.x,sky.get_height()/size.y)
+	draw_texture_rect_region(sky,area,Rect2((sky.get_size()-crop)*.5,crop),Color(.35,.42,.55))
+	draw_texture_rect(planet.get_texture(),area,false)
+	var pivot := size*.5
+	for i in 4:
+		var axis := Vector2.from_angle(i*PI*.5)*unit
+		draw_line(pivot+axis*6.,pivot+axis*15.,Color("001021bb"),3.5*unit,true)
+		draw_line(pivot+axis*6.,pivot+axis*15.,Color("ceffff"),1.4*unit,true)
+	draw_circle(pivot,1.6*unit,Color.WHITE)
+	var pin := planet.pin()
+	var habitat := planet.atlas.at_pin(pin)
+	var text := "%s   /   %s" % [selected.title.to_upper(),habitat.label]
+	var coords := "%.5f° %s    %.5f° %s" % [absf(pin.y),"S" if pin.y<0 else "N",absf(pin.x),"W" if pin.x<0 else "E"]
+	var w := minf(size.x-100.*unit,272.*unit)
+	draw_rect(Rect2(10.*unit,10.*unit,w,55.*unit),Color("03101ee8"))
+	draw_rect(Rect2(10.*unit,10.*unit,2.*unit,55.*unit),selected.tint)
+	draw_string(ThemeKit.CONSOLE,Vector2(21,32)*unit,text,HORIZONTAL_ALIGNMENT_LEFT,w-16.*unit,roundi(17*unit),selected.tint)
+	draw_string(ThemeKit.CONSOLE,Vector2(21,54)*unit,coords,HORIZONTAL_ALIGNMENT_LEFT,w-16.*unit,roundi(15*unit),Color.WHITE)
+	_instruments()
+
+
 func _instruments() -> void:
 	# Scale at the camera pivot, measured across the chart in screen space.
-	var per_pixel := -eye.to_local(center).z / _focal()
+	var per_pixel := planet.metres_per_pixel() if inspecting() else -eye.to_local(center).z / _focal()
 	if per_pixel <= 0. or not is_finite(per_pixel):
 		return
 	var limit := 104. * unit * per_pixel
@@ -378,9 +443,15 @@ func _instruments() -> void:
 	var tick := Vector2.UP * 5. * unit
 	draw_rect(Rect2(start - Vector2(8., 28.) * unit, Vector2(maxf(end.x - start.x, 62. * unit) + 16. * unit, 38. * unit)), Color("03101ecc"))
 	draw_polyline([start+tick, start, end, end+tick], Catalog.CYAN, 1.6 * unit, true)
-	draw_string(ThemeKit.CONSOLE, start + tick * 1.9, "%d m" % roundi(metres), HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(15 * unit), Color.WHITE)
+	var label := "%d km" % roundi(metres/1000.) if metres >= 1000. else str(metres)+" m"
+	draw_string(ThemeKit.CONSOLE, start + tick * 1.9, label, HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(15 * unit), Color.WHITE)
 	var hub := Vector2(size.x - 43. * unit, 43. * unit)
 	var needle := Vector2.from_angle(yaw - PI * .5)
+	if inspecting():
+		var north := Vector3.UP.slide(planet.normal())
+		needle = Vector2(north.dot(planet.axes.x),-north.dot(planet.axes.y)).normalized()
+		if needle.is_zero_approx():
+			needle = Vector2.UP
 	var side := needle.orthogonal()
 	draw_circle(hub, 31. * unit, Color("03101ee6"))
 	draw_circle(hub, 30. * unit, Color("46869a"), false, 1.3 * unit, true)
@@ -398,6 +469,9 @@ func _draw() -> void:
 	points.clear()
 	labels.clear()
 	reserved.clear()
+	if inspecting():
+		_draw_planet()
+		return
 	var bounds := Rect2(Vector2.ZERO, size)
 	var focal := _focal()
 	reserved.append(Rect2(size.x - 78.*unit, 0, 78.*unit, 78.*unit))

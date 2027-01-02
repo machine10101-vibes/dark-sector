@@ -40,6 +40,34 @@ func _tap(control: Control) -> void:
 		Input.parse_input_event(mouse)
 		await _settle()
 
+func _touch(control: Control, point := Vector2.INF) -> void:
+	var pos := root.get_screen_transform() * (control.get_global_rect().get_center() if point == Vector2.INF else point)
+	for pressed in [true, false]:
+		var touch := InputEventScreenTouch.new()
+		touch.index = 0
+		touch.position = pos
+		touch.pressed = pressed
+		Input.parse_input_event(touch)
+		await _settle()
+
+
+func _keyboard(menu, fields: Array) -> void:
+	var dock = menu.dock
+	var rest: Vector2 = dock.body.position
+	var height: float = dock.size.y
+	for window in [Vector2(0,.555),Vector2(.14,.57),Vector2(0,.32)]:
+		var bounds: Vector2 = window*height
+		for field in fields:
+			field.grab_focus()
+			dock.avoid_keyboard(field,bounds)
+			var frame: Rect2 = field.get_global_rect()
+			_check(frame.position.y >= bounds.x and frame.end.y < bounds.y,"Covered input "+field.placeholder_text)
+			_check(dock.origin == dock.body.position,"Field labels must follow the form")
+		# The keyboard can disappear without a blur event.
+		dock.avoid_keyboard(fields.back(),Vector2(0,height))
+		_check(dock.body.position == rest and not dock.keyboard_open,"Keyboard left the form raised")
+	fields.back().release_focus()
+
 
 func _departure(menu) -> void:
 	var online = root.get_node("Online")
@@ -53,8 +81,10 @@ func _departure(menu) -> void:
 		menu._show_login()
 		await _settle()
 		_check(menu.login_plate.get_global_rect().encloses(menu.sign_in_button.get_global_rect()),"Sign in visible at %s" % size)
+		_keyboard(menu,[menu.email_edit,menu.password_edit])
 		menu._begin_create()
 		await _settle()
+		_keyboard(menu,[menu.email_edit,menu.password_edit,menu.confirm_edit])
 		for field in [menu.email_edit, menu.password_edit, menu.confirm_edit, menu.create_button, menu.login_back]:
 			_check(field.is_visible_in_tree() and root.get_visible_rect().encloses(field.get_global_rect()), "Form control at %s" % size)
 		_check(not menu.create_button.get_global_rect().intersects(menu.login_back.get_global_rect()), "Account actions clear")
@@ -139,6 +169,66 @@ func _check_flight(view, sim) -> void:
 	_check(picked_ore, "No visible ore could be picked after orbiting")
 
 
+func _commission(menu) -> void:
+	var online = root.get_node("Online")
+	var picker = menu.select_box
+	var initial_size := root.size
+	online.token = "test-token"
+	online.busy = true
+	var final := 0
+	for size in [Vector2i(360,714), Vector2i(412,915), Vector2i(844,390), Vector2i(1280,720)]:
+		root.size = size
+		ScreenKit.pinned = "touch" if size.x < 900 else "desk"
+		menu._show_ships()
+		online._queue.clear()
+		menu._fill_ships(true, {"motherships":[]})
+		await _settle()
+		await _tap(menu.commission)
+		_check(picker.is_visible_in_tree(), "Cannot open commission screen at %s" % size)
+		for action in picker.buttons + [picker.confirm, picker.back]:
+			_check(root.get_visible_rect().encloses(action.get_global_rect()), "Clipped %s at %s" % [action.text, size])
+		for i in [1,2,0,2,final]:
+			var button: Button = picker.buttons[i]
+			var id: String = menu.Yard.HULLS[i]
+			var hull: Dictionary = root.get_node("Game").defs.ships[id]
+			var pos: Vector3 = menu.stage.hulls[id].root.global_position
+			var point: Vector2 = menu.stage.camera.unproject_position(pos) / menu.stage_view.get_visible_rect().size * picker.size
+			_check(button.get_global_rect().has_point(point), "Misaligned model for %s at %s" % [id,size])
+			if size.x >= 900:
+				await _tap(button)
+			else:
+				await _touch(button,point)
+			_check(button.button_pressed and picker.selected == id, "Could not select %s at %s" % [id,size])
+			_check(picker.art == Silhouette.portrait(id) and picker.confirm.text == "Commission " + hull.callsign, "Wrong preview for " + id)
+			_check(picker.stats.yaw_deg == Fit.stats(root.get_node("Game").defs, {"class_id":id,"modules":[]}).yaw_deg,"Wrong stats for " + id)
+			_check(online._queue.is_empty(), "Preview must never create a ship")
+		var chosen: String = menu.Yard.HULLS[final]
+		await _touch(picker.confirm)
+		await _touch(picker.confirm)
+		_check(picker.pending and online._queue.size() == 1, "Commission exactly once at %s" % size)
+		if not online._queue.is_empty():
+			var job: Dictionary = online._queue.pop_front()
+			_check(job.method == "POST" and job.path == "/api/motherships" and job.body.class_id == chosen, "Wrong class sent")
+		if final == 1:
+			menu._on_online("/api/motherships",false,{"error":"Try again"})
+			_check(not picker.pending and picker.selected == chosen and not picker.confirm.disabled, "Keep selection for retry")
+			await _touch(picker.confirm)
+			online._queue.clear()
+		var built := {"id":"built","class_id":chosen}
+		menu._on_online("/api/motherships",true,{"mothership":built})
+		_check(menu.ships_box.visible and online._queue.size() == 1 and online._queue[0].method == "GET","Refresh after commission")
+		online._queue.clear()
+		menu._on_online("/api/motherships",true,{"motherships":[{"id":"old","class_id":"vesper"},built]})
+		await _settle()
+		_check(menu.selected_id == "built" and menu.selected_class == chosen, "Select newly commissioned ship")
+		final = (final+1)%3
+	online.busy = false
+	online.token = ""
+	root.size = initial_size
+	ScreenKit.pinned = ""
+	await _settle()
+
+
 func _run() -> void:
 	# Some headless drivers start with a 64px window, triggering phone scaling.
 	if DisplayServer.get_name() == "headless" and root.size.x < 128:
@@ -191,11 +281,7 @@ func _run() -> void:
 	register.closed.emit()
 	_check(menu.root_box.visible and not register.visible, "Back must return to the menu")
 	_check(_has_button(menu.root_box, "Reach chart") and menu.chart != null, "Reach chart is on the menu")
-	menu._show_select()
-	await _settle()
-	_check(root.get_visible_rect().encloses(menu.select_box.get_global_rect()), "Keel selector clipped")
-	if menu.select_row.columns == 3:
-		_check(menu.select_scroll.size.y >= menu.select_row.size.y, "Commissioning actions clipped")
+	await _commission(menu)
 	menu.start_game.emit("kestrel")
 	var game = root.get_node("Game")
 	game.paused = true

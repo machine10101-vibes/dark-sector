@@ -17,6 +17,7 @@ var helm := {"thrust": 0.0, "retro": 0.0, "rot": 0.0, "strafe": 0.0, "fire": fal
 ## One-shot helm and wing orders from the keys and the strip, read by the next frame.
 var orders := {}
 var _cloud_clock := 0.0
+var _log_ship := ""
 
 
 func _ready() -> void:
@@ -33,6 +34,8 @@ func _ready() -> void:
 
 
 func save_path() -> String:
+	if _log_ship != "":
+		return "user://dark_sector_%s.json" % _log_ship.validate_filename()
 	return "user://dark_sector_save.json"
 
 
@@ -40,11 +43,18 @@ func has_save() -> bool:
 	return FileAccess.file_exists(save_path())
 
 
-func begin_new(class_id: String) -> void:
+func _reset_flight(ship_id: String) -> void:
 	duel = false
 	combat = false
-	orders = {}
-	helm.brake = 0.0
+	orders.clear()
+	for key in helm:
+		helm[key] = false if key == "fire" else 0.
+	_cloud_clock = 0.
+	_log_ship = ship_id
+
+
+func begin_new(class_id: String) -> void:
+	_reset_flight(Online.mothership_id if Online.in_world() else "")
 	sim = SectorSim.new(defs)
 	sim.new_game(class_id)
 	zoom = 0.9
@@ -85,7 +95,10 @@ func begin_duel(settings := {}) -> void:
 		rival.max_screen = 0.
 	rival.hp = rival.max_hp
 	rival.home = sim.player.pos
-	rival.pos = rival.home + Vector2(194, -124)
+	var offset := Vector2(194,-124)
+	if settings.has("range_m"):
+		offset = offset.normalized()*clampf(settings.range_m,120.,360.)
+	rival.pos = rival.home + offset
 	sim.player.rot = (rival.pos - sim.player.pos).angle()
 	rival.rot = sim.player.rot + PI - float(settings.get("bearing",0.))
 	rival.fire_cd = 2.4
@@ -119,9 +132,7 @@ func snapshot() -> Dictionary:
 
 
 func cloud_save() -> void:
-	if duel or sim == null:
-		return
-	if not Online.signed_in() or Online.mothership_id == "":
+	if duel or sim == null or not sim.player.alive or not Online.in_world() or _log_ship != Online.mothership_id:
 		return
 	Online.push_save(snapshot())
 
@@ -131,20 +142,23 @@ func write_save() -> String:
 		return "Duels do not change the campaign log."
 	if sim == null:
 		return "Nothing to write."
+	if not sim.player.alive:
+		return "The last flight checkpoint was preserved."
 	var data := snapshot()
+	if Online.in_world() and _log_ship == Online.mothership_id:
+		Online.push_save(data)
 	var file := FileAccess.open(save_path(), FileAccess.WRITE)
 	if file == null:
 		return "The slate would not take the log."
 	file.store_string(JSON.stringify(data, "\t"))
 	file.close()
-	cloud_save()
 	sim.say("Log written.")
 	sim.sfx("save")
 	return "Log written."
 
 
 func _process(delta: float) -> void:
-	if duel or sim == null or not Online.in_world():
+	if duel or sim == null or mode == "menu" or not Online.in_world():
 		return
 	_cloud_clock += delta
 	var hurry: bool = float(sim.player.get("hurt_cd", 0.0)) > 0.0
@@ -153,24 +167,46 @@ func _process(delta: float) -> void:
 		cloud_save()
 
 
+func _ship_record(row: Variant) -> bool:
+	return row is Dictionary and row.has_all(["class_id", "pos", "vel", "hp", "max_hp", "rot", "alive"]) and row.get("cargo") is Dictionary
+
+
+func _check_log(data: Dictionary) -> String:
+	if int(data.get("version", 0)) != 1:
+		return "This log needs a different game version."
+	for key in ["player", "scans", "deposits", "heat", "memory", "quest_flags", "claim"]:
+		if not data.get(key) is Dictionary:
+			return "The ship log is incomplete."
+	if not data.has("galaxy_seed") or not data.has("time") or not data.get("actors") is Array or not data.get("craft") is Array:
+		return "The ship log is incomplete."
+	if not _ship_record(data.player) or not data.player.get("modules") is Array:
+		return "The ship log is incomplete."
+	for actor in data.actors:
+		if not _ship_record(actor):
+			return "The flight log is incomplete."
+	for craft in data.craft:
+		if not craft is Dictionary or not craft.has_all(["pos", "vel", "hp", "rot", "battery"]):
+			return "The craft log is incomplete."
+	if not data.get("berths", []) is Array:
+		return "The hangar log is incomplete."
+	for berth in data.get("berths", []):
+		if not berth is Dictionary or not berth.has("class_id") or not _ship_record(berth.get("ship")):
+			return "The hangar log is incomplete."
+	if not defs.ships.has(data.player.get("class_id", "")):
+		return "This log has an unknown ship."
+	return ""
+
+
 func load_online(data: Dictionary, class_id: String) -> String:
 	if data.is_empty():
 		begin_new(class_id)
 		return ""
-	if int(data.get("version", 0)) != 1:
-		return "That mothership log is from another keel."
-	duel = false
-	combat = false
-	sim = SectorSim.new(defs)
-	sim.from_dict(data)
-	zoom = clampf(float(data.get("camera_zoom", 0.9)), MIN_ZOOM, MAX_ZOOM)
-	view = "free" if str(data.get("camera_view", "classic")) == "free" else "classic"
-	paused = false
-	mode = "berth"
-	return ""
+	return _restore_log(data, Online.mothership_id if Online.in_world() else "")
 
 
 func try_load() -> String:
+	if duel:
+		return "Return to the campaign to load a checkpoint."
 	if not has_save():
 		return "No log on the slate."
 	var file := FileAccess.open(save_path(), FileAccess.READ)
@@ -180,10 +216,14 @@ func try_load() -> String:
 	file.close()
 	if typeof(data) != TYPE_DICTIONARY:
 		return "The log did not parse."
-	if int(data.get("version", 0)) != 1:
-		return "That log is from another keel."
-	duel = false
-	combat = false
+	return _restore_log(data, _log_ship)
+
+
+func _restore_log(data: Dictionary, ship_id: String) -> String:
+	var problem := _check_log(data)
+	if problem != "":
+		return problem
+	_reset_flight(ship_id)
 	sim = SectorSim.new(defs)
 	sim.from_dict(data)
 	zoom = clampf(float(data.get("camera_zoom", 0.9)), MIN_ZOOM, MAX_ZOOM)

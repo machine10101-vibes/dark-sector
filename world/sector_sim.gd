@@ -235,8 +235,12 @@ func answer_hail(choice: String) -> bool:
 			return false
 
 
-func reseat() -> bool:
-	var sheared: Array = player.get("sheared", [])
+func reseat(only := "") -> bool:
+	var sheared: Array = player.get("sheared", []).duplicate()
+	if only != "":
+		if not in_city() or not player.alive or not only in player.modules or not only in sheared:
+			return false
+		sheared = [only]
 	if sheared.is_empty():
 		say("Nothing on the keel is sheared.")
 		return false
@@ -248,7 +252,7 @@ func reseat() -> bool:
 	var names: Array = []
 	for module_id in sheared:
 		names.append(str(defs.modules.get(module_id, {}).get("name", module_id)))
-	player.sheared = []
+		player.sheared.erase(module_id)
 	_sync_hull(player)
 	say("Reseated %s for %d scrip. The parts are live again." % [", ".join(names), cost])
 	sfx("install")
@@ -1055,6 +1059,8 @@ func damage_unit(unit: Dictionary, amount: float, attacker: String, style: Strin
 		if float(unit.hp) <= 0.0:
 			unit.hp = 0.0
 			unit.state = "lost"
+			if gauntlet.get("state")=="fight" and unit.team=="captain":
+				gauntlet.loss = true
 			_note_blast(unit, 0.55, style)
 			say("%s lost. Write it off the board." % unit.name)
 			sfx("destroyed", unit.pos)
@@ -1093,6 +1099,8 @@ func damage_unit(unit: Dictionary, amount: float, attacker: String, style: Strin
 				salvo._notify("DISCHARGE   +10", .75)
 			_note_blast(unit, .59, "discharge")
 			sfx("intercept")
+	if gauntlet.get("state")=="fight" and is_same(unit,player) and amount>0.:
+		gauntlet.damaged = true
 	unit.hp = float(unit.hp) - amount
 	unit.hurt_cd = 0.4
 	if unit.hp > 0 and unit.hp <= unit.max_hp * 0.7 and unit.hp + amount > unit.max_hp * 0.7:
@@ -1757,7 +1765,7 @@ func trial_solution(weapon: String, charge: float) -> Dictionary:
 	elif weapon == "arc":
 		power = Penetration.arc_damage(charge)
 	elif weapon == "flak":
-		power *= 1. - .45 * player.pos.distance_to(rival.pos) / Salvo.FLAK_RANGE
+		power = Salvo.flak_damage(player.pos.distance_to(rival.pos),rival.max_hp)
 	var bearing: float = (player.pos - rival.pos).angle() - rival.rot
 	return Penetration.solve(rival.class_id,bearing,weapon,maxf(0.,power),rival.plating,rival.pin)
 
@@ -1894,15 +1902,13 @@ func _kill(unit: Dictionary, attacker: String, style: String = "pulse") -> void:
 	unit.thrusting = false
 	var drone := str(unit.class_id) == "mite"
 	_note_blast(unit, 0.7 if drone else 1.0, style)
+	if not gauntlet.is_empty() and unit.team=="red_keel":
+		Gauntlet.record_kill(self)
 	if drone:
 		sfx("destroyed", unit.pos)
 		if attacker == str(player.agent_id):
 			player.scrip = int(player.get("scrip", 0)) + 1
-		if not gauntlet.is_empty():
-			gauntlet.kills = int(gauntlet.kills) + 1
 		return
-	if not gauntlet.is_empty() and str(unit.team) == "red_keel":
-		gauntlet.kills = int(gauntlet.kills) + 1
 	var wreck = {
 		"id": "wreck_%d" % wrecks.size(),
 		"agent_id": unit.agent_id,

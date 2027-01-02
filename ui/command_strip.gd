@@ -243,6 +243,10 @@ func _plate(sim) -> void:
 
 
 static func state_word(sim, item: Dictionary) -> String:
+	if item.state not in ["docked","lost","returning"] and item.has("mission"):
+		if item.mission.kind=="mine":
+			return "TRIP %d/%d" % [item.mission.trip,CraftOrders.MINING_TRIPS]
+		return str(item.target).to_upper()
 	match str(item.state):
 		"docked":
 			var left := float(item.get("rearm", 0.0))

@@ -20,6 +20,7 @@ var batches := {}
 var jets: Array[MeshInstance3D] = []
 var signature := []
 var portrait := false
+var focus := ""
 
 
 func build(source) -> void:
@@ -185,8 +186,8 @@ func _hall() -> void:
 		finish.corona(self,base-v*2.6,4.,FIRE)
 
 
-func preview(hull: String, shapes: Array, paint: String, engine: bool) -> void:
-	var key := [hull, shapes, paint, engine]
+func preview(hull: String, shapes: Array, paint: String, engine: bool, modules := []) -> void:
+	var key := [hull, shapes, paint, engine, modules]
 	if signature == key:
 		return
 	signature = key
@@ -205,12 +206,17 @@ func preview(hull: String, shapes: Array, paint: String, engine: bool) -> void:
 		part.mesh = stage.model(Silhouette.fitting_id(hull, shape))
 		part.transform = Silhouette.mount(hull, shape)
 		finish.plate(part, finish.AMBER if shape in ["coil","lance","sponson"] else trim, 1.6)
+		for id in modules:
+			if Game.defs.modules[id].shape == shape:
+				part.name = id
+				break
 		vessel.add_child(part)
 		box = box.merge(part.transform * part.mesh.get_aabb())
 	if DeckGun.MOUNTS.has(hull):
 		var gun := DeckGun.new()
 		vessel.add_child(gun)
 		gun.build(hull, trim)
+	finish.equipment.mount(vessel,hull,modules)
 	var scale_factor := minf(14.3 / maxf(box.size.x, box.size.z), 4.1 / box.size.y)
 	vessel.scale = Vector3.ONE * scale_factor
 	vessel.position = -box.get_center() * scale_factor
@@ -231,8 +237,16 @@ func frame() -> void:
 	var field := maxf(.316, .406 / maxf(.73, aspect - .87)) if not portrait else maxf(.57, .46/aspect)
 	field *= zoom
 	camera.fov = rad_to_deg(2.*atan(field))
-	camera.position = Vector3(sin(yaw)*cos(elevation),sin(elevation),cos(yaw)*cos(elevation))*distance
-	camera.look_at(Vector3.ZERO)
+	var target := Vector3.ZERO
+	if not focus.is_empty() and vessel and vessel.has_node(focus):
+		var part := vessel.get_node(focus) as MeshInstance3D
+		var bounds := part.mesh.get_aabb()
+		target = part.to_global(bounds.get_center())
+		distance = bounds.size.length()*part.global_basis.get_scale().x*.87/maxf(.15,field/zoom)
+		if portrait:
+			distance *= 1.72
+	camera.position = target + Vector3(sin(yaw)*cos(elevation),sin(elevation),cos(yaw)*cos(elevation))*distance
+	camera.look_at(target)
 	if portrait:
 		var height := maxf(1190.,686./aspect)
 		camera.rotate_object_local(Vector3.RIGHT,-atan(field*746./height))

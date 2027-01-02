@@ -325,6 +325,11 @@
       "module": "ready_rack",
       "cost": { "aluminum": 2, "iron": 1 }
     },
+    {"id": "pulse_relay", "module": "pulse_relay", "seconds": 6, "cost": {"copper": 3, "gold": 1, "iron": 1}},
+    {"id": "aegis_frame", "module": "aegis_frame", "seconds": 8, "cost": {"iron": 3, "wreck_plate": 2, "gold": 1}},
+    {"id": "vector_drive", "module": "vector_drive", "seconds": 6, "cost": {"aluminum": 3, "copper": 2, "gold": 1}},
+    {"id": "survey_pod", "module": "survey_pod", "seconds": 4, "cost": {"aluminum": 2, "iron": 2, "copper": 1}},
+    {"id": "tender_bay", "module": "tender_bay", "seconds": 7, "cost": {"wreck_plate": 2, "aluminum": 2, "copper": 2}},
     {"id": "ember_relic", "module": "ember_relic", "print": "ember", "seconds": 10, "cost": {"alloy_billet": 2, "circuit_lace": 1}},
     {"id": "prism_relic", "module": "prism_relic", "print": "prism", "seconds": 10, "cost": {"alloy_billet": 1, "circuit_lace": 1, "hull_resin": 1}},
     {"id": "grudge_relic", "module": "grudge_relic", "print": "grudge", "seconds": 10, "cost": {"alloy_billet": 2, "hull_resin": 1, "iron": 2}},
