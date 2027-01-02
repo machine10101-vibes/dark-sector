@@ -2,6 +2,18 @@ class_name PocketRules
 extends RefCounted
 
 
+# Matching indices keep food, pens and their original actions together.
+const BEDS := ["crop","shade","kiln","rime"]
+const PENS := ["animal","moth","newt","hare"]
+const SOW := ["sow","sow_shade","sow_kiln","sow_rime"]
+const REAP := ["harvest","harvest_shade","harvest_kiln","harvest_rime"]
+const STOCK := ["stock","stock_moth","stock_newt","stock_hare"]
+const FEED := ["feed","feed_moth","feed_newt","feed_hare"]
+const STORE := ["store_seed","store_shade","store_kiln","store_rime"]
+const TAKE := ["take_seed","take_shade","take_kiln","take_rime"]
+const AUTO := ["auto_animal","auto_moth","auto_newt","auto_hare"]
+
+
 static func blank() -> Dictionary:
 	return {
 		"pocket_id": "hollow_latch",
@@ -22,6 +34,8 @@ static func blank() -> Dictionary:
 		"hare": {"id": "", "alive": false, "hunger": 0.0, "warned": false},
 		"defense": {"online": false, "cooldown": 0.0, "ward": false},
 		"vault": 0,
+		"pantry": {"shade":0,"kiln":0,"rime":0},
+		"feeders": {"animal":false,"moth":false,"newt":false,"hare":false},
 	}
 
 
@@ -76,7 +90,13 @@ static func normalize(raw: Dictionary) -> Dictionary:
 	claim.defense.online = bool(claim.defense.online)
 	claim.defense.ward = bool(claim.defense.get("ward", false))
 	claim.defense.cooldown = float(claim.defense.cooldown)
-	claim.vault = int(raw.get("vault", 0))
+	claim.vault = maxi(0,int(raw.get("vault",0)))
+	_overlay(claim.pantry,raw.get("pantry",{}))
+	_overlay(claim.feeders,raw.get("feeders",{}))
+	for key in claim.pantry:
+		claim.pantry[key] = maxi(0,int(claim.pantry[key]))
+	for key in PENS:
+		claim.feeders[key] = bool(claim.feeders[key])
 	claim.agent_id = str(claim.agent_id)
 	claim.pocket_id = str(claim.pocket_id)
 	return claim
@@ -119,6 +139,30 @@ static func confirm_walk(sim) -> void:
 
 
 static func act(sim, action: String) -> String:
+	if not sim.player.alive:
+		return ""
+	if action in STORE or action in TAKE:
+		return _transfer(sim,STORE.find(action) if action in STORE else TAKE.find(action),action in STORE)
+	if action in AUTO:
+		var pen: String = PENS[AUTO.find(action)]
+		if not _live(sim.claim) or not sim.claim[pen].alive:
+			return ""
+		sim.claim.feeders[pen] = not sim.claim.feeders[pen]
+		return _said(sim,"%s feeder %s" % [_rules(sim)[pen].name,"on" if sim.claim.feeders[pen] else "off"])
+	if action in ["sow_all","harvest_all","feed_due"]:
+		return _batch(sim,action)
+	if action=="patch_all":
+		var count := patch_count(sim)
+		if count<1:
+			return ""
+		for i in count:
+			patch_core(sim)
+		return _said(sim,"Used %d billets. Core at %d." % [count,sim.claim.integrity])
+	if action=="restore_core":
+		if not can_restore(sim):
+			return ""
+		print_core(sim)
+		return plant(sim)
 	match action:
 		"print_core":
 			return print_core(sim)
@@ -164,46 +208,124 @@ static func act(sim, action: String) -> String:
 			return stake_turret(sim)
 		"patch":
 			return patch_core(sim)
-		"store_seed":
-			return store_seed(sim)
-		"take_seed":
-			return take_seed(sim)
 		_:
 			return ""
 
 
-static func availability(sim) -> Dictionary:
-	var rules: Dictionary = _rules(sim)
-	var claim: Dictionary = sim.claim
-	var crop: Dictionary = claim.crop
-	var animal: Dictionary = claim.animal
-	var alive_core := bool(claim.core) and not bool(claim.frozen)
-	return {
-		"print_core": int(sim.player.cargo.get(str(rules.core.cargo_id), 0)) < 1 and _can_pay(sim, rules.core.cost),
-		"plant": in_pocket(sim) and int(sim.player.cargo.get(str(rules.core.cargo_id), 0)) >= 1 and not alive_core,
-		"dome": alive_core and not bool(claim.dome) and _can_pay(sim, rules.dome.cost),
-		"sow": alive_core and bool(claim.dome) and str(crop.id) == "",
-		"harvest": bool(crop.ready) and alive_core,
-		"stock": alive_core and bool(claim.dome) and not bool(animal.alive) and _can_pay(sim, rules.animal.cost),
-		"feed": bool(animal.alive) and not bool(claim.frozen) and int(sim.player.cargo.get(str(rules.animal.feed_id), 0)) >= 1,
-		"sow_shade": alive_core and bool(claim.dome) and str(claim.shade.id) == "",
-		"harvest_shade": bool(claim.shade.ready) and alive_core,
-		"stock_moth": alive_core and bool(claim.dome) and not bool(claim.moth.alive) and _can_pay(sim, rules.moth.cost),
-		"feed_moth": bool(claim.moth.alive) and not bool(claim.frozen) and int(sim.player.cargo.get(str(rules.moth.feed_id), 0)) >= 1,
-		"sow_kiln": alive_core and bool(claim.dome) and str(claim.kiln.id) == "",
-		"harvest_kiln": bool(claim.kiln.ready) and alive_core,
-		"stock_newt": alive_core and bool(claim.dome) and not bool(claim.newt.alive) and _can_pay(sim, rules.newt.cost),
-		"feed_newt": bool(claim.newt.alive) and not bool(claim.frozen) and int(sim.player.cargo.get(str(rules.newt.feed_id), 0)) >= 1,
-		"sow_rime": alive_core and bool(claim.dome) and str(claim.rime.id) == "",
-		"harvest_rime": bool(claim.rime.ready) and alive_core,
-		"stock_hare": alive_core and bool(claim.dome) and not bool(claim.hare.alive) and _can_pay(sim, rules.hare.cost),
-		"feed_hare": bool(claim.hare.alive) and not bool(claim.frozen) and int(sim.player.cargo.get(str(rules.hare.feed_id), 0)) >= 1,
-		"ward": alive_core and not bool(claim.defense.get("ward", false)) and _can_pay(sim, rules.ward.cost),
-		"turret": alive_core and not bool(claim.defense.online) and _can_pay(sim, rules.defense.cost),
-		"patch": alive_core and float(claim.integrity) < float(rules.integrity_max) - 0.5 and _can_pay(sim, rules.patch.cost),
-		"store_seed": int(sim.player.cargo.get("ember_kale", 0)) >= 1,
-		"take_seed": int(claim.get("vault", 0)) >= 1,
+static func free_slots(sim) -> int:
+	var room := int(Fit.stats(sim.defs,sim.player).cargo_cap)-Fit.cargo_used(sim.player)
+	return maxi(0,room-PlasmaHarvest.pending_output(sim))
+
+
+static func can_restore(sim) -> bool:
+	var core: Dictionary = _rules(sim).core
+	return sim.claim.frozen and in_pocket(sim) and not sim.player.cargo.get(core.cargo_id,0) and _can_pay(sim,core.cost)
+
+
+static func patch_count(sim) -> int:
+	if not _live(sim.claim):
+		return 0
+	var rules := _rules(sim)
+	var damage := float(rules.integrity_max)-float(sim.claim.integrity)
+	if damage<=.5:
+		return 0
+	var n := ceili((damage-.5)/float(rules.patch.restore))
+	for id in rules.patch.cost:
+		n = mini(n,floori(float(sim.player.cargo.get(id,0))/rules.patch.cost[id]))
+	return maxi(0,n)
+
+
+static func stored(claim: Dictionary, i: int) -> int:
+	# Keep kale in its original save field for existing campaigns.
+	return int(claim.vault if i==0 else claim.pantry[BEDS[i]])
+
+
+static func _deposit(claim: Dictionary, i: int, delta: int) -> void:
+	if i==0:
+		claim.vault += delta
+	else:
+		claim.pantry[BEDS[i]] += delta
+
+
+static func _transfer(sim, i: int, store: bool) -> String:
+	var crop: Dictionary = _rules(sim)[BEDS[i]]
+	if store:
+		if sim.player.cargo.get(crop.yield_id,0)<1:
+			return _said(sim,"No %s aboard." % crop.name)
+		_take(sim,crop.yield_id,1)
+		_deposit(sim.claim,i,1)
+	else:
+		if stored(sim.claim,i)<1:
+			return _said(sim,"No %s stored." % crop.name)
+		if free_slots(sim)<1:
+			return _said(sim,"No free cargo space. Food stays in the vault.")
+		_deposit(sim.claim,i,-1)
+		sim._add_cargo(crop.yield_id,1)
+	sim.sfx("extract")
+	return _said(sim,"%s   /   %d in vault" % [crop.name,stored(sim.claim,i)])
+
+
+static func due(sim, i: int) -> bool:
+	var pen: Dictionary = sim.claim[PENS[i]]
+	return pen.alive and pen.hunger>=float(_rules(sim)[PENS[i]].hunger_seconds)*.75
+
+
+static func availability(sim, remaining := -1) -> Dictionary:
+	var rules := _rules(sim)
+	var c: Dictionary = sim.claim
+	var live := _live(c)
+	var room := free_slots(sim) if remaining<0 else remaining
+	var has_core: bool = sim.player.cargo.get(rules.core.cargo_id,0)>0
+	var gates := {
+		"print_core": not has_core and _can_pay(sim,rules.core.cost),
+		"plant": in_pocket(sim) and has_core and not live,
+		"restore_core": can_restore(sim),
+		"dome": live and not c.dome and _can_pay(sim,rules.dome.cost),
+		"ward": live and not c.defense.ward and _can_pay(sim,rules.ward.cost),
+		"turret": live and not c.defense.online and _can_pay(sim,rules.defense.cost),
+		"patch": patch_count(sim)>0,
+		"patch_all": patch_count(sim)>1,
 	}
+	for i in 4:
+		var bed: Dictionary = c[BEDS[i]]
+		var pen: Dictionary = c[PENS[i]]
+		var spec: Dictionary = rules[PENS[i]]
+		var held: bool = sim.player.cargo.get(spec.feed_id,0)>0
+		gates[SOW[i]] = live and c.dome and bed.id==""
+		gates[REAP[i]] = live and bed.ready and room>0
+		gates[STOCK[i]] = live and c.dome and not pen.alive and _can_pay(sim,spec.cost)
+		gates[FEED[i]] = live and pen.alive and (held or bed.ready)
+		gates[AUTO[i]] = live and pen.alive
+		gates[STORE[i]] = held
+		gates[TAKE[i]] = stored(c,i)>0 and room>0
+	return gates
+
+
+static func batch_size(sim, gates: Dictionary, action: String, remaining := -1) -> int:
+	var count := 0
+	for i in 4:
+		match action:
+			"sow_all": count += int(gates[SOW[i]])
+			"harvest_all": count += int(gates[REAP[i]])
+			"feed_due": count += int(gates[FEED[i]] and due(sim,i))
+	if action=="harvest_all":
+		return mini(count,free_slots(sim) if remaining<0 else remaining)
+	return count
+
+
+static func _batch(sim, action: String) -> String:
+	var gates := availability(sim)
+	var count := batch_size(sim,gates,action)
+	var remaining := count
+	for i in 4:
+		if remaining<=0:
+			break
+		var op: String = SOW[i] if action=="sow_all" else REAP[i] if action=="harvest_all" else FEED[i]
+		if gates[op] and (action!="feed_due" or due(sim,i)):
+			act(sim,op)
+			remaining -= 1
+	var summary: String = {"sow_all":"Beds sown","harvest_all":"Crops collected","feed_due":"Animals fed"}[action]
+	return _said(sim,"%s   /   %d" % [summary,count])
 
 
 static func print_core(sim) -> String:
@@ -276,8 +398,7 @@ static func harvest(sim) -> String:
 	var claim: Dictionary = sim.claim
 	if not bool(claim.crop.ready) or not _live(claim):
 		return _said(sim, "The kale is not ready.")
-	var stats = Fit.stats(sim.defs, sim.player)
-	if Fit.cargo_used(sim.player) >= int(stats.cargo_cap):
+	if free_slots(sim)<1:
 		return _said(sim, "The hold is full. The kale stays in the dome.")
 	var yield_id := str(rules.crop.yield_id)
 	sim._add_cargo(yield_id, 1)
@@ -307,8 +428,7 @@ static func harvest_shade(sim) -> String:
 	var claim: Dictionary = sim.claim
 	if not bool(claim.shade.ready) or not _live(claim):
 		return _said(sim, "The lichen is not ready.")
-	var stats = Fit.stats(sim.defs, sim.player)
-	if Fit.cargo_used(sim.player) >= int(stats.cargo_cap):
+	if free_slots(sim)<1:
 		return _said(sim, "The hold is full. The lichen stays in the lee.")
 	sim._add_cargo(str(rules.shade.yield_id), 1)
 	claim.shade.growth = 0.0
@@ -332,22 +452,7 @@ static func stock_moth(sim) -> String:
 
 
 static func feed_moth(sim) -> String:
-	var rules: Dictionary = _rules(sim)
-	var moth: Dictionary = sim.claim.moth
-	if not bool(moth.alive):
-		return _said(sim, "The lee is empty.")
-	if bool(sim.claim.frozen):
-		return _said(sim, "The homestead is frozen. She is paused, not hungry.")
-	var feed_id := str(rules.moth.feed_id)
-	if int(sim.player.cargo.get(feed_id, 0)) < 1:
-		return _said(sim, "She wants lamp lichen, and the hold has none.")
-	_take(sim, feed_id, 1)
-	var was := float(moth.hunger)
-	moth.hunger = 0.0
-	moth.warned = false
-	sim.quest_flags["moth_fed"] = true
-	sim.sfx("extract")
-	return _said(sim, _fed_line("lamp moth", was, float(rules.moth.hunger_seconds)))
+	return _meal(sim,1,false)
 
 
 static func sow_kiln(sim) -> String:
@@ -370,8 +475,7 @@ static func harvest_kiln(sim) -> String:
 	var claim: Dictionary = sim.claim
 	if not bool(claim.kiln.ready) or not _live(claim):
 		return _said(sim, "The glasswheat is not ready.")
-	var stats = Fit.stats(sim.defs, sim.player)
-	if Fit.cargo_used(sim.player) >= int(stats.cargo_cap):
+	if free_slots(sim)<1:
 		return _said(sim, "The hold is full. The wheat stays in the kiln.")
 	sim._add_cargo(str(rules.kiln.yield_id), 1)
 	claim.kiln.growth = 0.0
@@ -395,21 +499,7 @@ static func stock_newt(sim) -> String:
 
 
 static func feed_newt(sim) -> String:
-	var rules: Dictionary = _rules(sim)
-	var newt: Dictionary = sim.claim.newt
-	if not bool(newt.alive):
-		return _said(sim, "The kiln pen is empty.")
-	if bool(sim.claim.frozen):
-		return _said(sim, "The homestead is frozen. She is paused, not hungry.")
-	var feed_id := str(rules.newt.feed_id)
-	if int(sim.player.cargo.get(feed_id, 0)) < 1:
-		return _said(sim, "She wants glasswheat, and the hold has none.")
-	_take(sim, feed_id, 1)
-	var was := float(newt.hunger)
-	newt.hunger = 0.0
-	newt.warned = false
-	sim.sfx("extract")
-	return _said(sim, _fed_line("cinder newt", was, float(rules.newt.hunger_seconds)))
+	return _meal(sim,2,false)
 
 
 static func sow_rime(sim) -> String:
@@ -432,8 +522,7 @@ static func harvest_rime(sim) -> String:
 	var claim: Dictionary = sim.claim
 	if not bool(claim.rime.ready) or not _live(claim):
 		return _said(sim, "The rime reed is not ready.")
-	var stats = Fit.stats(sim.defs, sim.player)
-	if Fit.cargo_used(sim.player) >= int(stats.cargo_cap):
+	if free_slots(sim)<1:
 		return _said(sim, "The hold is full. The reed stays on the face.")
 	sim._add_cargo(str(rules.rime.yield_id), 1)
 	claim.rime.growth = 0.0
@@ -457,21 +546,7 @@ static func stock_hare(sim) -> String:
 
 
 static func feed_hare(sim) -> String:
-	var rules: Dictionary = _rules(sim)
-	var hare: Dictionary = sim.claim.hare
-	if not bool(hare.alive):
-		return _said(sim, "The windward pen is empty.")
-	if bool(sim.claim.frozen):
-		return _said(sim, "The homestead is frozen. She is paused, not hungry.")
-	var feed_id := str(rules.hare.feed_id)
-	if int(sim.player.cargo.get(feed_id, 0)) < 1:
-		return _said(sim, "She wants rime reed, and the hold has none.")
-	_take(sim, feed_id, 1)
-	var was := float(hare.hunger)
-	hare.hunger = 0.0
-	hare.warned = false
-	sim.sfx("extract")
-	return _said(sim, _fed_line("rime hare", was, float(rules.hare.hunger_seconds)))
+	return _meal(sim,3,false)
 
 
 static func stake_ward(sim) -> String:
@@ -504,21 +579,7 @@ static func stock_animal(sim) -> String:
 
 
 static func feed_animal(sim) -> String:
-	var rules: Dictionary = _rules(sim)
-	var animal: Dictionary = sim.claim.animal
-	if not bool(animal.alive):
-		return _said(sim, "The pen is empty.")
-	if bool(sim.claim.frozen):
-		return _said(sim, "The homestead is frozen. She is paused, not hungry.")
-	var feed_id := str(rules.animal.feed_id)
-	if int(sim.player.cargo.get(feed_id, 0)) < 1:
-		return _said(sim, "She wants ember kale, and the hold has none.")
-	_take(sim, feed_id, 1)
-	var was := float(animal.hunger)
-	animal.hunger = 0.0
-	animal.warned = false
-	sim.sfx("extract")
-	return _said(sim, _fed_line("ash hen", was, float(rules.animal.hunger_seconds)))
+	return _meal(sim,0,false)
 
 
 static func stake_turret(sim) -> String:
@@ -553,24 +614,39 @@ static func patch_core(sim) -> String:
 
 
 static func store_seed(sim) -> String:
-	if int(sim.player.cargo.get("ember_kale", 0)) < 1:
-		return _said(sim, "The vault wants ember kale, and the hold has none.")
-	_take(sim, "ember_kale", 1)
-	sim.claim.vault = int(sim.claim.get("vault", 0)) + 1
-	sim.sfx("extract")
-	return _said(sim, "Ember kale in the seed vault. %d kept. A freeze does not eat it." % int(sim.claim.vault))
+	return _transfer(sim,0,true)
 
 
 static func take_seed(sim) -> String:
-	if int(sim.claim.get("vault", 0)) < 1:
-		return _said(sim, "The seed vault is empty.")
-	var stats = Fit.stats(sim.defs, sim.player)
-	if Fit.cargo_used(sim.player) >= int(stats.cargo_cap):
-		return _said(sim, "The hold is full. The kale stays in the vault.")
-	sim.claim.vault = int(sim.claim.vault) - 1
-	sim._add_cargo("ember_kale", 1)
+	return _transfer(sim,0,false)
+
+
+static func _meal(sim, i: int, automatic: bool) -> String:
+	var c: Dictionary = sim.claim
+	var pen: Dictionary = c[PENS[i]]
+	var bed: Dictionary = c[BEDS[i]]
+	var spec: Dictionary = _rules(sim)[PENS[i]]
+	if not pen.alive or c.frozen:
+		return "" if automatic else _said(sim,"Pen unavailable.")
+	var source := "hold"
+	if not automatic and sim.player.cargo.get(spec.feed_id,0)>0:
+		_take(sim,spec.feed_id,1)
+	elif bed.ready and _live(c):
+		bed.ready = false
+		bed.growth = 0.
+		source = "bed"
+	elif automatic and stored(c,i)>0:
+		_deposit(c,i,-1)
+		source = "vault"
+	else:
+		return "" if automatic else _said(sim,"Needs %s." % _rules(sim)[BEDS[i]].name)
+	var was := float(pen.hunger)
+	pen.hunger = 0.
+	pen.warned = false
+	if PENS[i]=="moth":
+		sim.quest_flags.moth_fed = true
 	sim.sfx("extract")
-	return _said(sim, "Ember kale out of the vault. %d kept." % int(sim.claim.vault))
+	return _said(sim,_fed_line(spec.name.to_lower(),was,spec.hunger_seconds)+" Source "+source+".")
 
 
 static func tick(sim, dt: float) -> void:
@@ -584,10 +660,17 @@ static func tick(sim, dt: float) -> void:
 	_grow_shade(sim, rules, dt)
 	_grow_kiln(sim, rules, dt)
 	_grow_rime(sim, rules, dt)
-	_hunger(sim, rules, dt)
-	_tend(sim, sim.claim.moth, rules.moth, "lamp moth", dt)
-	_tend(sim, sim.claim.newt, rules.newt, "cinder newt", dt)
-	_tend(sim, sim.claim.hare, rules.hare, "rime hare", dt)
+	for i in 4:
+		var pen: Dictionary = claim[PENS[i]]
+		if not pen.alive:
+			continue
+		var spec: Dictionary = rules[PENS[i]]
+		var feeding: bool = claim.feeders[PENS[i]] and pen.hunger+dt>=spec.hunger_seconds*.75
+		if dt>0. and feeding and (claim[BEDS[i]].ready or stored(claim,i)>0):
+			pen.hunger += dt
+			_meal(sim,i,true)
+		else:
+			_tend(sim,pen,spec,spec.name.to_lower(),dt)
 	_defend(sim, rules, dt)
 	_crack(sim, rules, dt)
 
@@ -649,13 +732,6 @@ static func _grow(sim, rules: Dictionary, dt: float) -> void:
 		crop.ready = true
 		sim.say("Ember kale is ready under the ash dome.")
 		sim.sfx("scan_done")
-
-
-static func _hunger(sim, rules: Dictionary, dt: float) -> void:
-	var animal: Dictionary = sim.claim.animal
-	if not bool(animal.alive):
-		return
-	_tend(sim, animal, rules.animal, "ash hen", dt)
 
 
 static func _defend(sim, rules: Dictionary, dt: float) -> void:

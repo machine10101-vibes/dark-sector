@@ -287,7 +287,14 @@ Jobs use stored billets, lace and resin first. If short, the yard includes the r
 
 A captain or wing kill unlocks the boss's rare blueprint permanently in that campaign. Each of these limited encounters guarantees its own plan. Previous saves with a surviving boss wreck recover its blueprint once on load. Practice fights give no campaign unlocks. Rare ships gain 12 hull and 15% speed. The fighter and picket also gain two damage per shot. The Rust Loom accelerates the plasma cutter by 50% while operational.
 
-Homestead (K), inside Hollow Latch: print a Claim Core from cinder-ore, plant it, raise the ash dome, sow ember kale, stock an ash hen and feed her kale. A stake turret wants keel salvage. If a Red Keel sits on an undefended core, the homestead freezes and the ship stays.
+### Hollow Latch homestead
+
+Open **Home** on the helm or press **K**. The tabs also respond to the mouse wheel.
+
+- **Core** shows health and defenses. Print a core for two cinder ore, plant it inside Hollow Latch, then raise the ash dome. Patch spends one alloy billet. Repair applies several patches up to the available stock and damage. If a Red Keel cracks the core, the homestead freezes. Inside the ring use **Wake** with two ore or plant a spare core to resume.
+- **Beds** shows each climate and its harvest timer. **Sow empty** leaves existing plants alone. The bottom **Harvest** button collects ripe crops in row order until the available space runs out. Harvesting and vault withdrawals leave space for pending refining and forge output.
+- **Pens** shows seconds until starvation. Manual feeding uses the matching food aboard or, if none is aboard, a ripe bed. **Feed urgent** serves pens with a quarter of their time or less left. **Auto** is optional for each pen and starts off. It feeds at that same threshold from the matching bed first and then the vault. It never consumes ship cargo. A pen with no food can still starve.
+- **Vault** stores all four foods separately. Stored food and feeder settings survive saving, loading and a core freeze. Existing saves retain the original kale count.
 
 Some window managers bind Esc and F5. The **Hold** button on the helm opens the same card.
 

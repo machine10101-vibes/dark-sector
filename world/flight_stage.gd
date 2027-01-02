@@ -152,6 +152,9 @@ func _light(angles: Vector3, color: Color, power: float, shadows := false) -> vo
 
 
 func model(id: String) -> Mesh:
+	const Latch := preload("res://world/latch_models.gd")
+	if id in Latch.IDS:
+		return Latch.get_mesh(id)
 	if not meshes.has(id):
 		var packed: PackedScene = load("res://world/models/" + id + ".glb")
 		var assembly := packed.instantiate()
